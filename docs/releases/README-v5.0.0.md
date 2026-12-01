@@ -38,8 +38,8 @@
 
 | Archivo | Tamaño | SHA-256 |
 | :--- | ---: | :--- |
-| `GestionScrap_Setup_v5.0.0_x64_SelfContained.exe` | 40.205.868 bytes | `9B5F6DC02DD19964FADB82187A30CF9E03616F1F7D07321961D54F05550B8AA1` |
-| `GestionScrap_Portable_v5.0.0_win-x64.zip` | 56.950.655 bytes | `B965636B3372316F9C46BE988C114D5A95EFD079B4DE51FD5CE3CE83A8FEB235` |
+| `GestionScrap_Setup_v5.0.0_x64_SelfContained.exe` | 40.201.064 bytes | `74E0649EC815E599775091D7B8ADB24778E03C2AA2F9CB81C5E607EE2A2891B0` |
+| `GestionScrap_Portable_v5.0.0_win-x64.zip` | 56.953.629 bytes | `5B55C6F94E7BBA631B23AACF8A3EE50A1AE2307C5635B737BE11F7AC18223FE8` |
 | `checksums_sha256.txt` | — | Verificación de los 2 artefactos binarios autocontenidos |
 | `README-v5.0.0.md` | — | Notas de versión oficiales |
 

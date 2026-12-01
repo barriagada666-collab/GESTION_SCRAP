@@ -43,10 +43,10 @@ public sealed class InformeResumenControl : ScrapTabControlBase
     private readonly Panel _emptyBanner = new();
     private readonly Label _lblKpiKilosVal;
     private readonly Label _lblKpiKilosSub;
+    private readonly Label _lblKpiAvanceVal;
+    private readonly Label _lblKpiAvanceSub;
     private readonly Label _lblKpiViajesVal;
     private readonly Label _lblKpiViajesSub;
-    private readonly Label _lblKpiYoYVal;
-    private readonly Label _lblKpiYoYSub;
     private readonly Label _lblKpiStatsVal;
     private readonly Label _lblKpiStatsSub;
     private readonly Label _lblFichaStats = new();
@@ -70,10 +70,10 @@ public sealed class InformeResumenControl : ScrapTabControlBase
     private readonly DoubleBufferedDataGridView _dgvSegmentacion = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
     private readonly DoubleBufferedDataGridView _dgvMovimientos = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
 
-    // SubTab 4: Réplica Avance de Recepción de Scrap (Excel 4 Hojas)
+    // SubTab Principal: Avance e Informe de Recepción de Scrap (Excel 4 Hojas)
     private readonly TabPage _tpAvance = new("Avance Recepción Scrap");
     private readonly Label _lblAvanceSummary = new();
-    private readonly DashboardChartControl _chartAvanceMateriales = new() { Dock = DockStyle.Top, Height = 148 };
+    private readonly DashboardChartControl _chartAvanceMateriales = new() { Dock = DockStyle.Top, Height = 156 };
     private readonly DoubleBufferedDataGridView _dgvAvanceProveedores = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
     private readonly DoubleBufferedDataGridView _dgvAvanceMateriales = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
     private readonly DoubleBufferedDataGridView _dgvAvanceVicky = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
@@ -221,9 +221,9 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         TableLayoutPanel kpis = new() { Dock = DockStyle.Top, Height = 98, ColumnCount = 4, RowCount = 1, Padding = new Padding(0, 4, 0, 4) };
         for (int i = 0; i < 4; i++) kpis.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
         kpis.Controls.Add(UiHelpers.CreateKpiCard("VOLUMEN DEL PERÍODO", AppTheme.AccentCyan, out _lblKpiKilosVal, out _lblKpiKilosSub), 0, 0);
-        kpis.Controls.Add(UiHelpers.CreateKpiCard("VIAJES / PROMEDIO Y MEDIANA", AppTheme.AccentBlue, out _lblKpiViajesVal, out _lblKpiViajesSub), 1, 0);
-        kpis.Controls.Add(UiHelpers.CreateKpiCard("COMPARATIVO AÑO A AÑO (YoY)", AppTheme.AccentGold, out _lblKpiYoYVal, out _lblKpiYoYSub), 2, 0);
-        kpis.Controls.Add(UiHelpers.CreateKpiCard("RITMO DIARIO Y COBERTURA", AppTheme.AccentEmerald, out _lblKpiStatsVal, out _lblKpiStatsSub), 3, 0);
+        kpis.Controls.Add(UiHelpers.CreateKpiCard("AVANCE SCRAP (TIPO 1)", AppTheme.AccentGold, out _lblKpiAvanceVal, out _lblKpiAvanceSub), 1, 0);
+        kpis.Controls.Add(UiHelpers.CreateKpiCard("VIAJES / PROMEDIO Y YoY", AppTheme.AccentBlue, out _lblKpiViajesVal, out _lblKpiViajesSub), 2, 0);
+        kpis.Controls.Add(UiHelpers.CreateKpiCard("RITMO DIARIO Y DÍAS", AppTheme.AccentEmerald, out _lblKpiStatsVal, out _lblKpiStatsSub), 3, 0);
 
         Panel statsBanner = new()
         {
@@ -244,7 +244,7 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         _reportTabs.Font = AppTheme.FontBodyBold;
 
         // Tab 1: Resumen Ejecutivo y Gráficos
-        TabPage tpResumen = new("Resumen Ejecutivo y Gráficos") { BackColor = AppTheme.CanvasLight, Padding = new Padding(6) };
+        TabPage tpResumen = new("Resumen y Gráficos") { BackColor = AppTheme.CanvasLight, Padding = new Padding(6) };
         TableLayoutPanel charts = new() { Dock = DockStyle.Top, Height = 215, ColumnCount = 3, RowCount = 1 };
         charts.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 37F));
         charts.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33F));
@@ -293,7 +293,7 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         tpResumen.Controls.Add(charts);
 
         // Tab 2: Comparativo Mes a Mes (MoM) y Año a Año (YoY)
-        TabPage tpComp = new("Comparativo Año a Año (YoY) y Mes a Mes (MoM)") { BackColor = AppTheme.CanvasLight, Padding = new Padding(6) };
+        TabPage tpComp = new("Comparativos YoY / MoM") { BackColor = AppTheme.CanvasLight, Padding = new Padding(6) };
         TableLayoutPanel compTop = new() { Dock = DockStyle.Top, Height = 215, ColumnCount = 2, RowCount = 1 };
         compTop.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48F));
         compTop.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52F));
@@ -353,7 +353,7 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         tpComp.Controls.Add(compTop);
 
         // Tab 3: Segmentación Dinámica y Explorador de Datos
-        TabPage tpSeg = new("Segmentación y Análisis de Datos") { BackColor = AppTheme.CanvasLight, Padding = new Padding(6) };
+        TabPage tpSeg = new("Segmentación y Datos") { BackColor = AppTheme.CanvasLight, Padding = new Padding(6) };
         SplitContainer segSplit = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6 };
         segSplit.HandleCreated += (_, _) =>
         {
@@ -472,7 +472,7 @@ public sealed class InformeResumenControl : ScrapTabControlBase
             }, "Ajusta el rango del 1° del mes hasta ayer para replicar el avance operativo diario", Tip, 0, 32);
         _btnAvanceAyer.Margin = new Padding(6, 0, 0, 0);
 
-        _btnExportarAvance = AppTheme.CreateButton("Exportar Excel (.xlsx)", IconKind.Excel, ButtonVariant.Gold,
+        _btnExportarAvance = AppTheme.CreateButton("Exportar Avance Scrap (.xlsx)", IconKind.Excel, ButtonVariant.Gold,
             (_, _) => ExportarAvanceReplica(), "Genera el libro Excel de 4 hojas con fórmulas, logo Cambiaso y gráfico de materiales", Tip, 0, 32);
         _btnExportarAvance.Margin = new Padding(6, 0, 0, 0);
 
@@ -593,7 +593,8 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         _tpAvance.Controls.Add(avanceSplit);
         _tpAvance.Controls.Add(pnlAvanceHdr);
 
-        _reportTabs.TabPages.AddRange([tpResumen, tpComp, tpSeg, _tpAvance]);
+        _reportTabs.TabPages.AddRange([_tpAvance, tpResumen, tpComp, tpSeg]);
+        _reportTabs.SelectedIndex = 0;
 
         Controls.Add(_reportTabs);
         Controls.Add(statsBanner);
@@ -703,13 +704,10 @@ public sealed class InformeResumenControl : ScrapTabControlBase
             _lblKpiKilosSub.Text = string.Create(UiHelpers.EsCl, $"{_lastDto.Estadisticas.TotalToneladas:N1} Ton · {sigPrev}{_lastDto.VariacionPorcentual:N1}% vs período ant.");
             _lblKpiKilosSub.ForeColor = _lastDto.VariacionPorcentual >= 0 ? AppTheme.AccentEmerald : AppTheme.AccentAmber;
 
-            _lblKpiViajesVal.Text = string.Create(UiHelpers.EsCl, $"{_lastDto.TotalViajes:N0} viajes");
-            _lblKpiViajesSub.Text = string.Create(UiHelpers.EsCl, $"Prom {_lastDto.PromedioKilosViaje:N0} · Med {_lastDto.Estadisticas.MedianaKgViaje:N0} Kg");
-
             string sigYoY = _lastDto.Estadisticas.VariacionAnualYoYPct >= 0 ? "+" : string.Empty;
-            _lblKpiYoYVal.Text = string.Create(UiHelpers.EsCl, $"{sigYoY}{_lastDto.Estadisticas.VariacionAnualYoYPct:N1}% YoY");
-            _lblKpiYoYVal.ForeColor = _lastDto.Estadisticas.VariacionAnualYoYPct >= 0 ? AppTheme.AccentEmerald : AppTheme.AccentAmber;
-            _lblKpiYoYSub.Text = string.Create(UiHelpers.EsCl, $"Mismo rango año ant.: {_lastDto.Estadisticas.KilosMismoPeriodoAnioAnterior:N0} Kg");
+            _lblKpiViajesVal.Text = string.Create(UiHelpers.EsCl, $"{_lastDto.TotalViajes:N0} viajes");
+            _lblKpiViajesVal.ForeColor = AppTheme.HeaderDark;
+            _lblKpiViajesSub.Text = string.Create(UiHelpers.EsCl, $"YoY: {sigYoY}{_lastDto.Estadisticas.VariacionAnualYoYPct:N1}% · Prom {_lastDto.PromedioKilosViaje:N0} · Ant {_lastDto.Estadisticas.KilosMismoPeriodoAnioAnterior:N0} Kg");
 
             _lblKpiStatsVal.Text = string.Create(UiHelpers.EsCl, $"{_lastDto.Estadisticas.PromedioDiarioKg:N0} Kg/día");
             _lblKpiStatsSub.Text = string.Create(UiHelpers.EsCl, $"{_lastDto.Estadisticas.DiasOperativos} días · {_lastDto.ProveedoresActivos} prov · {_lastDto.Estadisticas.PatentesUnicas} pat.");
@@ -872,10 +870,19 @@ public sealed class InformeResumenControl : ScrapTabControlBase
     {
         if (dto is null)
         {
+            _lblKpiAvanceVal.Text = "0 Kg";
+            _lblKpiAvanceSub.Text = "Sin recepción Tipo 1 en el corte seleccionado";
+            _lblKpiAvanceSub.ForeColor = AppTheme.TextSecondary;
             return;
         }
 
         string sigMesAnt = dto.VariacionVsMesAntPct >= 0 ? "+" : string.Empty;
+        _lblKpiAvanceVal.Text = string.Create(UiHelpers.EsCl, $"{dto.TotalCorteActual:N0} Kg");
+        _lblKpiAvanceSub.Text = string.Create(
+            UiHelpers.EsCl,
+            $"{dto.MesAnteriorLabel}: {dto.TotalMesAnterior:N0} ({sigMesAnt}{dto.VariacionVsMesAntPct:N1}%) · Giaier {dto.TotalGiaierKilos:N0} Kg");
+        _lblKpiAvanceSub.ForeColor = dto.VariacionVsMesAntPct >= 0 ? AppTheme.AccentEmerald : AppTheme.AccentAmber;
+
         _lblAvanceSummary.Text = string.Create(
             UiHelpers.EsCl,
             $"{dto.PlantaLabel} [{dto.FechaDesde:dd/MM} al {dto.FechaHasta:dd/MM/yyyy}]  |  Recepción Corte: {dto.TotalCorteActual:N0} Kg  |  {dto.MesAnteriorLabel}: {dto.TotalMesAnterior:N0} Kg ({sigMesAnt}{dto.VariacionVsMesAntPct:N1}%)  |  Avance Últ. Día: +{dto.DeltaUltimoDia:N0} Kg  |  Giaier (1+2+3): {dto.TotalGiaierKilos:N0} Kg");

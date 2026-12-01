@@ -65,10 +65,10 @@ public static class IconFactory
         switch (kind)
         {
             case IconKind.Dashboard:
-                g.DrawRectangle(pen, 2 * u, 2 * u, 5 * u, 5 * u);
-                g.DrawRectangle(pen, 9 * u, 2 * u, 5 * u, 5 * u);
-                g.DrawRectangle(pen, 2 * u, 9 * u, 5 * u, 5 * u);
-                g.DrawRectangle(pen, 9 * u, 9 * u, 5 * u, 5 * u);
+                g.DrawRectangle(pen, 2 * u, 2 * u, 5 * u, 6.5f * u);
+                g.DrawRectangle(pen, 9 * u, 2 * u, 5 * u, 3.8f * u);
+                g.DrawRectangle(pen, 2 * u, 10.5f * u, 5 * u, 3.5f * u);
+                g.DrawRectangle(pen, 9 * u, 7.6f * u, 5 * u, 6.4f * u);
                 break;
 
             case IconKind.Layers:
@@ -131,9 +131,13 @@ public static class IconFactory
                 break;
 
             case IconKind.Excel:
-                g.DrawRectangle(pen, 2.5f * u, 2 * u, 11 * u, 12 * u);
-                g.DrawLine(pen, 5.5f * u, 5 * u, 10.5f * u, 11 * u);
-                g.DrawLine(pen, 10.5f * u, 5 * u, 5.5f * u, 11 * u);
+                g.DrawRectangle(pen, 2 * u, 2.2f * u, 12 * u, 11.6f * u);
+                g.DrawLine(pen, 2 * u, 5.4f * u, 14 * u, 5.4f * u);
+                g.DrawLine(pen, 7.6f * u, 2.2f * u, 7.6f * u, 13.8f * u);
+                g.DrawLine(pen, 3.6f * u, 7.6f * u, 6.1f * u, 11.8f * u);
+                g.DrawLine(pen, 6.1f * u, 7.6f * u, 3.6f * u, 11.8f * u);
+                g.DrawLine(pen, 9.2f * u, 8.4f * u, 12.4f * u, 8.4f * u);
+                g.DrawLine(pen, 9.2f * u, 11.2f * u, 12.4f * u, 11.2f * u);
                 break;
 
             case IconKind.Save:

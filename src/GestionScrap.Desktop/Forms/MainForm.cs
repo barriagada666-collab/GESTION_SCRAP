@@ -123,7 +123,7 @@ public sealed class MainForm : Form
             Padding = new Padding(8, 12, 8, 10)
         };
 
-        RegisterNavItem(navContainer, 0, "Informe Resumen", "Resumen ejecutivo de volumen, comparativos YoY/MoM y segmentación", IconKind.Dashboard,
+        RegisterNavItem(navContainer, 0, "Resumen y Avance", "Avance e Informe Recepción de Scrap, KPIs, YoY/MoM y segmentación", IconKind.Dashboard,
             () => _auth.HasPermission(PermisoSistema.VerInformeResumen), "Atajo Ctrl+1");
         RegisterNavItem(navContainer, 1, "Informes Pesajes", "Centro de informes por Patente, Material, Proveedor, Cliente, RUT y Tipo", IconKind.Document,
             () => _auth.HasPermission(PermisoSistema.VerInformeResumen), "Atajo Ctrl+2");
@@ -170,7 +170,7 @@ public sealed class MainForm : Form
         headerTitleBox.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         headerTitleBox.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        _lblHeaderModule.Text = "Informe Resumen";
+        _lblHeaderModule.Text = "Resumen y Avance";
         _lblHeaderModule.Font = AppTheme.FontHeaderModule;
         _lblHeaderModule.ForeColor = Color.White;
         _lblHeaderModule.Dock = DockStyle.Fill;
@@ -178,7 +178,7 @@ public sealed class MainForm : Form
         _lblHeaderModule.AutoSize = true;
         _lblHeaderModule.Margin = new Padding(0, 0, 8, 2);
 
-        _lblHeaderSub.Text = "Resumen ejecutivo operativo";
+        _lblHeaderSub.Text = "Avance e Informe Recepción de Scrap, KPIs, YoY/MoM y segmentación";
         _lblHeaderSub.Font = AppTheme.FontSmall;
         _lblHeaderSub.ForeColor = Color.FromArgb(186, 210, 228);
         _lblHeaderSub.Dock = DockStyle.Fill;
@@ -249,8 +249,8 @@ public sealed class MainForm : Form
     {
         Button btn = new()
         {
-            Text = " " + title,
-            Image = IconFactory.GetIcon(icon, Color.FromArgb(203, 213, 225), 16),
+            Text = "  " + title,
+            Image = IconFactory.GetIcon(icon, Color.FromArgb(203, 213, 225), 17),
             ImageAlign = ContentAlignment.MiddleLeft,
             TextAlign = ContentAlignment.MiddleLeft,
             TextImageRelation = TextImageRelation.ImageBeforeText,
@@ -261,7 +261,7 @@ public sealed class MainForm : Form
             BackColor = AppTheme.SidebarDark,
             ForeColor = Color.FromArgb(226, 232, 240),
             Font = AppTheme.FontBodyBold,
-            Padding = new Padding(14, 0, 10, 0),
+            Padding = new Padding(15, 0, 12, 0),
             Cursor = Cursors.Hand,
             AccessibleName = title,
             AccessibleDescription = tooltip,

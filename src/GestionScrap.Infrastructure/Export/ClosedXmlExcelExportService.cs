@@ -35,54 +35,86 @@ public sealed class ClosedXmlExcelExportService : IExcelExportService
         int r = 5;
         WriteSectionHeader(wsRes, r++, "DISTRIBUCIÓN POR PLANTA", ["Planta", "Viajes", "Kilos Netos", "% Participación"], TealAccent);
         r++;
-        long totPl = porPlanta.Sum(x => x.Kilos);
+        int plStart = r;
         foreach ((string Planta, int Viajes, long Kilos) p in porPlanta)
         {
-            double pct = totPl > 0 ? p.Kilos * 100.0 / totPl : 0.0;
-            WriteRowValues(wsRes, r, [p.Planta, p.Viajes, p.Kilos, pct / 100.0], isZebra: false);
+            WriteRowValues(wsRes, r, [p.Planta, p.Viajes, p.Kilos, 0.0], isZebra: (r - plStart) % 2 == 1);
             wsRes.Cell(r, 4).Style.NumberFormat.Format = "0.0%";
+            r++;
+        }
+
+        if (porPlanta.Count > 0)
+        {
+            int plEnd = r - 1;
+            int plTot = r;
+            ApplyPercentageShareFormulaColumn(wsRes, plStart, plEnd, plTot, numeratorCol: 3, pctCol: 4, "0.0%");
+            AppendFormulaTotalRow(wsRes, plStart, plEnd, plTot, colCount: 4, "TOTAL PLANTAS", [2, 3, 4], new() { [4] = "0.0%" });
+            ApplyDataBar(wsRes, plStart, plEnd, col: 3, TealAccent);
             r++;
         }
 
         r += 2;
         WriteSectionHeader(wsRes, r++, "TOP PROVEEDORES DEL PERÍODO", ["RUT / Razón Social", "Viajes", "Kilos Netos", "% Participación"], PetrolDark);
         r++;
+        int tpStart = r;
         foreach ((string Rut, string Proveedor, int Viajes, long Kilos, double Porcentaje) tp in topProveedores)
         {
             string label = string.IsNullOrWhiteSpace(tp.Rut) ? tp.Proveedor : $"{tp.Rut} · {tp.Proveedor}";
-            WriteRowValues(wsRes, r, [label, tp.Viajes, tp.Kilos, tp.Porcentaje / 100.0], isZebra: false);
+            WriteRowValues(wsRes, r, [label, tp.Viajes, tp.Kilos, tp.Porcentaje / 100.0], isZebra: (r - tpStart) % 2 == 1);
             wsRes.Cell(r, 4).Style.NumberFormat.Format = "0.0%";
             r++;
+        }
+
+        if (topProveedores.Count > 0)
+        {
+            int tpEnd = r - 1;
+            AppendFormulaTotalRow(wsRes, tpStart, tpEnd, r, colCount: 4, "TOTAL TOP PROVEEDORES", [2, 3, 4], new() { [4] = "0.0%" });
+            ApplyDataBar(wsRes, tpStart, tpEnd, col: 3, PetrolDark);
         }
 
         IXLWorksheet wsGrp = wb.Worksheets.Add("Grupos Material");
         WriteBanner(wsGrp, "CONSOLIDADO POR GRUPO DE MATERIAL", $"Período: {tituloPeriodo}", 4);
         WriteSectionHeader(wsGrp, 5, "GRUPOS DE MATERIAL", ["Grupo Padre", "Viajes", "Kilos Netos", "%"], PetrolDark);
-        int gr = 7;
+        int grStart = 7;
+        int gr = grStart;
         foreach ((string Grupo, int Viajes, long Kilos, double Porcentaje) g in porGrupo)
         {
-            WriteRowValues(wsGrp, gr, [g.Grupo, g.Viajes, g.Kilos, g.Porcentaje / 100.0], isZebra: (gr - 7) % 2 == 1);
+            WriteRowValues(wsGrp, gr, [g.Grupo, g.Viajes, g.Kilos, g.Porcentaje / 100.0], isZebra: (gr - grStart) % 2 == 1);
             wsGrp.Cell(gr, 4).Style.NumberFormat.Format = "0.0%";
             gr++;
+        }
+
+        if (porGrupo.Count > 0)
+        {
+            int grEnd = gr - 1;
+            ApplyPercentageShareFormulaColumn(wsGrp, grStart, grEnd, gr, numeratorCol: 3, pctCol: 4, "0.0%");
+            AppendFormulaTotalRow(wsGrp, grStart, grEnd, gr, colCount: 4, "TOTAL GRUPOS DE MATERIAL", [2, 3, 4], new() { [4] = "0.0%" });
+            ApplyDataBar(wsGrp, grStart, grEnd, col: 3, TealAccent);
         }
 
         IXLWorksheet wsDet = wb.Worksheets.Add("Movimientos");
         WriteBanner(wsDet, "DETALLE DE MOVIMIENTOS DEL PERÍODO", $"Período: {tituloPeriodo}", 9);
         WriteHeaders(wsDet, 5, ["Folio", "Planta", "Fecha", "Patente", "RUT", "Proveedor", "Código", "Producto", "Neto Kg"]);
-        int dr = 6;
+        int drStart = 6;
+        int dr = drStart;
         foreach (Pesaje p in detallePesajes)
         {
             WriteRowValues(
                 wsDet,
                 dr,
                 [p.Folio, p.Planta.ToShortTitle(), p.FechaIngreso, p.Patente, p.RutCliente, p.NomCliente, p.CodProducto, p.NomProducto, p.PesoNeto],
-                isZebra: (dr - 6) % 2 == 1);
+                isZebra: (dr - drStart) % 2 == 1);
             dr++;
         }
 
-        wsRes.Columns().AdjustToContents();
-        wsGrp.Columns().AdjustToContents();
-        wsDet.Columns().AdjustToContents();
+        if (detallePesajes.Count > 0)
+        {
+            AppendFormulaTotalRow(wsDet, drStart, dr - 1, dr, colCount: 9, $"TOTAL ({detallePesajes.Count:N0} movs.)", [9]);
+        }
+
+        FinalizeWorksheet(wsRes, spanCols: 4, freezeRow: 4, minWidth: 14, maxWidth: 48);
+        FinalizeWorksheet(wsGrp, spanCols: 4, freezeRow: 6, minWidth: 14, maxWidth: 44);
+        FinalizeWorksheet(wsDet, spanCols: 9, freezeRow: 5, minWidth: 11, maxWidth: 46);
         wb.SaveAs(filePath);
         return filePath;
     }
@@ -99,6 +131,7 @@ public sealed class ClosedXmlExcelExportService : IExcelExportService
         WriteHeaders(ws, 5, ["Jerarquía / Nodo", "Nivel / Tipo", "Código Prod.", "Viajes", "Kilos Netos", "% del Total"]);
 
         int r = 6;
+        List<int> rootRows = [];
         foreach (var n in nodosPlanos)
         {
             string indent = n.Nivel == 0 ? string.Empty : new string(' ', n.Nivel * 4) + "└─ ";
@@ -107,6 +140,7 @@ public sealed class ClosedXmlExcelExportService : IExcelExportService
 
             if (n.Nivel == 0)
             {
+                rootRows.Add(r);
                 IXLRange rowRange = ws.Range(r, 1, r, 6);
                 rowRange.Style.Font.Bold = true;
                 rowRange.Style.Fill.BackgroundColor = TotalFill;
@@ -115,13 +149,31 @@ public sealed class ClosedXmlExcelExportService : IExcelExportService
             r++;
         }
 
-        ws.Cell(r + 1, 4).Value = "TOTAL GENERAL:";
-        ws.Cell(r + 1, 4).Style.Font.Bold = true;
-        ws.Cell(r + 1, 5).Value = totalKilos;
-        ws.Cell(r + 1, 5).Style.Font.Bold = true;
-        ws.Cell(r + 1, 5).Style.NumberFormat.Format = "#,##0";
+        ws.Cell(r, 1).Value = "TOTAL GENERAL (NIVEL RAÍZ)";
+        if (rootRows.Count > 0)
+        {
+            ws.Cell(r, 4).FormulaA1 = "=" + string.Join("+", rootRows.Select(rr => $"D{rr}"));
+            ws.Cell(r, 5).FormulaA1 = "=" + string.Join("+", rootRows.Select(rr => $"E{rr}"));
+            ws.Cell(r, 6).FormulaA1 = "=" + string.Join("+", rootRows.Select(rr => $"F{rr}"));
+            ApplyDataBar(ws, 6, r - 1, col: 5, TealAccent);
+        }
+        else if (nodosPlanos.Count > 0)
+        {
+            ws.Cell(r, 4).FormulaA1 = $"=SUM(D6:D{r - 1})";
+            ws.Cell(r, 5).FormulaA1 = $"=SUM(E6:E{r - 1})";
+            ws.Cell(r, 6).FormulaA1 = $"=SUM(F6:F{r - 1})";
+        }
+        else
+        {
+            ws.Cell(r, 5).Value = totalKilos;
+        }
 
-        ws.Columns().AdjustToContents();
+        ws.Cell(r, 4).Style.NumberFormat.Format = "#,##0";
+        ws.Cell(r, 5).Style.NumberFormat.Format = "#,##0";
+        ws.Cell(r, 6).Style.NumberFormat.Format = "0.00%";
+        StyleSubtotalRow(ws.Range(r, 1, r, 6), "#0B3C5D", whiteText: true);
+
+        FinalizeWorksheet(ws, spanCols: 6, freezeRow: 5, minWidth: 12, maxWidth: 50);
         wb.SaveAs(filePath);
         return filePath;
     }
@@ -155,6 +207,15 @@ public sealed class ClosedXmlExcelExportService : IExcelExportService
             r++;
         }
 
+        if (ranking.Count > 0)
+        {
+            int rankEnd = r - 1;
+            AppendFormulaTotalRow(wsRank, 6, rankEnd, r, colCount: 10, $"TOTAL PROVEEDORES ({ranking.Count:N0})", [5, 6, 7], new() { [7] = "0.00%" });
+            wsRank.Cell(r, 9).FormulaA1 = $"=IF(E{r}=0,0,F{r}/E{r})";
+            wsRank.Cell(r, 9).Style.NumberFormat.Format = "#,##0.0";
+            ApplyDataBar(wsRank, 6, rankEnd, col: 6, TealAccent);
+        }
+
         if (!string.IsNullOrWhiteSpace(proveedorSeleccionadoNombre) &&
             desgloseSeleccionado is not null &&
             entregasSeleccionado is not null)
@@ -162,26 +223,41 @@ public sealed class ClosedXmlExcelExportService : IExcelExportService
             IXLWorksheet wsDet = wb.Worksheets.Add("Ficha Proveedor");
             WriteBanner(wsDet, $"FICHA PROVEEDOR: {proveedorSeleccionadoNombre}", periodoLabel, 8);
             WriteSectionHeader(wsDet, 5, "MIX DE MATERIALES", ["Grupo Material", "Viajes", "Kilos", "%"], TealAccent);
-            int mr = 7;
+            int mixStart = 7;
+            int mr = mixStart;
             foreach (var g in desgloseSeleccionado)
             {
-                WriteRowValues(wsDet, mr, [g.Grupo, g.Viajes, g.Kilos, g.Porcentaje / 100.0], isZebra: (mr - 7) % 2 == 1);
+                WriteRowValues(wsDet, mr, [g.Grupo, g.Viajes, g.Kilos, g.Porcentaje / 100.0], isZebra: (mr - mixStart) % 2 == 1);
                 wsDet.Cell(mr, 4).Style.NumberFormat.Format = "0.0%";
+                mr++;
+            }
+
+            if (desgloseSeleccionado.Count > 0)
+            {
+                int mixEnd = mr - 1;
+                ApplyPercentageShareFormulaColumn(wsDet, mixStart, mixEnd, mr, numeratorCol: 3, pctCol: 4, "0.0%");
+                AppendFormulaTotalRow(wsDet, mixStart, mixEnd, mr, colCount: 4, "TOTAL MIX MATERIALES", [2, 3, 4], new() { [4] = "0.0%" });
                 mr++;
             }
 
             mr += 2;
             WriteHeaders(wsDet, mr++, ["Folio", "Planta", "Fecha", "Patente", "Producto", "Origen", "Bruto", "Neto Kg"]);
+            int entStart = mr;
             foreach (Pesaje p in entregasSeleccionado)
             {
-                WriteRowValues(wsDet, mr, [p.Folio, p.Planta.ToShortTitle(), p.FechaIngreso, p.Patente, p.NomProducto, p.Origen, p.PesoBruto, p.PesoNeto], isZebra: mr % 2 == 1);
+                WriteRowValues(wsDet, mr, [p.Folio, p.Planta.ToShortTitle(), p.FechaIngreso, p.Patente, p.NomProducto, p.Origen, p.PesoBruto, p.PesoNeto], isZebra: (mr - entStart) % 2 == 1);
                 mr++;
             }
 
-            wsDet.Columns().AdjustToContents();
+            if (entregasSeleccionado.Count > 0)
+            {
+                AppendFormulaTotalRow(wsDet, entStart, mr - 1, mr, colCount: 8, $"TOTAL ENTREGAS ({entregasSeleccionado.Count:N0})", [7, 8]);
+            }
+
+            FinalizeWorksheet(wsDet, spanCols: 8, freezeRow: 4, minWidth: 11, maxWidth: 46);
         }
 
-        wsRank.Columns().AdjustToContents();
+        FinalizeWorksheet(wsRank, spanCols: 10, freezeRow: 5, minWidth: 10, maxWidth: 44);
         wb.SaveAs(filePath);
         return filePath;
     }
@@ -200,7 +276,15 @@ public sealed class ClosedXmlExcelExportService : IExcelExportService
             r++;
         }
 
-        ws.Columns().AdjustToContents();
+        if (logs.Count > 0)
+        {
+            ws.Cell(r, 1).Value = "TOTAL REGISTROS";
+            ws.Cell(r, 2).FormulaA1 = $"=COUNTA(A6:A{r - 1})";
+            ws.Cell(r, 2).Style.NumberFormat.Format = "#,##0";
+            StyleSubtotalRow(ws.Range(r, 1, r, 6), "#0B3C5D", whiteText: true);
+        }
+
+        FinalizeWorksheet(ws, spanCols: 6, freezeRow: 5, minWidth: 11, maxWidth: 64);
         wb.SaveAs(filePath);
         return filePath;
     }
@@ -236,7 +320,13 @@ public sealed class ClosedXmlExcelExportService : IExcelExportService
             r++;
         }
 
-        ws.Columns().AdjustToContents();
+        if (history.Count > 0)
+        {
+            AppendFormulaTotalRow(ws, 6, r - 1, r, colCount: 12, $"TOTAL IMPORTACIONES ({history.Count:N0})", [9, 10, 11, 12]);
+            ApplyDataBar(ws, 6, r - 1, col: 12, TealAccent);
+        }
+
+        FinalizeWorksheet(ws, spanCols: 12, freezeRow: 5, minWidth: 10, maxWidth: 46);
         wb.SaveAs(filePath);
         return filePath;
     }
@@ -260,7 +350,7 @@ public sealed class ClosedXmlExcelExportService : IExcelExportService
                 r++;
             }
 
-            wsKpi.Columns().AdjustToContents();
+            FinalizeWorksheet(wsKpi, spanCols: 3, freezeRow: 6, minWidth: 16, maxWidth: 60);
         }
 
         foreach (ExportTableSection sec in payload.Secciones)
@@ -278,7 +368,12 @@ public sealed class ClosedXmlExcelExportService : IExcelExportService
                 r++;
             }
 
-            ws.Columns().AdjustToContents();
+            if (sec.Rows.Count > 0 && sec.Headers.Length > 0)
+            {
+                ApplyDynamicSummaryAndDataBar(ws, sec.Headers, sec.Rows, firstDataRow: 6, lastDataRow: r - 1, colCount: colCount);
+            }
+
+            FinalizeWorksheet(ws, spanCols: colCount, freezeRow: 5, minWidth: 11, maxWidth: 48);
         }
 
         if (wb.Worksheets.Count == 0)
@@ -286,6 +381,7 @@ public sealed class ClosedXmlExcelExportService : IExcelExportService
             IXLWorksheet empty = wb.Worksheets.Add("Sin Datos");
             WriteBanner(empty, payload.TituloReporte, payload.SubtituloFiltros, 3);
             empty.Cell(5, 1).Value = "No hubo filas o secciones seleccionadas para exportar.";
+            FinalizeWorksheet(empty, spanCols: 3, freezeRow: 4, minWidth: 18, maxWidth: 50);
         }
 
         wb.SaveAs(filePath);
@@ -993,7 +1089,8 @@ public sealed class ClosedXmlExcelExportService : IExcelExportService
         titleRange.Style.Font.FontColor = GoldAccent;
         titleRange.Style.Fill.BackgroundColor = PetrolDark;
         titleRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-        ws.Row(1).Height = 28;
+        titleRange.Style.Alignment.Indent = 1;
+        ws.Row(1).Height = 30;
 
         IXLRange subRange = ws.Range(2, 1, 2, spanCols);
         subRange.Merge();
@@ -1001,7 +1098,184 @@ public sealed class ClosedXmlExcelExportService : IExcelExportService
         subRange.Style.Font.FontSize = 10;
         subRange.Style.Font.FontColor = XLColor.White;
         subRange.Style.Fill.BackgroundColor = TealAccent;
+        subRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        subRange.Style.Alignment.Indent = 1;
         ws.Row(2).Height = 20;
+    }
+
+    private static void FinalizeWorksheet(IXLWorksheet ws, int spanCols, int freezeRow, int minWidth, int maxWidth, bool addLogo = true)
+    {
+        ws.Columns().AdjustToContents(minWidth, maxWidth);
+        if (addLogo && spanCols >= 1)
+        {
+            if (ws.Column(spanCols).Width < 18)
+            {
+                ws.Column(spanCols).Width = 18;
+            }
+
+            TryAddEmbeddedWordmark(ws, 1, spanCols, 108, 44);
+        }
+
+        if (freezeRow > 0)
+        {
+            ws.SheetView.FreezeRows(freezeRow);
+        }
+
+        ws.PageSetup.PageOrientation = XLPageOrientation.Landscape;
+        ws.PageSetup.FitToPages(1, 0);
+    }
+
+    private static void AppendFormulaTotalRow(
+        IXLWorksheet ws,
+        int firstDataRow,
+        int lastDataRow,
+        int totalRow,
+        int colCount,
+        string label,
+        int[] sumColumns,
+        Dictionary<int, string>? formatByCol = null)
+    {
+        if (lastDataRow < firstDataRow)
+        {
+            return;
+        }
+
+        ws.Cell(totalRow, 1).Value = label;
+        foreach (int col in sumColumns)
+        {
+            string colLet = XLHelper.GetColumnLetterFromNumber(col);
+            IXLCell c = ws.Cell(totalRow, col);
+            c.FormulaA1 = $"=SUM({colLet}{firstDataRow}:{colLet}{lastDataRow})";
+            c.Style.NumberFormat.Format = formatByCol is not null && formatByCol.TryGetValue(col, out string? fmt) ? fmt : "#,##0";
+        }
+
+        StyleSubtotalRow(ws.Range(totalRow, 1, totalRow, colCount), "#0B3C5D", whiteText: true);
+    }
+
+    private static void ApplyPercentageShareFormulaColumn(
+        IXLWorksheet ws,
+        int firstDataRow,
+        int lastDataRow,
+        int totalRow,
+        int numeratorCol,
+        int pctCol,
+        string format)
+    {
+        if (lastDataRow < firstDataRow)
+        {
+            return;
+        }
+
+        string numLet = XLHelper.GetColumnLetterFromNumber(numeratorCol);
+        for (int r = firstDataRow; r <= lastDataRow; r++)
+        {
+            IXLCell c = ws.Cell(r, pctCol);
+            c.FormulaA1 = $"=IF(${numLet}${totalRow}=0,0,{numLet}{r}/${numLet}${totalRow})";
+            c.Style.NumberFormat.Format = format;
+        }
+    }
+
+    private static void ApplyDataBar(IXLWorksheet ws, int firstDataRow, int lastDataRow, int col, XLColor color)
+    {
+        if (lastDataRow < firstDataRow)
+        {
+            return;
+        }
+
+        ws.Range(firstDataRow, col, lastDataRow, col)
+            .AddConditionalFormat()
+            .DataBar(color)
+            .LowestValue()
+            .HighestValue();
+    }
+
+    private static void ApplyDynamicSummaryAndDataBar(
+        IXLWorksheet ws,
+        string[] headers,
+        IReadOnlyList<object?[]> rows,
+        int firstDataRow,
+        int lastDataRow,
+        int colCount)
+    {
+        List<int> sumCols = [];
+        Dictionary<int, string> fmtMap = [];
+        int barCol = 0;
+
+        for (int idx = 0; idx < headers.Length; idx++)
+        {
+            string h = headers[idx];
+            if (IsNonSummableHeader(h))
+            {
+                continue;
+            }
+
+            bool hasAnyNum = false;
+            bool hasFloating = false;
+            bool allCompatible = true;
+            foreach (object?[] row in rows)
+            {
+                if (idx >= row.Length || row[idx] is null)
+                {
+                    continue;
+                }
+
+                switch (row[idx])
+                {
+                    case int or long:
+                        hasAnyNum = true;
+                        break;
+                    case double or decimal or float:
+                        hasAnyNum = true;
+                        hasFloating = true;
+                        break;
+                    default:
+                        allCompatible = false;
+                        break;
+                }
+
+                if (!allCompatible)
+                {
+                    break;
+                }
+            }
+
+            if (allCompatible && hasAnyNum)
+            {
+                int colNum = idx + 1;
+                sumCols.Add(colNum);
+                fmtMap[colNum] = hasFloating ? "#,##0.0" : "#,##0";
+                if (barCol == 0 && (h.Contains("Neto", StringComparison.OrdinalIgnoreCase) ||
+                                    h.Contains("Kilo", StringComparison.OrdinalIgnoreCase) ||
+                                    h.Contains("Peso", StringComparison.OrdinalIgnoreCase)))
+                {
+                    barCol = colNum;
+                }
+            }
+        }
+
+        if (sumCols.Count > 0)
+        {
+            AppendFormulaTotalRow(ws, firstDataRow, lastDataRow, lastDataRow + 1, colCount, $"TOTAL ({rows.Count:N0} reg.)", [.. sumCols], fmtMap);
+            int targetBarCol = barCol > 0 ? barCol : sumCols[0];
+            ApplyDataBar(ws, firstDataRow, lastDataRow, targetBarCol, TealAccent);
+        }
+    }
+
+    private static bool IsNonSummableHeader(string header)
+    {
+        ReadOnlySpan<string> excludedTokens =
+        [
+            "folio", "id", "cód", "cod", "año", "mes", "patente", "rut", "%", "prom", "var", "acum", "mín", "min", "máx", "max", "mediana", "desv", "único"
+        ];
+        foreach (string token in excludedTokens)
+        {
+            if (header.Contains(token, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void WriteSectionHeader(IXLWorksheet ws, int row, string sectionTitle, string[] headers, XLColor color)

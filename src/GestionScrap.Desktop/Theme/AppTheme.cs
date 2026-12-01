@@ -78,11 +78,11 @@ public static class AppTheme
 
         string cleanText = text.Trim();
         int iconSize = height <= 30 ? 15 : 16;
-        Padding pad = height <= 30 ? new Padding(9, 0, 10, 0) : new Padding(10, 0, 12, 0);
+        Padding pad = height <= 30 ? new Padding(11, 0, 12, 0) : new Padding(12, 0, 14, 0);
 
         Button btn = new()
         {
-            Text = " " + cleanText,
+            Text = "  " + cleanText,
             Image = IconFactory.GetIcon(icon, fg, iconSize),
             ImageAlign = ContentAlignment.MiddleLeft,
             TextAlign = ContentAlignment.MiddleCenter,
@@ -97,7 +97,7 @@ public static class AppTheme
             Cursor = Cursors.Hand,
             AutoSize = false,
             Padding = pad,
-            Margin = new Padding(0, 2, 8, 4),
+            Margin = new Padding(0, 2, 10, 4),
             AccessibleName = cleanText,
             AccessibleDescription = tooltip ?? cleanText
         };
@@ -154,8 +154,8 @@ public static class AppTheme
                 TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
         }
 
-        int iconAllowance = btn.Image is not null ? btn.Image.Width + 8 : 0;
-        int safetyBuffer = (int)Math.Ceiling(14 * dpiScale);
+        int iconAllowance = btn.Image is not null ? btn.Image.Width + 10 : 0;
+        int safetyBuffer = (int)Math.Ceiling(16 * dpiScale);
         int requiredWidth = measured.Width + iconAllowance + btn.Padding.Horizontal + safetyBuffer;
         int requiredHeight = Math.Max((int)Math.Ceiling(baseMinHeight * dpiScale), measured.Height + (int)Math.Ceiling(12 * dpiScale));
 

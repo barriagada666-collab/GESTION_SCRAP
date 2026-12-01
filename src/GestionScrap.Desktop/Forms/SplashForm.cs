@@ -99,7 +99,7 @@ public sealed class SplashForm : Form
 
         Label lblAppSub = new()
         {
-            Text = "Pesajes, Grupos de Material y Proveedores",
+            Text = "Avance de Recepción, Pesajes, CRM e Informes",
             Font = AppTheme.FontSubtitle,
             ForeColor = AppTheme.TextSecondary,
             Location = new Point(29, 154),

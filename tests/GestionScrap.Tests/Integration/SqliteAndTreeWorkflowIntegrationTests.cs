@@ -239,6 +239,12 @@ public sealed class SqliteAndTreeWorkflowIntegrationTests : IDisposable
         using (XLWorkbook wb = new(xlsxRes))
         {
             Assert.Equal(3, wb.Worksheets.Count);
+            wb.RecalculateAllFormulas();
+            foreach (IXLWorksheet sheet in wb.Worksheets)
+            {
+                Assert.True(sheet.Pictures.Count >= 1);
+                Assert.Contains(sheet.CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("SUM(", StringComparison.OrdinalIgnoreCase));
+            }
         }
 
         string xlsxGrp = Path.Combine(_tempDir, "grupos.xlsx");
@@ -249,6 +255,10 @@ public sealed class SqliteAndTreeWorkflowIntegrationTests : IDisposable
         using (XLWorkbook wb = new(xlsxGrp))
         {
             Assert.Single(wb.Worksheets);
+            wb.RecalculateAllFormulas();
+            IXLWorksheet sheet = wb.Worksheet(1);
+            Assert.True(sheet.Pictures.Count >= 1);
+            Assert.Contains(sheet.CellsUsed(), c => c.HasFormula);
         }
 
         string xlsxProv = Path.Combine(_tempDir, "proveedores.xlsx");
@@ -260,6 +270,12 @@ public sealed class SqliteAndTreeWorkflowIntegrationTests : IDisposable
         using (XLWorkbook wb = new(xlsxProv))
         {
             Assert.Equal(2, wb.Worksheets.Count);
+            wb.RecalculateAllFormulas();
+            foreach (IXLWorksheet sheet in wb.Worksheets)
+            {
+                Assert.True(sheet.Pictures.Count >= 1);
+                Assert.Contains(sheet.CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("SUM(", StringComparison.OrdinalIgnoreCase));
+            }
         }
 
         // Respaldo y purga confirmada
@@ -311,6 +327,10 @@ public sealed class SqliteAndTreeWorkflowIntegrationTests : IDisposable
         using (XLWorkbook wb = new(xlsxPers))
         {
             Assert.Equal(2, wb.Worksheets.Count);
+            wb.RecalculateAllFormulas();
+            Assert.True(wb.Worksheet(1).Pictures.Count >= 1);
+            Assert.True(wb.Worksheet(2).Pictures.Count >= 1);
+            Assert.Contains(wb.Worksheet(2).CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("SUM(", StringComparison.OrdinalIgnoreCase));
         }
 
         string xlsxHist = Path.Combine(_tempDir, "historial.xlsx");
@@ -318,6 +338,10 @@ public sealed class SqliteAndTreeWorkflowIntegrationTests : IDisposable
         using (XLWorkbook wb = new(xlsxHist))
         {
             Assert.Single(wb.Worksheets);
+            wb.RecalculateAllFormulas();
+            IXLWorksheet sheet = wb.Worksheet(1);
+            Assert.True(sheet.Pictures.Count >= 1);
+            Assert.Contains(sheet.CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("SUM(", StringComparison.OrdinalIgnoreCase));
         }
 
         // Verificar réplica Avance de Recepción de Scrap (4 hojas + fórmulas cruzadas) y carga unificada
