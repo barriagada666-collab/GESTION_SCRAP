@@ -87,6 +87,16 @@ public sealed class RealDatabasesIntegrationTests : IDisposable
         AnalisisProveedoresResultDto prov = await _app.GetAnalisisProveedoresAsync(Planta.Santiago, new DateOnly(2024, 1, 1), DateOnly.FromDateTime(DateTime.Today));
         Assert.True(prov.TotalProveedoresActivos > 20);
         Assert.Equal("A", prov.Ranking[0].ClaseAbc);
+
+        // Verificar conciliación 1-a-1 con AVANCE DE RECEPCION DE SCRAP AL 29-11-2026.xlsm
+        AvanceRecepcionScrapDto avanceNov = await _app.GetAvanceRecepcionScrapAsync(new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 29), Planta.Santiago);
+        Assert.Equal(704_330, avanceNov.TotalCorteActual);
+        Assert.Equal(889_330, avanceNov.TotalMesAnterior);
+        Assert.Equal(228_760, avanceNov.TotalGiaierKilos);
+        Assert.Equal(6, avanceNov.ResumenMateriales.Count);
+        Assert.Equal(avanceNov.TotalCorteActual, avanceNov.ResumenMateriales.Sum(m => m.KilosTotalPlanta));
+        Assert.Equal(avanceNov.TotalCorteActual, avanceNov.ProveedoresPorBloque.Sum(p => p.KilosAcumuladoCorte));
+        Assert.Equal(avanceNov.TotalCorteActual, avanceNov.DetalleBodegaVicky.Sum(v => v.Kilos));
     }
 
     [Fact]

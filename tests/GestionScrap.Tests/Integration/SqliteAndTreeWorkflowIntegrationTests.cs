@@ -320,6 +320,24 @@ public sealed class SqliteAndTreeWorkflowIntegrationTests : IDisposable
             Assert.Single(wb.Worksheets);
         }
 
+        // Verificar réplica Avance de Recepción de Scrap (4 hojas + fórmulas cruzadas)
+        AvanceRecepcionScrapDto avanceDto = await _app.GetAvanceRecepcionScrapAsync(desde, hasta, Planta.Santiago);
+        Assert.Equal(30_000, avanceDto.TotalCorteActual);
+
+        string xlsxAvance = Path.Combine(_tempDir, "avance_replica.xlsx");
+        _app.ExportAvanceRecepcionScrap(xlsxAvance, avanceDto);
+        using (XLWorkbook wb = new(xlsxAvance))
+        {
+            Assert.Equal(4, wb.Worksheets.Count);
+            Assert.Equal("ANALISIS DE PROVEEDORES", wb.Worksheet(1).Name);
+            Assert.Equal("RESUMEN DE COMPRAS", wb.Worksheet(2).Name);
+            Assert.Equal("BOD. VICKY", wb.Worksheet(3).Name);
+            Assert.Equal("PROCESADORA GIAIER SPA", wb.Worksheet(4).Name);
+            Assert.Contains(wb.Worksheet("RESUMEN DE COMPRAS").CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("SUM(", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(wb.Worksheet("RESUMEN DE COMPRAS").CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("ANALISIS DE PROVEEDORES", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(wb.Worksheet("BOD. VICKY").CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("SUBTOTAL(9,", StringComparison.OrdinalIgnoreCase));
+        }
+
         await Assert.ThrowsAsync<ArgumentException>(() => _app.PurgeAllPesajesAsync("NO"));
         int purged = await _app.PurgeAllPesajesAsync("ELIMINAR");
         Assert.Equal(3, purged);

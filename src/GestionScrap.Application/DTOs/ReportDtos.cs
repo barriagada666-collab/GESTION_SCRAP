@@ -194,3 +194,55 @@ public sealed record DatabaseResumenStatsDto(
     DateTime? UltimaImportacionUtc,
     string UltimoOrigen,
     string DestinoSqlitePath);
+
+/// <summary>
+/// Fila del análisis de proveedores del informe Avance de Recepción de Scrap.
+/// </summary>
+public sealed record AvanceProveedorComparativoDto(
+    string Bloque,
+    string Ciudad,
+    string Proveedor,
+    long KilosMismoMesAnioAnt,
+    long KilosMesAnterior,
+    long KilosDiaAnterior,
+    long KilosAcumuladoCorte,
+    long DeltaUltimoDia,
+    double VariacionVsMesAnteriorPct);
+
+public sealed record AvanceMaterialResumenDto(
+    string Material,
+    long KilosBodegaVicky,
+    long KilosTotalPlanta,
+    long KilosMesAnterior,
+    double ParticipacionPct,
+    double VariacionVsMesAntPct);
+
+public sealed record AvanceProductoProveedorDetalleDto(
+    string Codigo,
+    string Producto,
+    string Proveedor,
+    string TipoMovimiento,
+    int Viajes,
+    long Kilos,
+    double ParticipacionPct);
+
+public sealed record AvanceRecepcionScrapDto(
+    DateOnly FechaDesde,
+    DateOnly FechaHasta,
+    DateOnly FechaDiaAnterior,
+    string PlantaLabel,
+    string MesAnioAntLabel,
+    string MesAnteriorLabel,
+    long TotalMismoMesAnioAnt,
+    long TotalMesAnterior,
+    long TotalDiaAnterior,
+    long TotalCorteActual,
+    long DeltaUltimoDia,
+    double VariacionVsMesAntPct,
+    long TotalGiaierKilos,
+    int TotalGiaierViajes,
+    IReadOnlyList<AvanceProveedorComparativoDto> ProveedoresPorBloque,
+    IReadOnlyList<AvanceMaterialResumenDto> ResumenMateriales,
+    IReadOnlyList<AvanceProductoProveedorDetalleDto> DetalleBodegaVicky,
+    IReadOnlyList<AvanceProductoProveedorDetalleDto> DetalleGiaier,
+    IReadOnlyList<BarChartItemDto> GraficoMateriales);

@@ -839,4 +839,413 @@ public static class BusinessRules
             origenes,
             [.. filtered.OrderByDescending(p => p.FechaIngreso).ThenByDescending(p => p.Folio)]);
     }
+
+    private static readonly string[] AvanceMaterialOrder =
+    [
+        "SUPER BASULIP",
+        "RECAM",
+        "MIX POST INDUSTRIA",
+        "MIX ENV. CORDILLERA",
+        "STRETCH",
+        "ALTA"
+    ];
+
+    private static readonly string[] AvanceBloqueOrder =
+    [
+        "PROVEEDORES AGRÍCOLA",
+        "PROVEEDORES PESQUERAS Y OTROS",
+        "PROVEEDORES MIX",
+        "PROVEEDORES ALTA",
+        "PROVEEDORES MENORES"
+    ];
+
+    /// <summary>
+    /// Construye la réplica analítica completa del informe "Avance de Recepción de Scrap"
+    /// con 5 bloques de proveedores, 6 categorías de material, detalle Bodega Vicky (Recepción)
+    /// y ficha transversal de Procesadora Giaier SpA (Tipos 1+2+3).
+    /// </summary>
+    public static AvanceRecepcionScrapDto BuildAvanceRecepcionScrap(
+        DateOnly desde,
+        DateOnly hasta,
+        Planta? plantaFilter,
+        IReadOnlyList<Pesaje> allPesajes,
+        IReadOnlyList<Cliente> clientes,
+        bool excluirTotalesCero = false)
+    {
+        if (hasta < desde)
+        {
+            (desde, hasta) = (hasta, desde);
+        }
+
+        CultureInfo esCl = CultureInfo.GetCultureInfo("es-CL");
+        DateOnly fechaDiaAnterior = hasta > desde ? hasta.AddDays(-1) : desde;
+        bool tieneDiaAnterior = hasta > desde;
+
+        DateOnly prevMonthStart = new DateOnly(desde.Year, desde.Month, 1).AddMonths(-1);
+        DateOnly prevMonthEnd = prevMonthStart.AddMonths(1).AddDays(-1);
+        DateOnly yoyMonthStart = prevMonthStart.AddYears(-1);
+        DateOnly yoyMonthEnd = prevMonthEnd.AddYears(-1);
+
+        string mesAnteriorLabel = $"{prevMonthStart.ToString("MMM", esCl).TrimEnd('.')}-{prevMonthStart.Year % 100:00}";
+        string mesAnioAntLabel = $"{yoyMonthStart.ToString("MMM", esCl).TrimEnd('.')}-{yoyMonthStart.Year % 100:00}";
+        string plantaLabel = plantaFilter?.ToShortTitle() ?? "Todas las Plantas";
+
+        (Dictionary<string, string> cityByRut, Dictionary<string, string> cityByName) = BuildClienteCityLookups(clientes);
+
+        List<Pesaje> scopedPesajes = [.. allPesajes.Where(p => !plantaFilter.HasValue || p.Planta == plantaFilter.Value)];
+        List<Pesaje> recepciones = [.. scopedPesajes.Where(p => p.TipoPesaje == TipoPesaje.RecepcionCarga)];
+
+        Dictionary<(string Bloque, string ProveedorKey), (string DisplayName, string Ciudad, long Yoy, long Prev, long DayBefore, long Cut)> blockMap = [];
+        Dictionary<string, (long VickyCut, long PlantaCut, long PrevMonth)> materialMap =
+            AvanceMaterialOrder.ToDictionary(m => m, _ => (0L, 0L, 0L), StringComparer.OrdinalIgnoreCase);
+
+        foreach (Pesaje p in recepciones)
+        {
+            bool inCut = p.FechaIngreso >= desde && p.FechaIngreso <= hasta;
+            bool inDayBefore = tieneDiaAnterior && p.FechaIngreso >= desde && p.FechaIngreso <= fechaDiaAnterior;
+            bool inPrevMonth = p.FechaIngreso >= prevMonthStart && p.FechaIngreso <= prevMonthEnd;
+            bool inYoyMonth = p.FechaIngreso >= yoyMonthStart && p.FechaIngreso <= yoyMonthEnd;
+
+            if (!inCut && !inPrevMonth && !inYoyMonth)
+            {
+                continue;
+            }
+
+            string bucket = ResolveAvanceMaterialBucket(p);
+            string bloque = ResolveAvanceSupplierBlock(p, bucket);
+            string displayName = NormalizeAvanceSupplierName(p.NomCliente, p.RutCliente);
+            string supplierKey = BuildAvanceSupplierKey(p.RutCliente, displayName);
+            string ciudad = ResolveAvanceCiudad(p, displayName, cityByRut, cityByName);
+
+            (string Bloque, string ProveedorKey) key = (bloque, supplierKey);
+            if (!blockMap.TryGetValue(key, out var entry))
+            {
+                entry = (displayName, ciudad, 0L, 0L, 0L, 0L);
+            }
+            else if (string.IsNullOrWhiteSpace(entry.Ciudad) && !string.IsNullOrWhiteSpace(ciudad))
+            {
+                entry.Ciudad = ciudad;
+            }
+
+            if (inYoyMonth) entry.Yoy += p.PesoNeto;
+            if (inPrevMonth) entry.Prev += p.PesoNeto;
+            if (inDayBefore) entry.DayBefore += p.PesoNeto;
+            if (inCut) entry.Cut += p.PesoNeto;
+            blockMap[key] = entry;
+
+            var matEntry = materialMap[bucket];
+            if (inCut)
+            {
+                matEntry.VickyCut += p.PesoNeto;
+                matEntry.PlantaCut += p.PesoNeto;
+            }
+            if (inPrevMonth)
+            {
+                matEntry.PrevMonth += p.PesoNeto;
+            }
+            materialMap[bucket] = matEntry;
+        }
+
+        List<AvanceProveedorComparativoDto> proveedoresPorBloque = [];
+        for (int bIdx = 0; bIdx < AvanceBloqueOrder.Length; bIdx++)
+        {
+            string bloqueName = AvanceBloqueOrder[bIdx];
+            IEnumerable<(string DisplayName, string Ciudad, long Yoy, long Prev, long DayBefore, long Cut)> rows = blockMap
+                .Where(kv => string.Equals(kv.Key.Bloque, bloqueName, StringComparison.OrdinalIgnoreCase))
+                .Select(kv => kv.Value)
+                .Where(v => excluirTotalesCero
+                    ? v.Cut > 0
+                    : v.Cut > 0 || v.Prev > 0 || v.Yoy > 0)
+                .OrderByDescending(v => v.Cut)
+                .ThenByDescending(v => v.Prev)
+                .ThenBy(v => v.DisplayName, StringComparer.OrdinalIgnoreCase);
+
+            foreach (var v in rows)
+            {
+                proveedoresPorBloque.Add(new AvanceProveedorComparativoDto(
+                    bloqueName,
+                    v.Ciudad,
+                    v.DisplayName,
+                    v.Yoy,
+                    v.Prev,
+                    v.DayBefore,
+                    v.Cut,
+                    v.Cut - v.DayBefore,
+                    CalculatePercentDelta(v.Cut, v.Prev)));
+            }
+        }
+
+        long totalYoy = proveedoresPorBloque.Sum(r => r.KilosMismoMesAnioAnt);
+        long totalMesAnt = proveedoresPorBloque.Sum(r => r.KilosMesAnterior);
+        long totalDiaAnt = proveedoresPorBloque.Sum(r => r.KilosDiaAnterior);
+        long totalCorte = proveedoresPorBloque.Sum(r => r.KilosAcumuladoCorte);
+
+        List<AvanceMaterialResumenDto> resumenMateriales = [];
+        foreach (string mat in AvanceMaterialOrder)
+        {
+            var m = materialMap[mat];
+            if (excluirTotalesCero && m.PlantaCut <= 0)
+            {
+                continue;
+            }
+
+            double share = totalCorte > 0 ? Math.Round(m.PlantaCut * 100.0 / totalCorte, 2) : 0.0;
+            resumenMateriales.Add(new AvanceMaterialResumenDto(
+                mat,
+                m.VickyCut,
+                m.PlantaCut,
+                m.PrevMonth,
+                share,
+                CalculatePercentDelta(m.PlantaCut, m.PrevMonth)));
+        }
+
+        List<Pesaje> vickyCutPesajes = [.. recepciones.Where(p => p.FechaIngreso >= desde && p.FechaIngreso <= hasta)];
+        long totalVickyKilos = vickyCutPesajes.Sum(p => (long)p.PesoNeto);
+        List<AvanceProductoProveedorDetalleDto> detalleVicky = [.. vickyCutPesajes
+            .GroupBy(p => new
+            {
+                Codigo = string.IsNullOrWhiteSpace(p.CodProducto) ? "-" : p.CodProducto.Trim(),
+                Producto = string.IsNullOrWhiteSpace(p.NomProducto) ? "(SIN PRODUCTO)" : p.NomProducto.Trim(),
+                Proveedor = NormalizeAvanceSupplierName(p.NomCliente, p.RutCliente)
+            })
+            .Select(g =>
+            {
+                long kilos = g.Sum(x => (long)x.PesoNeto);
+                double share = totalVickyKilos > 0 ? Math.Round(kilos * 100.0 / totalVickyKilos, 2) : 0.0;
+                return new AvanceProductoProveedorDetalleDto(
+                    g.Key.Codigo,
+                    g.Key.Producto,
+                    g.Key.Proveedor,
+                    "Recepción (Tipo 1)",
+                    g.Count(),
+                    kilos,
+                    share);
+            })
+            .Where(d => !excluirTotalesCero || d.Kilos > 0)
+            .OrderBy(d => d.Producto, StringComparer.OrdinalIgnoreCase)
+            .ThenByDescending(d => d.Kilos)
+            .ThenBy(d => d.Proveedor, StringComparer.OrdinalIgnoreCase)];
+
+        List<Pesaje> giaierCutPesajes = [.. scopedPesajes.Where(p =>
+            p.FechaIngreso >= desde &&
+            p.FechaIngreso <= hasta &&
+            (RutChileno.Matches(p.RutCliente, "77774598") ||
+             p.NomCliente.Contains("GIAIER", StringComparison.OrdinalIgnoreCase)))];
+
+        long totalGiaierKilos = giaierCutPesajes.Sum(p => (long)p.PesoNeto);
+        int totalGiaierViajes = giaierCutPesajes.Count;
+
+        List<AvanceProductoProveedorDetalleDto> detalleGiaier = [.. giaierCutPesajes
+            .GroupBy(p => new
+            {
+                Codigo = string.IsNullOrWhiteSpace(p.CodProducto) ? "-" : p.CodProducto.Trim(),
+                Producto = string.IsNullOrWhiteSpace(p.NomProducto) ? "(SIN PRODUCTO)" : p.NomProducto.Trim(),
+                TipoMovimiento = p.TipoPesaje switch
+                {
+                    TipoPesaje.RecepcionCarga => "1 - Recepción",
+                    TipoPesaje.DespachoCarga => "2 - Despacho",
+                    TipoPesaje.MovimientoInterno => "3 - Interno",
+                    _ => p.TipoPesaje.ToDisplayName()
+                }
+            })
+            .Select(g =>
+            {
+                long kilos = g.Sum(x => (long)x.PesoNeto);
+                double share = totalGiaierKilos > 0 ? Math.Round(kilos * 100.0 / totalGiaierKilos, 2) : 0.0;
+                return new AvanceProductoProveedorDetalleDto(
+                    g.Key.Codigo,
+                    g.Key.Producto,
+                    "PROCESADORA GIAIER SPA",
+                    g.Key.TipoMovimiento,
+                    g.Count(),
+                    kilos,
+                    share);
+            })
+            .Where(d => !excluirTotalesCero || d.Kilos > 0)
+            .OrderBy(d => d.Codigo, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(d => d.TipoMovimiento, StringComparer.OrdinalIgnoreCase)];
+
+        List<BarChartItemDto> graficoMateriales = [.. resumenMateriales
+            .OrderByDescending(m => m.KilosTotalPlanta)
+            .Select(m => new BarChartItemDto(m.Material, m.KilosTotalPlanta))];
+
+        return new AvanceRecepcionScrapDto(
+            desde,
+            hasta,
+            fechaDiaAnterior,
+            plantaLabel,
+            mesAnioAntLabel,
+            mesAnteriorLabel,
+            totalYoy,
+            totalMesAnt,
+            totalDiaAnt,
+            totalCorte,
+            totalCorte - totalDiaAnt,
+            CalculatePercentDelta(totalCorte, totalMesAnt),
+            totalGiaierKilos,
+            totalGiaierViajes,
+            proveedoresPorBloque,
+            resumenMateriales,
+            detalleVicky,
+            detalleGiaier,
+            graficoMateriales);
+    }
+
+    public static string ResolveAvanceMaterialBucket(Pesaje p)
+    {
+        string code = (p.CodProducto ?? string.Empty).Trim().ToUpperInvariant();
+        string desc = (p.NomProducto ?? string.Empty).Trim().ToUpperInvariant();
+        string cli = (p.NomCliente ?? string.Empty).Trim().ToUpperInvariant();
+        string rut = p.RutCliente ?? string.Empty;
+
+        if ((RutChileno.Matches(rut, "89201400") || cli.Contains("CORDILLERA", StringComparison.Ordinal)) &&
+            (code == "5300000009" || desc.Contains("SUPERMERCADO", StringComparison.Ordinal)))
+        {
+            return "MIX ENV. CORDILLERA";
+        }
+
+        if (code is "5300000004" or "5300000005" or "5300000006" or "5300000007" or "5300000008" or "5310000002" ||
+            desc.Contains("HDPE", StringComparison.Ordinal) ||
+            desc.Contains("ALTA", StringComparison.Ordinal) ||
+            desc.Contains("PLUMILLA", StringComparison.Ordinal))
+        {
+            return "ALTA";
+        }
+
+        if (code is "5302000004" or "5311000007" ||
+            desc.Contains("STRETCH", StringComparison.Ordinal))
+        {
+            return "STRETCH";
+        }
+
+        if (code is "5300000009" or "5300000010" or "5301000002" or "5301001001" ||
+            desc.Contains("MIX POST", StringComparison.Ordinal) ||
+            desc.Contains("VIRUTA", StringComparison.Ordinal))
+        {
+            return "MIX POST INDUSTRIA";
+        }
+
+        if (code is "5301000007" or "5301002003" or "5301003001" or "5301003002" or "5301003003" or "5301004000" ||
+            desc.Contains("RECAM", StringComparison.Ordinal) ||
+            desc.Contains("TRANSPARENTE S/CONT", StringComparison.Ordinal))
+        {
+            return "RECAM";
+        }
+
+        return "SUPER BASULIP";
+    }
+
+    private static string ResolveAvanceSupplierBlock(Pesaje p, string materialBucket)
+    {
+        if (string.Equals(materialBucket, "ALTA", StringComparison.OrdinalIgnoreCase))
+        {
+            return "PROVEEDORES ALTA";
+        }
+
+        string code = (p.CodProducto ?? string.Empty).Trim().ToUpperInvariant();
+        string cli = (p.NomCliente ?? string.Empty).Trim().ToUpperInvariant();
+        if (cli.Contains("VARGAS", StringComparison.Ordinal) ||
+            cli.Contains("ARIZONA", StringComparison.Ordinal) ||
+            code is "0000000007" or "5301000001" or "5301000006" or "5301001002")
+        {
+            return "PROVEEDORES AGRÍCOLA";
+        }
+
+        if (materialBucket is "MIX POST INDUSTRIA" or "MIX ENV. CORDILLERA")
+        {
+            return "PROVEEDORES MIX";
+        }
+
+        if (cli.Contains("MARTINO", StringComparison.Ordinal) ||
+            cli.Contains("ENVIROMENTAL", StringComparison.Ordinal) ||
+            cli.Contains("ENVIRONMENTAL", StringComparison.Ordinal) ||
+            cli.Contains("PACIFICO", StringComparison.Ordinal) ||
+            cli.Contains("PACÍFICO", StringComparison.Ordinal) ||
+            cli.Contains("RESITER", StringComparison.Ordinal))
+        {
+            return "PROVEEDORES PESQUERAS Y OTROS";
+        }
+
+        return "PROVEEDORES MENORES";
+    }
+
+    private static (Dictionary<string, string> ByRut, Dictionary<string, string> ByName) BuildClienteCityLookups(
+        IReadOnlyList<Cliente> clientes)
+    {
+        Dictionary<string, string> byRut = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> byName = new(StringComparer.OrdinalIgnoreCase);
+        foreach (Cliente c in clientes)
+        {
+            string city = (c.Ciudad ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(city) || city.Equals("N/A", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            string rutKey = RutChileno.NormalizeBody(c.Rut);
+            if (!string.IsNullOrEmpty(rutKey))
+            {
+                byRut.TryAdd(rutKey, city.ToUpperInvariant());
+            }
+
+            string nameKey = c.Nombre.Trim();
+            if (!string.IsNullOrEmpty(nameKey))
+            {
+                byName.TryAdd(nameKey, city.ToUpperInvariant());
+            }
+        }
+
+        return (byRut, byName);
+    }
+
+    private static string ResolveAvanceCiudad(
+        Pesaje p,
+        string displayName,
+        Dictionary<string, string> cityByRut,
+        Dictionary<string, string> cityByName)
+    {
+        if (!string.IsNullOrWhiteSpace(p.CiudadCliente) &&
+            !p.CiudadCliente.Equals("N/A", StringComparison.OrdinalIgnoreCase))
+        {
+            return p.CiudadCliente.Trim().ToUpperInvariant();
+        }
+
+        string rutKey = RutChileno.NormalizeBody(p.RutCliente);
+        if (!string.IsNullOrEmpty(rutKey) && cityByRut.TryGetValue(rutKey, out string? byRutCity))
+        {
+            return byRutCity;
+        }
+
+        if (cityByName.TryGetValue(displayName, out string? byNameCity))
+        {
+            return byNameCity;
+        }
+
+        string upper = displayName.ToUpperInvariant();
+        if (upper.Contains("GIAIER", StringComparison.Ordinal)) return "LIMACHE";
+        if (upper.Contains("RAHUE", StringComparison.Ordinal)) return "OSORNO";
+        if (upper.Contains("DIB", StringComparison.Ordinal) || upper.Contains("TORO", StringComparison.Ordinal) || upper.Contains("ACUICULTURA", StringComparison.Ordinal)) return "VIÑA DEL MAR";
+        if (upper.Contains("KNOP", StringComparison.Ordinal) || upper.Contains("M & B", StringComparison.Ordinal) || upper.Contains("M Y B", StringComparison.Ordinal)) return "QUILPUE";
+        if (upper.Contains("ORTIZ", StringComparison.Ordinal)) return "CURICÓ";
+        if (upper.Contains("MCA", StringComparison.Ordinal)) return "CON-CON";
+        if (upper.Contains("BDC", StringComparison.Ordinal)) return "REQUINOA";
+        if (upper.Contains("STARKEN", StringComparison.Ordinal) || upper.Contains("ASALGADO", StringComparison.Ordinal) || upper.Contains("CORDILLERA", StringComparison.Ordinal)) return "PLACILLA";
+        if (upper.Contains("SAAVEDRA", StringComparison.Ordinal)) return "MELIPILLA";
+        if (upper.Contains("FREDES", StringComparison.Ordinal) || upper.Contains("LUCAS", StringComparison.Ordinal) || upper.Contains("MARTINO", StringComparison.Ordinal) || upper.Contains("RESITER", StringComparison.Ordinal) || upper.Contains("PACIFICO", StringComparison.Ordinal) || upper.Contains("PACÍFICO", StringComparison.Ordinal) || upper.Contains("ENVIROMENTAL", StringComparison.Ordinal) || upper.Contains("GREZ", StringComparison.Ordinal)) return "SANTIAGO";
+        return string.Empty;
+    }
+
+    private static string NormalizeAvanceSupplierName(string nomCliente, string rutCliente)
+    {
+        string trimmed = (nomCliente ?? string.Empty).Trim();
+        return !string.IsNullOrWhiteSpace(trimmed)
+            ? trimmed
+            : string.IsNullOrWhiteSpace(rutCliente) ? "(SIN PROVEEDOR)" : rutCliente.Trim();
+    }
+
+    private static string BuildAvanceSupplierKey(string rutCliente, string displayName)
+    {
+        string rutKey = RutChileno.NormalizeBody(rutCliente);
+        return !string.IsNullOrEmpty(rutKey) ? $"R:{rutKey}" : $"N:{displayName.ToUpperInvariant()}";
+    }
 }

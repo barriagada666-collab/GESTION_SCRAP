@@ -21,9 +21,14 @@
 - **6 Informes 100 % Consistentes + Detalle:** `Por Patente`, `Por Material`, `Por Proveedor`, `Por Cliente`, `Por RUT (Rol CRM)`, `Por Tipo de Pesaje` y `Detalle de Pesajes`, con exportación multi-hoja a Excel.
 - **Menús Contextuales (`ContextMenuStrip`) y Reparación High-DPI:** Clic derecho habilitado en todas las grillas operacionales y árbol de grupos; corregido auto-cálculo de altura en `UiHelpers.BuildAutoFilterCard` evitando recortes al envolver múltiples filas de filtros/segmentadores.
 
+### Réplica Fiel del Informe "Avance de Recepción de Scrap" (`Ctrl+1`)
+- **Integración Completa en Módulo 1 ([InformeResumenControl.cs](../src/GestionScrap.Desktop/Controls/InformeResumenControl.cs)):** Nueva subpestaña **`Avance Recepción Scrap`** con botón rápido `Corte al Día de Ayer`, gráfico horizontal por categoría de material, resumen KPI comparado (`Mes Año Ant.`, `Mes Ant.`, `Día Ant.`, `Acum. Corte`, `Avance Día`) y exportación directa en 1 clic.
+- **Libro Excel Automático de 4 Hojas con Fórmulas ([ClosedXmlExcelExportService.cs](../src/GestionScrap.Infrastructure/Export/ClosedXmlExcelExportService.cs)):** Replica fielmente `ANALISIS DE PROVEEDORES` (5 bloques: `AGRÍCOLA`, `PESQUERAS Y OTROS`, `MIX`, `ALTA`, `MENORES`), `RESUMEN DE COMPRAS` (incorporando las 6 categorías completas incluyendo `MIX POST INDUSTRIA` y panel de conciliación cruzada inter-hojas), `BOD. VICKY` (`=SUBTOTAL(9,...)` por producto en Recepción Tipo 1) y `PROCESADORA GIAIER SPA` (consolidación transversal en Tipos `1 + 2 + 3`).
+- **Conciliación Verificada contra `WMDBSPC.GDB`:** Prueba automatizada end-to-end confirmando coincidencia exacta al kilogramo (`704.330 Kg` corte noviembre, `889.330 Kg` octubre, `228.760 Kg` Procesadora Giaier SpA).
+
 ### Migración SQLite `v3`, RBAC (`13` Permisos), Pruebas y Documentación
 - **Migración Idempotente `v3`:** Verificada sobre copia de base productiva (`32.178` pesajes, `546` clientes, `52` productos) con `PRAGMA quick_check = ok`, `0` violaciones FK, `100 %` de registros preservados y permisos RBAC `10..13` sincronizados en perfiles sembrados.
-- **Calidad y Pruebas:** `0` errores, `0` advertencias, **`34/34` pruebas `xUnit` exitosas** (incluyendo auditoría UI STA endurecida en los `8` módulos y `15` diálogos modales + verificación visual por capturas).
+- **Calidad y Pruebas:** `0` errores, `0` advertencias, **`35/35` pruebas `xUnit` exitosas** (incluyendo auditoría UI STA endurecida en los `8` módulos, réplica `AvanceRecepcionScrap`, exportación 4 hojas, conciliación `WMDBSPC.GDB` y `15` diálogos modales + verificación visual por capturas).
 - **Documentación Integral:** Nuevo [MODELO_DATOS_Y_DICCIONARIO.md](MODELO_DATOS_Y_DICCIONARIO.md) con diagrama ER, diccionario de tablas/campos y procedimientos de pesaje.
 
 ---

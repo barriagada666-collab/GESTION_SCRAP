@@ -446,6 +446,98 @@ public sealed class ScrapApplicationService(
         return BusinessRules.BuildProveedorDetalle(proveedor, entregas, prodToRoot, excluirTotalesCero);
     }
 
+    /// <summary>
+    /// Obtiene el análisis completo "Avance de Recepción de Scrap" (Proveedores por bloque, Resumen por Material,
+    /// Bodega Vicky y Procesadora Giaier SpA) listo para visualización e exportación fiel 4 hojas a Excel.
+    /// </summary>
+    public async Task<AvanceRecepcionScrapDto> GetAvanceRecepcionScrapAsync(
+        DateOnly desde,
+        DateOnly hasta,
+        Planta? plantaFilter = Planta.Placilla,
+        bool excluirTotalesCero = false,
+        CancellationToken ct = default)
+    {
+        _auth.EnsurePermission(PermisoSistema.VerInformeResumen);
+        ValidateDateRange(desde, hasta);
+
+        DateOnly yoyStart = new DateOnly(desde.Year, desde.Month, 1).AddMonths(-1).AddYears(-1);
+        IReadOnlyList<Pesaje> pesajes = await _repository.GetPesajesAsync(plantaFilter, yoyStart, hasta, ct).ConfigureAwait(false);
+        IReadOnlyList<Cliente> clientes = await _repository.GetClientesAsync(plantaFilter, ct).ConfigureAwait(false);
+
+        return BusinessRules.BuildAvanceRecepcionScrap(desde, hasta, plantaFilter, pesajes, clientes, excluirTotalesCero);
+    }
+
+    /// <summary>
+    /// Convierte el DTO de Avance de Recepción de Scrap en el payload de exportación Excel y genera el archivo .xlsx.
+    /// </summary>
+    public string ExportAvanceRecepcionScrap(string filePath, AvanceRecepcionScrapDto dto)
+    {
+        _auth.EnsurePermission(PermisoSistema.ExportarExcel);
+        AvanceRecepcionExportPayload payload = BuildAvanceExportPayload(dto);
+        string exported = _excel.ExportAvanceRecepcionScrap(filePath, payload);
+        _logger.Log(DiagnosticLogLevel.Info, "Export", $"Avance Recepción de Scrap exportado a {exported} por {Actor}.");
+        return exported;
+    }
+
+    /// <summary>
+    /// Construye la carga útil de dominio para la réplica Excel de 4 hojas del Avance de Recepción de Scrap.
+    /// </summary>
+    public static AvanceRecepcionExportPayload BuildAvanceExportPayload(AvanceRecepcionScrapDto dto)
+    {
+        ArgumentNullException.ThrowIfNull(dto);
+
+        List<AvanceProveedorFilaPayload> provRows = [.. dto.ProveedoresPorBloque.Select(p =>
+            new AvanceProveedorFilaPayload(
+                p.Bloque,
+                p.Ciudad,
+                p.Proveedor,
+                p.KilosMismoMesAnioAnt,
+                p.KilosMesAnterior,
+                p.KilosDiaAnterior,
+                p.KilosAcumuladoCorte))];
+
+        List<AvanceMaterialResumenPayload> matRows = [.. dto.ResumenMateriales.Select(m =>
+            new AvanceMaterialResumenPayload(
+                m.Material,
+                m.KilosBodegaVicky,
+                m.KilosTotalPlanta,
+                m.KilosMesAnterior))];
+
+        List<AvanceDetalleProductoPayload> vickyRows = [.. dto.DetalleBodegaVicky.Select(v =>
+            new AvanceDetalleProductoPayload(
+                v.Codigo,
+                v.Producto,
+                v.Proveedor,
+                v.TipoMovimiento,
+                v.Viajes,
+                v.Kilos))];
+
+        List<AvanceDetalleProductoPayload> giaierRows = [.. dto.DetalleGiaier.Select(g =>
+            new AvanceDetalleProductoPayload(
+                g.Codigo,
+                g.Producto,
+                g.Proveedor,
+                g.TipoMovimiento,
+                g.Viajes,
+                g.Kilos))];
+
+        return new AvanceRecepcionExportPayload(
+            dto.FechaDesde,
+            dto.FechaHasta,
+            dto.PlantaLabel,
+            dto.MesAnioAntLabel,
+            dto.MesAnteriorLabel,
+            dto.FechaDiaAnterior,
+            provRows,
+            matRows,
+            vickyRows,
+            giaierRows,
+            dto.TotalMesAnterior,
+            dto.TotalDiaAnterior,
+            dto.TotalCorteActual,
+            dto.TotalGiaierKilos);
+    }
+
     private static HashSet<string> CollectDescendantCodes(IReadOnlyList<MaterialGroupNode> nodes, long rootId)
     {
         HashSet<string> codes = new(StringComparer.OrdinalIgnoreCase);

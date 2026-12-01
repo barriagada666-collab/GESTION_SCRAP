@@ -5,7 +5,7 @@
 Al abrir **Gestión de Scrap v5.0.0**, el sistema ejecuta automáticamente las migraciones versionadas SQLite WAL (`v3`), verifica integridad (`PRAGMA quick_check` y `PRAGMA foreign_key_check`), presenta `SplashForm` y solicita autenticación en `LoginForm`. Tras **5 intentos fallidos consecutivos**, la cuenta se bloquea por **5 minutos**.
 
 ### Atajos de Teclado
-- `Ctrl+1`: **Informe Resumen** (KPIs ejecutivos, comparativos YoY/MoM, segmentación dinámica)
+- `Ctrl+1`: **Informe Resumen** (KPIs ejecutivos, comparativos YoY/MoM, segmentación dinámica y réplica operativa **`Avance Recepción Scrap`** en 4 hojas Excel)
 - `Ctrl+2`: **Informes Pesajes** (Centro de Informes Empresariales con 9 segmentadores multi-selección)
 - `Ctrl+3`: **Pesajes y ERP** (Pesajes 1/2 mediciones, Órdenes ERP, Libro Mayor de Inventario, Tipos de Pesaje)
 - `Ctrl+4`: **CRM y Maestros** (Clientes/Proveedores unificados por RUT + Ficha 360°, Materiales y Vehículos/Patentes)
@@ -40,5 +40,6 @@ Al abrir **Gestión de Scrap v5.0.0**, el sistema ejecuta automáticamente las m
 - **Catálogo de Materiales:** Filtros combinados (texto, grupo, unidad, estado y RUT proveedor), configuración de tolerancia `%` por material e historial de stock y pesajes.
 - **Vehículos y Patentes (Flota):** Normalización automática evitando duplicados (`AB-CD-12` == `abcd12`), búsqueda exacta/parcial e historial completo de pesajes por patente.
 
-### 2.4 Módulos Operativos Existentes (`Ctrl+1`, `Ctrl+5`, `Ctrl+6`, `Ctrl+7`, `Ctrl+8`)
-- **Informe Resumen (`Ctrl+1`)**, **Grupos de Material (`Ctrl+5`)**, **Análisis Proveedores (`Ctrl+6`)**, **Importador BD (`Ctrl+7`)** y **Seguridad y Perfiles (`Ctrl+8`)** mantienen el 100 % de sus capacidades históricas, incorporando rango mensual local por defecto y menús contextuales con clic derecho.
+### 2.4 Avance de Recepción de Scrap (`Ctrl+1` · Subpestaña 4) y Otros Módulos
+- **Avance de Recepción de Scrap (`Avance Recepción Scrap`):** Incorpora el botón `Corte al Día de Ayer` (1° del mes al día anterior), vista consolidada de los **5 bloques de proveedores** (`Agrícola`, `Pesqueras y Otros`, `Mix`, `Alta`, `Menores` con comparativo Año Ant. / Mes Ant. / Día Ant. / Corte actual), **6 categorías de material** (`SUPER BASULIP`, `RECAM`, `MIX POST INDUSTRIA`, `MIX ENV. CORDILLERA`, `STRETCH`, `ALTA`), detalle **`BOD. VICKY`** (`Recepción Tipo 1`) y movimiento transversal **`PROCESADORA GIAIER SPA`** (`Tipos 1 + 2 + 3`), además de exportación 1 clic a libro Excel de **4 hojas con fórmulas** (`ANALISIS DE PROVEEDORES`, `RESUMEN DE COMPRAS`, `BOD. VICKY`, `PROCESADORA GIAIER SPA`).
+- **Grupos de Material (`Ctrl+5`)**, **Análisis Proveedores (`Ctrl+6`)**, **Importador BD (`Ctrl+7`)** y **Seguridad y Perfiles (`Ctrl+8`)** mantienen el 100 % de sus capacidades históricas, incorporando rango mensual local por defecto y menús contextuales con clic derecho.

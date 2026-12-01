@@ -138,6 +138,8 @@ public interface IExcelExportService
     string ExportImportHistory(string filePath, IReadOnlyList<ImportacionHistorial> history);
 
     string ExportReportePersonalizado(string filePath, ReportePersonalizadoPayload payload);
+
+    string ExportAvanceRecepcionScrap(string filePath, AvanceRecepcionExportPayload payload);
 }
 
 public interface IMdbMigrationService

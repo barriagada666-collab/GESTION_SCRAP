@@ -291,6 +291,383 @@ public sealed class ClosedXmlExcelExportService : IExcelExportService
         return filePath;
     }
 
+    public string ExportAvanceRecepcionScrap(string filePath, AvanceRecepcionExportPayload payload)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentNullException.ThrowIfNull(payload);
+
+        using XLWorkbook wb = new();
+
+        (IXLWorksheet wsProv, int provTotalRow) = WriteAvanceAnalisisProveedoresSheet(wb, payload);
+        int vickyTotalRow = WriteAvancePivotProductSheet(
+            wb,
+            "BOD. VICKY",
+            "BODEGA VICKY — RECEPCIÓN DE SCRAP POR PRODUCTO Y PROVEEDOR (TIPO 1)",
+            $"{payload.PlantaLabel} | Período {payload.FechaDesde:dd/MM/yyyy} al {payload.FechaHasta:dd/MM/yyyy}",
+            payload.DetalleBodegaVicky,
+            "Sin recepciones registradas en Bodega Vicky para el período seleccionado.");
+
+        int giaierTotalRow = WriteAvancePivotProductSheet(
+            wb,
+            "PROCESADORA GIAIER SPA",
+            "PROCESADORA GIAIER SPA — MOVIMIENTO CONSOLIDADO (TIPOS 1 + 2 + 3)",
+            $"{payload.PlantaLabel} | Período {payload.FechaDesde:dd/MM/yyyy} al {payload.FechaHasta:dd/MM/yyyy} | RUT 77.774.598",
+            payload.DetalleGiaier,
+            "Sin movimientos de Procesadora Giaier SpA en el rango seleccionado.");
+
+        IXLWorksheet wsRes = WriteAvanceResumenComprasSheet(wb, payload, provTotalRow, vickyTotalRow, giaierTotalRow);
+
+        // Posiciona las 4 hojas en el orden exacto de la plantilla corporativa
+        wsProv.Position = 1;
+        wsRes.Position = 2;
+
+        wb.SaveAs(filePath);
+        return filePath;
+    }
+
+    private static (IXLWorksheet Sheet, int TotalRow) WriteAvanceAnalisisProveedoresSheet(
+        XLWorkbook wb,
+        AvanceRecepcionExportPayload payload)
+    {
+        IXLWorksheet ws = wb.Worksheets.Add("ANALISIS DE PROVEEDORES");
+        WriteBanner(
+            ws,
+            $"AVANCE DE RECEPCIÓN DE SCRAP — {payload.PlantaLabel.ToUpperInvariant()}",
+            $"Período: {payload.FechaDesde:dd/MM/yyyy} al {payload.FechaHasta:dd/MM/yyyy} | Día anterior: {payload.FechaDiaAnterior:dd/MM/yyyy} | Sólo Recepciones (Tipo 1)",
+            8);
+
+        string[] headers =
+        [
+            "Ciudad",
+            "Proveedor",
+            $"Mismo Mes Año Ant. ({payload.MesAnioAntLabel})",
+            $"Mes Anterior ({payload.MesAnteriorLabel})",
+            $"Acum. al {payload.FechaDiaAnterior:dd/MM}",
+            $"Acum. Corte {payload.FechaHasta:dd/MM}",
+            "Avance Día (Kg)",
+            "Var. % vs Mes Ant."
+        ];
+
+        string[] bloques =
+        [
+            "PROVEEDORES AGRÍCOLA",
+            "PROVEEDORES PESQUERAS Y OTROS",
+            "PROVEEDORES MIX",
+            "PROVEEDORES ALTA",
+            "PROVEEDORES MENORES"
+        ];
+
+        int row = 4;
+        List<int> subtotalRows = [];
+
+        foreach (string bloque in bloques)
+        {
+            List<AvanceProveedorFilaPayload> rows = [.. payload.FilasProveedores
+                .Where(f => string.Equals(f.Bloque, bloque, StringComparison.OrdinalIgnoreCase))];
+
+            WriteSectionHeader(ws, row, bloque, headers, TealAccent);
+            row += 2;
+            int dataStart = row;
+
+            if (rows.Count == 0)
+            {
+                ws.Cell(row, 1).Value = "-";
+                ws.Cell(row, 2).Value = "(Sin recepciones en este bloque para el período)";
+                ws.Cell(row, 2).Style.Font.Italic = true;
+                ws.Cell(row, 2).Style.Font.FontColor = XLColor.FromHtml("#64748B");
+                for (int c = 3; c <= 6; c++)
+                {
+                    ws.Cell(row, c).Value = 0L;
+                    ws.Cell(row, c).Style.NumberFormat.Format = "#,##0";
+                }
+                ws.Cell(row, 7).FormulaA1 = $"=F{row}-E{row}";
+                ws.Cell(row, 7).Style.NumberFormat.Format = "#,##0";
+                ws.Cell(row, 8).FormulaA1 = $"=IF(D{row}=0,IF(F{row}>0,1,0),(F{row}-D{row})/D{row})";
+                ws.Cell(row, 8).Style.NumberFormat.Format = "0.0%";
+                row++;
+            }
+            else
+            {
+                bool zebra = false;
+                foreach (AvanceProveedorFilaPayload item in rows)
+                {
+                    ws.Cell(row, 1).Value = string.IsNullOrWhiteSpace(item.Ciudad) ? "-" : item.Ciudad;
+                    ws.Cell(row, 2).Value = item.Proveedor;
+                    ws.Cell(row, 3).Value = item.KilosMismoMesAnioAnt;
+                    ws.Cell(row, 4).Value = item.KilosMesAnterior;
+                    ws.Cell(row, 5).Value = item.KilosDiaAnterior;
+                    ws.Cell(row, 6).Value = item.KilosAcumuladoCorte;
+                    ws.Cell(row, 7).FormulaA1 = $"=F{row}-E{row}";
+                    ws.Cell(row, 8).FormulaA1 = $"=IF(D{row}=0,IF(F{row}>0,1,0),(F{row}-D{row})/D{row})";
+
+                    for (int c = 3; c <= 7; c++)
+                    {
+                        ws.Cell(row, c).Style.NumberFormat.Format = "#,##0";
+                    }
+                    ws.Cell(row, 8).Style.NumberFormat.Format = "0.0%";
+
+                    if (zebra)
+                    {
+                        ws.Range(row, 1, row, 8).Style.Fill.BackgroundColor = ZebraFill;
+                    }
+
+                    zebra = !zebra;
+                    row++;
+                }
+            }
+
+            int dataEnd = row - 1;
+            ws.Cell(row, 2).Value = $"TOTAL {bloque}";
+            for (int c = 3; c <= 6; c++)
+            {
+                string col = XLHelper.GetColumnLetterFromNumber(c);
+                ws.Cell(row, c).FormulaA1 = $"=SUM({col}{dataStart}:{col}{dataEnd})";
+                ws.Cell(row, c).Style.NumberFormat.Format = "#,##0";
+            }
+            ws.Cell(row, 7).FormulaA1 = $"=F{row}-E{row}";
+            ws.Cell(row, 7).Style.NumberFormat.Format = "#,##0";
+            ws.Cell(row, 8).FormulaA1 = $"=IF(D{row}=0,IF(F{row}>0,1,0),(F{row}-D{row})/D{row})";
+            ws.Cell(row, 8).Style.NumberFormat.Format = "0.0%";
+            StyleSubtotalRow(ws.Range(row, 1, row, 8), "#EFE7DA", false);
+            subtotalRows.Add(row);
+            row += 2;
+        }
+
+        int totalRow = row;
+        ws.Cell(totalRow, 2).Value = "TOTAL GENERAL RECEPCIÓN DE SCRAP (KG)";
+        for (int c = 3; c <= 6; c++)
+        {
+            string col = XLHelper.GetColumnLetterFromNumber(c);
+            string sumExpr = string.Join("+", subtotalRows.Select(r => $"{col}{r}"));
+            ws.Cell(totalRow, c).FormulaA1 = $"={sumExpr}";
+            ws.Cell(totalRow, c).Style.NumberFormat.Format = "#,##0";
+        }
+        ws.Cell(totalRow, 7).FormulaA1 = $"=F{totalRow}-E{totalRow}";
+        ws.Cell(totalRow, 7).Style.NumberFormat.Format = "#,##0";
+        ws.Cell(totalRow, 8).FormulaA1 = $"=IF(D{totalRow}=0,IF(F{totalRow}>0,1,0),(F{totalRow}-D{totalRow})/D{totalRow})";
+        ws.Cell(totalRow, 8).Style.NumberFormat.Format = "0.0%";
+        StyleSubtotalRow(ws.Range(totalRow, 1, totalRow, 8), "#0B3C5D", true);
+
+        ws.SheetView.FreezeRows(3);
+        ws.Columns().AdjustToContents(12, 52);
+        return (ws, totalRow);
+    }
+
+    private static IXLWorksheet WriteAvanceResumenComprasSheet(
+        XLWorkbook wb,
+        AvanceRecepcionExportPayload payload,
+        int provTotalRow,
+        int vickyTotalRow,
+        int giaierTotalRow)
+    {
+        IXLWorksheet ws = wb.Worksheets.Add("RESUMEN DE COMPRAS");
+        WriteBanner(
+            ws,
+            "RESUMEN DE COMPRAS POR MATERIAL EN KILOS",
+            $"Conciliación Bodega Vicky vs Total Planta | Período {payload.FechaDesde:dd/MM/yyyy} al {payload.FechaHasta:dd/MM/yyyy}",
+            6);
+
+        string[] headers =
+        [
+            "Categoría Material",
+            "Bodega Vicky (Kg)",
+            $"Mes Anterior ({payload.MesAnteriorLabel}) (Kg)",
+            "Total Planta Corte (Kg)",
+            "% Participación",
+            $"Var. % vs {payload.MesAnteriorLabel}"
+        ];
+        WriteHeaders(ws, 4, headers);
+
+        int startRow = 5;
+        int row = startRow;
+        int count = payload.ResumenMateriales.Count;
+        int totalRow = startRow + Math.Max(count, 1);
+
+        if (count == 0)
+        {
+            ws.Cell(row, 1).Value = "Sin recepciones registradas";
+            for (int c = 2; c <= 4; c++)
+            {
+                ws.Cell(row, c).Value = 0L;
+                ws.Cell(row, c).Style.NumberFormat.Format = "#,##0";
+            }
+            ws.Cell(row, 5).Value = 0.0;
+            ws.Cell(row, 5).Style.NumberFormat.Format = "0.0%";
+            ws.Cell(row, 6).Value = 0.0;
+            ws.Cell(row, 6).Style.NumberFormat.Format = "0.0%";
+            row++;
+        }
+        else
+        {
+            bool zebra = false;
+            foreach (AvanceMaterialResumenPayload item in payload.ResumenMateriales)
+            {
+                ws.Cell(row, 1).Value = item.Material;
+                ws.Cell(row, 2).Value = item.KilosBodegaVicky;
+                ws.Cell(row, 3).Value = item.KilosMesAnterior;
+                ws.Cell(row, 4).Value = item.KilosTotalPlanta;
+                ws.Cell(row, 5).FormulaA1 = $"=IF($D${totalRow}=0,0,D{row}/$D${totalRow})";
+                ws.Cell(row, 6).FormulaA1 = $"=IF(C{row}=0,IF(D{row}>0,1,0),(D{row}-C{row})/C{row})";
+
+                for (int c = 2; c <= 4; c++)
+                {
+                    ws.Cell(row, c).Style.NumberFormat.Format = "#,##0";
+                }
+                ws.Cell(row, 5).Style.NumberFormat.Format = "0.0%";
+                ws.Cell(row, 6).Style.NumberFormat.Format = "0.0%";
+
+                if (zebra)
+                {
+                    ws.Range(row, 1, row, 6).Style.Fill.BackgroundColor = ZebraFill;
+                }
+
+                zebra = !zebra;
+                row++;
+            }
+        }
+
+        int dataEnd = row - 1;
+        ws.Cell(totalRow, 1).Value = "TOTAL COMPRAS RECEPCIÓN SCRAP (KG)";
+        ws.Cell(totalRow, 2).FormulaA1 = $"=SUM(B{startRow}:B{dataEnd})";
+        ws.Cell(totalRow, 3).FormulaA1 = $"=SUM(C{startRow}:C{dataEnd})";
+        ws.Cell(totalRow, 4).FormulaA1 = $"=SUM(D{startRow}:D{dataEnd})";
+        ws.Cell(totalRow, 5).FormulaA1 = $"=SUM(E{startRow}:E{dataEnd})";
+        ws.Cell(totalRow, 6).FormulaA1 = $"=IF(C{totalRow}=0,0,(D{totalRow}-C{totalRow})/C{totalRow})";
+
+        for (int c = 2; c <= 4; c++)
+        {
+            ws.Cell(totalRow, c).Style.NumberFormat.Format = "#,##0";
+        }
+        ws.Cell(totalRow, 5).Style.NumberFormat.Format = "0.0%";
+        ws.Cell(totalRow, 6).Style.NumberFormat.Format = "0.0%";
+        StyleSubtotalRow(ws.Range(totalRow, 1, totalRow, 6), "#0B3C5D", true);
+
+        int concHeader = totalRow + 2;
+        ws.Cell(concHeader, 1).Value = "CONCILIACIÓN CRUZADA ENTRE HOJAS DEL LIBRO";
+        ws.Range(concHeader, 1, concHeader, 3).Merge();
+        StyleSubtotalRow(ws.Range(concHeader, 1, concHeader, 3), "#0891B2", true);
+
+        int rProv = concHeader + 1;
+        ws.Cell(rProv, 1).Value = "Total Hoja ANALISIS DE PROVEEDORES";
+        ws.Cell(rProv, 2).FormulaA1 = $"='ANALISIS DE PROVEEDORES'!F{provTotalRow}";
+        ws.Cell(rProv, 2).Style.NumberFormat.Format = "#,##0";
+
+        int rVicky = concHeader + 2;
+        ws.Cell(rVicky, 1).Value = "Total Hoja BOD. VICKY (Recepción Tipo 1)";
+        ws.Cell(rVicky, 2).FormulaA1 = $"='BOD. VICKY'!F{vickyTotalRow}";
+        ws.Cell(rVicky, 2).Style.NumberFormat.Format = "#,##0";
+
+        int rDiff = concHeader + 3;
+        ws.Cell(rDiff, 1).Value = "Diferencia Proveedores vs Resumen Materiales";
+        ws.Cell(rDiff, 2).FormulaA1 = $"=B{rProv}-D{totalRow}";
+        ws.Cell(rDiff, 2).Style.NumberFormat.Format = "#,##0";
+        StyleSubtotalRow(ws.Range(rDiff, 1, rDiff, 3), "#EFE7DA", false);
+
+        int rGiaier = concHeader + 4;
+        ws.Cell(rGiaier, 1).Value = "Total Hoja PROCESADORA GIAIER SPA (Tipos 1+2+3)";
+        ws.Cell(rGiaier, 2).FormulaA1 = $"='PROCESADORA GIAIER SPA'!F{giaierTotalRow}";
+        ws.Cell(rGiaier, 2).Style.NumberFormat.Format = "#,##0";
+
+        ws.SheetView.FreezeRows(4);
+        ws.Columns().AdjustToContents(14, 52);
+        return ws;
+    }
+
+    private static int WriteAvancePivotProductSheet(
+        XLWorkbook wb,
+        string sheetName,
+        string title,
+        string subtitle,
+        IReadOnlyList<AvanceDetalleProductoPayload> rows,
+        string emptyMessage)
+    {
+        IXLWorksheet ws = wb.Worksheets.Add(sheetName);
+        WriteBanner(ws, title, subtitle, 6);
+
+        string[] headers = ["Código", "Producto / Material", "Proveedor / Cliente", "Tipo Movimiento", "Viajes", "Kilos Netos"];
+        WriteHeaders(ws, 4, headers);
+
+        int row = 5;
+        if (rows.Count == 0)
+        {
+            ws.Cell(row, 1).Value = "-";
+            ws.Cell(row, 2).Value = emptyMessage;
+            ws.Cell(row, 5).Value = 0;
+            ws.Cell(row, 6).Value = 0L;
+            ws.Cell(row, 5).Style.NumberFormat.Format = "#,##0";
+            ws.Cell(row, 6).Style.NumberFormat.Format = "#,##0";
+            row++;
+            int emptyTotalRow = row;
+            ws.Cell(emptyTotalRow, 2).Value = "Total general";
+            ws.Cell(emptyTotalRow, 5).FormulaA1 = "=SUBTOTAL(9,E5:E5)";
+            ws.Cell(emptyTotalRow, 6).FormulaA1 = "=SUBTOTAL(9,F5:F5)";
+            ws.Cell(emptyTotalRow, 5).Style.NumberFormat.Format = "#,##0";
+            ws.Cell(emptyTotalRow, 6).Style.NumberFormat.Format = "#,##0";
+            StyleSubtotalRow(ws.Range(emptyTotalRow, 1, emptyTotalRow, 6), "#0B3C5D", true);
+            ws.SheetView.FreezeRows(4);
+            ws.Columns().AdjustToContents(12, 48);
+            return emptyTotalRow;
+        }
+
+        var groups = rows.GroupBy(r => (r.Codigo, r.Producto));
+        bool zebra = false;
+
+        foreach (var group in groups)
+        {
+            int grpStart = row;
+            foreach (AvanceDetalleProductoPayload item in group)
+            {
+                ws.Cell(row, 1).Value = item.Codigo;
+                ws.Cell(row, 2).Value = item.Producto;
+                ws.Cell(row, 3).Value = item.Proveedor;
+                ws.Cell(row, 4).Value = item.TipoMovimiento;
+                ws.Cell(row, 5).Value = item.Viajes;
+                ws.Cell(row, 6).Value = item.Kilos;
+                ws.Cell(row, 5).Style.NumberFormat.Format = "#,##0";
+                ws.Cell(row, 6).Style.NumberFormat.Format = "#,##0";
+
+                if (zebra)
+                {
+                    ws.Range(row, 1, row, 6).Style.Fill.BackgroundColor = ZebraFill;
+                }
+
+                zebra = !zebra;
+                row++;
+            }
+
+            int grpEnd = row - 1;
+            ws.Cell(row, 2).Value = $"Subtotal {group.Key.Producto}";
+            ws.Cell(row, 5).FormulaA1 = $"=SUBTOTAL(9,E{grpStart}:E{grpEnd})";
+            ws.Cell(row, 6).FormulaA1 = $"=SUBTOTAL(9,F{grpStart}:F{grpEnd})";
+            ws.Cell(row, 5).Style.NumberFormat.Format = "#,##0";
+            ws.Cell(row, 6).Style.NumberFormat.Format = "#,##0";
+            StyleSubtotalRow(ws.Range(row, 1, row, 6), "#F1F5F9", false);
+            row++;
+        }
+
+        int lastDataRow = row - 1;
+        int totalRow = row;
+        ws.Cell(totalRow, 2).Value = "Total general";
+        ws.Cell(totalRow, 5).FormulaA1 = $"=SUBTOTAL(9,E5:E{lastDataRow})";
+        ws.Cell(totalRow, 6).FormulaA1 = $"=SUBTOTAL(9,F5:F{lastDataRow})";
+        ws.Cell(totalRow, 5).Style.NumberFormat.Format = "#,##0";
+        ws.Cell(totalRow, 6).Style.NumberFormat.Format = "#,##0";
+        StyleSubtotalRow(ws.Range(totalRow, 1, totalRow, 6), "#0B3C5D", true);
+
+        ws.SheetView.FreezeRows(4);
+        ws.Columns().AdjustToContents(12, 48);
+        return totalRow;
+    }
+
+    private static void StyleSubtotalRow(IXLRange range, string bgHtml, bool whiteText)
+    {
+        range.Style.Font.Bold = true;
+        range.Style.Fill.BackgroundColor = XLColor.FromHtml(bgHtml);
+        range.Style.Font.FontColor = whiteText ? XLColor.White : PetrolDark;
+        range.Style.Border.TopBorder = XLBorderStyleValues.Thin;
+        range.Style.Border.BottomBorder = whiteText ? XLBorderStyleValues.Double : XLBorderStyleValues.Thin;
+    }
+
     private static string SanitizeSheetName(string rawName, HashSet<string> used)
     {
         char[] invalid = ['\\', '/', '*', '?', ':', '[', ']'];

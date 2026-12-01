@@ -7,7 +7,7 @@
   ![.NET 10](https://img.shields.io/badge/.NET-10.0%20WinForms%20x64-0E608A?style=for-the-badge&logo=dotnet)
   ![SQLite WAL](https://img.shields.io/badge/Database-SQLite%20WAL%20v3%20%2B%20Firebird-0891B2?style=for-the-badge&logo=sqlite)
   ![Inno Setup 7](https://img.shields.io/badge/Installer-Inno%20Setup%207-C9A46E?style=for-the-badge)
-  ![Tests](https://img.shields.io/badge/Tests-34%2F34%20Passing-059669?style=for-the-badge)
+  ![Tests](https://img.shields.io/badge/Tests-35%2F35%20Passing-059669?style=for-the-badge)
   ![Warnings](https://img.shields.io/badge/Build-0%20Errors%20%7C%200%20Warnings-10B981?style=for-the-badge)
   ![License](https://img.shields.io/badge/License-MIT-475569?style=for-the-badge)
 </div>
@@ -24,8 +24,8 @@ Conserva el 100 % de los datos productivos previos (`32.178+` pesajes, `546+` en
 
 ## Módulos Integrados (`Ctrl+1` .. `Ctrl+8`)
 
-1. **Informe Resumen, Segmentación y Comparativos YoY/MoM (`Ctrl+1`):**
-   - KPIs ejecutivos, ficha estadística cuantitativa (promedio, mediana, mín/máx, desviación estándar, ritmo diario, mejor mes/año), comparativos **YoY** / **MoM**, exclusión de ceros y exportación personalizada.
+1. **Informe Resumen, Segmentación, Comparativos YoY/MoM y Avance Recepción Scrap (`Ctrl+1`):**
+   - KPIs ejecutivos, ficha estadística cuantitativa (promedio, mediana, mín/máx, desviación estándar, ritmo diario, mejor mes/año), comparativos **YoY** / **MoM**, exclusión de ceros, exportación personalizada y la subpestaña **`Avance Recepción Scrap`** con botón `Corte al Día de Ayer` y exportación directa del libro Excel **4 hojas con fórmulas** (`ANALISIS DE PROVEEDORES` por 5 bloques, `RESUMEN DE COMPRAS` por las 6 categorías incluyendo `MIX POST INDUSTRIA`, `BOD. VICKY` con `=SUBTOTAL(9,...)` y `PROCESADORA GIAIER SPA` consolidada en Tipos `1+2+3`).
 2. **Centro de Informes Empresariales (`Ctrl+2`):**
    - **Rango por defecto mensual local:** desde el **día 1 del mes actual** hasta la **fecha actual del equipo** (`Mes Actual` / `Histórico`).
    - **9 Segmentadores Multi-Selección (OR dentro de categoría, AND entre categorías):** `Proveedores`, `Clientes`, `Materiales`, `Grupos`, `Patentes`, `Tipos Pesaje`, `Años`, `Meses` y `Estados`, cada uno con búsqueda interna, `Todos`, `Ninguno`, contador de activos y barra resumen de filtros.
@@ -81,7 +81,7 @@ dotnet restore GestionScrap.sln
 dotnet build GestionScrap.sln -c Debug --no-restore --no-incremental --disable-build-servers
 dotnet build GestionScrap.sln -c Release --no-restore --no-incremental --disable-build-servers
 
-# 3. Ejecutar la suite automatizada completa (34/34 pruebas xUnit)
+# 3. Ejecutar la suite automatizada completa (35/35 pruebas xUnit)
 dotnet test GestionScrap.sln -c Release --no-build --disable-build-servers --verbosity normal
 
 # 4. Generar instaladores Inno Setup 7 + Portable ZIP + checksums_sha256.txt

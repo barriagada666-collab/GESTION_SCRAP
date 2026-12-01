@@ -36,6 +36,8 @@ public sealed class InformeResumenControl : ScrapTabControlBase
     private readonly Button _btnLimpiarFiltros;
     private readonly Button _btnImportarAhora;
     private readonly Button _btnVerTodosMovs;
+    private readonly Button _btnAvanceAyer;
+    private readonly Button _btnExportarAvance;
 
     private readonly Panel _emptyBanner = new();
     private readonly Label _lblKpiKilosVal;
@@ -67,8 +69,18 @@ public sealed class InformeResumenControl : ScrapTabControlBase
     private readonly DoubleBufferedDataGridView _dgvSegmentacion = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
     private readonly DoubleBufferedDataGridView _dgvMovimientos = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
 
+    // SubTab 4: Réplica Avance de Recepción de Scrap (Excel 4 Hojas)
+    private readonly TabPage _tpAvance = new("Avance Recepción Scrap");
+    private readonly Label _lblAvanceSummary = new();
+    private readonly DashboardChartControl _chartAvanceMateriales = new() { Dock = DockStyle.Top, Height = 148 };
+    private readonly DoubleBufferedDataGridView _dgvAvanceProveedores = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
+    private readonly DoubleBufferedDataGridView _dgvAvanceMateriales = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
+    private readonly DoubleBufferedDataGridView _dgvAvanceVicky = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
+    private readonly DoubleBufferedDataGridView _dgvAvanceGiaier = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
+
     private readonly List<ContextMenuStrip> _menus = [];
     private InformeResumenDto? _lastDto;
+    private AvanceRecepcionScrapDto? _lastAvanceDto;
     private IReadOnlyList<MaterialGroupNode> _nodes = [];
     private Dictionary<string, string> _productGroupMap = new(StringComparer.OrdinalIgnoreCase);
 
@@ -418,7 +430,157 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         segSplit.Panel2.Controls.Add(pnlSegBot);
         tpSeg.Controls.Add(segSplit);
 
-        _reportTabs.TabPages.AddRange([tpResumen, tpComp, tpSeg]);
+        // Tab 4: Réplica Avance de Recepción de Scrap (4 hojas Excel con fórmulas)
+        _tpAvance.BackColor = AppTheme.CanvasLight;
+        _tpAvance.Padding = new Padding(6);
+
+        Panel pnlAvanceHdr = new()
+        {
+            Dock = DockStyle.Top,
+            Height = 46,
+            BackColor = AppTheme.CardSurface,
+            Padding = new Padding(10, 6, 10, 6),
+            BorderStyle = BorderStyle.FixedSingle
+        };
+        _lblAvanceSummary.Dock = DockStyle.Fill;
+        _lblAvanceSummary.Font = AppTheme.FontBodyBold;
+        _lblAvanceSummary.ForeColor = AppTheme.HeaderDark;
+        _lblAvanceSummary.AutoEllipsis = true;
+        _lblAvanceSummary.TextAlign = ContentAlignment.MiddleLeft;
+        _lblAvanceSummary.Text = "Avance Recepción de Scrap (Tipo 1) + Procesadora Giaier SpA (Tipos 1+2+3)";
+
+        _btnAvanceAyer = AppTheme.CreateButton("Corte al Día de Ayer", IconKind.Document, ButtonVariant.Secondary,
+            async (_, _) =>
+            {
+                DateTime ayer = DateTime.Today.AddDays(-1);
+                _dtpDesde.Value = new DateTime(ayer.Year, ayer.Month, 1);
+                _dtpHasta.Value = ayer;
+                _reportTabs.SelectedTab = _tpAvance;
+                await ActivateAsync();
+            }, "Ajusta el rango del 1° del mes hasta ayer para replicar el avance operativo diario", Tip, 0, 32);
+        _btnAvanceAyer.Margin = new Padding(6, 0, 0, 0);
+
+        _btnExportarAvance = AppTheme.CreateButton("Exportar Avance (.xlsx)", IconKind.Excel, ButtonVariant.Gold,
+            (_, _) => ExportarAvanceReplica(), "Genera el libro Excel de 4 hojas con fórmulas (ANALISIS DE PROVEEDORES, RESUMEN DE COMPRAS, BOD. VICKY, PROCESADORA GIAIER SPA)", Tip, 0, 32);
+        _btnExportarAvance.Margin = new Padding(6, 0, 0, 0);
+
+        FlowLayoutPanel pnlAvanceBtns = new()
+        {
+            Dock = DockStyle.Right,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = false
+        };
+        pnlAvanceBtns.Controls.Add(_btnAvanceAyer);
+        pnlAvanceBtns.Controls.Add(_btnExportarAvance);
+        pnlAvanceHdr.Controls.Add(_lblAvanceSummary);
+        pnlAvanceHdr.Controls.Add(pnlAvanceBtns);
+
+        SplitContainer avanceSplit = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6 };
+        avanceSplit.HandleCreated += (_, _) =>
+        {
+            if (avanceSplit.Height > 300)
+            {
+                avanceSplit.Panel1MinSize = 130;
+                avanceSplit.Panel2MinSize = 120;
+                avanceSplit.SplitterDistance = (int)(avanceSplit.Height * 0.56);
+            }
+        };
+
+        TableLayoutPanel avanceTop = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Padding = new Padding(0, 4, 0, 2) };
+        avanceTop.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58F));
+        avanceTop.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42F));
+
+        Panel pnlAvProv = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Margin = new Padding(0, 0, 3, 0), Padding = new Padding(6), BorderStyle = BorderStyle.FixedSingle };
+        Label lblAvProvTitle = new() { Text = "Hoja 1: ANALISIS DE PROVEEDORES (5 Bloques · Recepción Tipo 1)", Font = AppTheme.FontSection, ForeColor = AppTheme.SidebarDark, Dock = DockStyle.Top, Height = 22 };
+        _dgvAvanceProveedores.Columns.AddRange(
+        [
+            UiHelpers.AddTextCol("Bloque", nameof(AvanceProveedorComparativoDto.Bloque), 125),
+            UiHelpers.AddTextCol("Ciudad", nameof(AvanceProveedorComparativoDto.Ciudad), 78),
+            UiHelpers.AddTextCol("Proveedor", nameof(AvanceProveedorComparativoDto.Proveedor), 145),
+            UiHelpers.AddNumberCol("Año Ant.", nameof(AvanceProveedorComparativoDto.KilosMismoMesAnioAnt), "N0", 72),
+            UiHelpers.AddNumberCol("Mes Ant.", nameof(AvanceProveedorComparativoDto.KilosMesAnterior), "N0", 72),
+            UiHelpers.AddNumberCol("Día Ant.", nameof(AvanceProveedorComparativoDto.KilosDiaAnterior), "N0", 72),
+            UiHelpers.AddNumberCol("Acum. Corte", nameof(AvanceProveedorComparativoDto.KilosAcumuladoCorte), "N0", 80),
+            UiHelpers.AddNumberCol("Av. Día", nameof(AvanceProveedorComparativoDto.DeltaUltimoDia), "N0", 62),
+            UiHelpers.AddNumberCol("Var %", nameof(AvanceProveedorComparativoDto.VariacionVsMesAnteriorPct), "N1", 56)
+        ]);
+        _dgvAvanceProveedores.CellFormatting += (_, e) =>
+        {
+            if (e.RowIndex >= 0 && _dgvAvanceProveedores.Columns[e.ColumnIndex].DataPropertyName == nameof(AvanceProveedorComparativoDto.VariacionVsMesAnteriorPct))
+            {
+                UiHelpers.FormatVarianceCell(e);
+            }
+        };
+        pnlAvProv.Controls.Add(_dgvAvanceProveedores);
+        pnlAvProv.Controls.Add(lblAvProvTitle);
+
+        Panel pnlAvMat = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Margin = new Padding(3, 0, 0, 0), Padding = new Padding(6), BorderStyle = BorderStyle.FixedSingle };
+        Label lblAvMatTitle = new() { Text = "Hoja 2: RESUMEN DE COMPRAS POR MATERIAL (6 Categorías)", Font = AppTheme.FontSection, ForeColor = AppTheme.AccentBlue, Dock = DockStyle.Top, Height = 22 };
+        _dgvAvanceMateriales.Columns.AddRange(
+        [
+            UiHelpers.AddTextCol("Categoría Material", nameof(AvanceMaterialResumenDto.Material), 130),
+            UiHelpers.AddNumberCol("Bod. Vicky", nameof(AvanceMaterialResumenDto.KilosBodegaVicky), "N0", 75),
+            UiHelpers.AddNumberCol("Total Planta", nameof(AvanceMaterialResumenDto.KilosTotalPlanta), "N0", 78),
+            UiHelpers.AddNumberCol("Mes Ant.", nameof(AvanceMaterialResumenDto.KilosMesAnterior), "N0", 75),
+            UiHelpers.AddNumberCol("% Part.", nameof(AvanceMaterialResumenDto.ParticipacionPct), "N1", 52),
+            UiHelpers.AddNumberCol("Var %", nameof(AvanceMaterialResumenDto.VariacionVsMesAntPct), "N1", 56)
+        ]);
+        _dgvAvanceMateriales.CellFormatting += (_, e) =>
+        {
+            if (e.RowIndex >= 0 && _dgvAvanceMateriales.Columns[e.ColumnIndex].DataPropertyName == nameof(AvanceMaterialResumenDto.VariacionVsMesAntPct))
+            {
+                UiHelpers.FormatVarianceCell(e);
+            }
+        };
+        pnlAvMat.Controls.Add(_dgvAvanceMateriales);
+        pnlAvMat.Controls.Add(_chartAvanceMateriales);
+        pnlAvMat.Controls.Add(lblAvMatTitle);
+
+        avanceTop.Controls.Add(pnlAvProv, 0, 0);
+        avanceTop.Controls.Add(pnlAvMat, 1, 0);
+        avanceSplit.Panel1.Controls.Add(avanceTop);
+
+        TableLayoutPanel avanceBot = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Padding = new Padding(0, 2, 0, 0) };
+        avanceBot.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 54F));
+        avanceBot.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46F));
+
+        Panel pnlAvVicky = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Margin = new Padding(0, 0, 3, 0), Padding = new Padding(6), BorderStyle = BorderStyle.FixedSingle };
+        Label lblAvVickyTitle = new() { Text = "Hoja 3: BOD. VICKY (Recepción Tipo 1 por Producto y Proveedor)", Font = AppTheme.FontSection, ForeColor = AppTheme.HeaderDark, Dock = DockStyle.Top, Height = 22 };
+        _dgvAvanceVicky.Columns.AddRange(
+        [
+            UiHelpers.AddTextCol("Código", nameof(AvanceProductoProveedorDetalleDto.Codigo), 78),
+            UiHelpers.AddTextCol("Producto", nameof(AvanceProductoProveedorDetalleDto.Producto), 140),
+            UiHelpers.AddTextCol("Proveedor", nameof(AvanceProductoProveedorDetalleDto.Proveedor), 135),
+            UiHelpers.AddNumberCol("Viajes", nameof(AvanceProductoProveedorDetalleDto.Viajes), "N0", 48),
+            UiHelpers.AddNumberCol("Kilos", nameof(AvanceProductoProveedorDetalleDto.Kilos), "N0", 72),
+            UiHelpers.AddNumberCol("%", nameof(AvanceProductoProveedorDetalleDto.ParticipacionPct), "N1", 46)
+        ]);
+        pnlAvVicky.Controls.Add(_dgvAvanceVicky);
+        pnlAvVicky.Controls.Add(lblAvVickyTitle);
+
+        Panel pnlAvGiaier = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Margin = new Padding(3, 0, 0, 0), Padding = new Padding(6), BorderStyle = BorderStyle.FixedSingle };
+        Label lblAvGiaierTitle = new() { Text = "Hoja 4: PROCESADORA GIAIER SPA (Tipos 1 + 2 + 3)", Font = AppTheme.FontSection, ForeColor = AppTheme.AccentAmber, Dock = DockStyle.Top, Height = 22 };
+        _dgvAvanceGiaier.Columns.AddRange(
+        [
+            UiHelpers.AddTextCol("Código", nameof(AvanceProductoProveedorDetalleDto.Codigo), 78),
+            UiHelpers.AddTextCol("Producto", nameof(AvanceProductoProveedorDetalleDto.Producto), 135),
+            UiHelpers.AddTextCol("Movimiento", nameof(AvanceProductoProveedorDetalleDto.TipoMovimiento), 92),
+            UiHelpers.AddNumberCol("Viajes", nameof(AvanceProductoProveedorDetalleDto.Viajes), "N0", 48),
+            UiHelpers.AddNumberCol("Kilos", nameof(AvanceProductoProveedorDetalleDto.Kilos), "N0", 72),
+            UiHelpers.AddNumberCol("%", nameof(AvanceProductoProveedorDetalleDto.ParticipacionPct), "N1", 46)
+        ]);
+        pnlAvGiaier.Controls.Add(_dgvAvanceGiaier);
+        pnlAvGiaier.Controls.Add(lblAvGiaierTitle);
+
+        avanceBot.Controls.Add(pnlAvVicky, 0, 0);
+        avanceBot.Controls.Add(pnlAvGiaier, 1, 0);
+        avanceSplit.Panel2.Controls.Add(avanceBot);
+
+        _tpAvance.Controls.Add(avanceSplit);
+        _tpAvance.Controls.Add(pnlAvanceHdr);
+
+        _reportTabs.TabPages.AddRange([tpResumen, tpComp, tpSeg, _tpAvance]);
 
         Controls.Add(_reportTabs);
         Controls.Add(statsBanner);
@@ -429,6 +591,10 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         AttachQuickExportMenu(_dgvUltimos, "Últimos Movimientos", "UltimosMovimientos");
         AttachQuickExportMenu(_dgvMovimientos, "Movimientos Filtrados", "MovimientosFiltrados");
         AttachQuickExportMenu(_dgvSegmentacion, "Segmentación Dinámica", "Segmentacion");
+        AttachQuickExportMenu(_dgvAvanceProveedores, "Avance Proveedores por Bloque", "AvanceProveedores");
+        AttachQuickExportMenu(_dgvAvanceMateriales, "Avance Resumen Materiales", "ResumenMateriales");
+        AttachQuickExportMenu(_dgvAvanceVicky, "Detalle Bodega Vicky", "BodegaVicky");
+        AttachQuickExportMenu(_dgvAvanceGiaier, "Procesadora Giaier SpA", "GiaierSpa");
 
         RefreshPermissions();
     }
@@ -471,8 +637,10 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         _btnTodoHistorial.Enabled = canRead;
         _btnLimpiarFiltros.Enabled = canRead;
         _btnVerTodosMovs.Enabled = canRead;
+        _btnAvanceAyer.Enabled = canRead;
         _btnExportar.Enabled = canExport;
         _btnExportarSeleccion.Enabled = canExport;
+        _btnExportarAvance.Enabled = canExport;
         _btnImportarAhora.Enabled = _auth.HasPermission(PermisoSistema.ImportarDatos);
     }
 
@@ -510,6 +678,12 @@ public sealed class InformeResumenControl : ScrapTabControlBase
                 ExcluirTrasladosInternos: _chkSinTraslados.Checked);
 
             _lastDto = await _app.GetInformeResumenAsync(filter, ct);
+            _lastAvanceDto = await _app.GetAvanceRecepcionScrapAsync(
+                filter.Desde ?? DateOnly.FromDateTime(_dtpDesde.Value),
+                filter.Hasta ?? DateOnly.FromDateTime(_dtpHasta.Value),
+                filter.Planta,
+                filter.ExcluirTotalesCero,
+                ct);
             _emptyBanner.Visible = _lastDto.TotalViajes == 0 && _lastDto.UltimosFolios.Count == 0;
 
             _lblKpiKilosVal.Text = string.Create(UiHelpers.EsCl, $"{_lastDto.TotalKilos:N0} Kg");
@@ -559,8 +733,9 @@ public sealed class InformeResumenControl : ScrapTabControlBase
             _dgvSegmentacion.DataSource = _lastDto.Segmentacion;
 
             BindMovimientosGrid(_lastDto.MovimientosFiltrados);
+            BindAvanceTab(_lastAvanceDto);
 
-            NotifyStatus($"Informe Resumen: {_lastDto.TotalViajes:N0} viajes / {_lastDto.TotalKilos.ToString("N0", UiHelpers.EsCl)} Kg.");
+            NotifyStatus($"Informe Resumen: {_lastDto.TotalViajes:N0} viajes / {_lastDto.TotalKilos.ToString("N0", UiHelpers.EsCl)} Kg · Avance Recepción: {_lastAvanceDto?.TotalCorteActual.ToString("N0", UiHelpers.EsCl) ?? "0"} Kg.");
         }, NotifyStatus, "Calculando analítica e indicadores...");
     }
 
@@ -675,6 +850,65 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         catch (Exception ex)
         {
             MessageBox.Show(this, ex.Message, "Error al Exportar", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void BindAvanceTab(AvanceRecepcionScrapDto? dto)
+    {
+        if (dto is null)
+        {
+            return;
+        }
+
+        string sigMesAnt = dto.VariacionVsMesAntPct >= 0 ? "+" : string.Empty;
+        _lblAvanceSummary.Text = string.Create(
+            UiHelpers.EsCl,
+            $"{dto.PlantaLabel} [{dto.FechaDesde:dd/MM} al {dto.FechaHasta:dd/MM/yyyy}]  |  Recepción Corte: {dto.TotalCorteActual:N0} Kg  |  {dto.MesAnteriorLabel}: {dto.TotalMesAnterior:N0} Kg ({sigMesAnt}{dto.VariacionVsMesAntPct:N1}%)  |  Avance Últ. Día: +{dto.DeltaUltimoDia:N0} Kg  |  Giaier (1+2+3): {dto.TotalGiaierKilos:N0} Kg");
+
+        _chartAvanceMateriales.SetBarData($"Compras por Material ({dto.TotalCorteActual:N0} Kg)", dto.GraficoMateriales);
+
+        _dgvAvanceProveedores.DataSource = null;
+        _dgvAvanceProveedores.DataSource = dto.ProveedoresPorBloque;
+
+        _dgvAvanceMateriales.DataSource = null;
+        _dgvAvanceMateriales.DataSource = dto.ResumenMateriales;
+
+        _dgvAvanceVicky.DataSource = null;
+        _dgvAvanceVicky.DataSource = dto.DetalleBodegaVicky;
+
+        _dgvAvanceGiaier.DataSource = null;
+        _dgvAvanceGiaier.DataSource = dto.DetalleGiaier;
+    }
+
+    private void ExportarAvanceReplica()
+    {
+        if (_lastAvanceDto is null)
+        {
+            MessageBox.Show(this, "Ejecute una consulta primero antes de exportar el Avance de Recepción.", "Sin Datos", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        string defaultName = $"AVANCE_RECEPCION_SCRAP_{_lastAvanceDto.FechaHasta:dd-MM-yyyy}.xlsx";
+        string? path = UiHelpers.PromptSaveExcelPath(this, defaultName);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        try
+        {
+            string saved = _app.ExportAvanceRecepcionScrap(path, _lastAvanceDto);
+            NotifyStatus($"Réplica Avance (4 hojas) exportada: {saved}");
+            MessageBox.Show(
+                this,
+                $"Informe Avance de Recepción de Scrap (4 hojas con fórmulas) exportado en:\n{saved}",
+                "Exportación Exitosa",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Error al Exportar Avance", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 

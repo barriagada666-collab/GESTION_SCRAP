@@ -149,4 +149,59 @@ public sealed class BusinessRulesAndSecurityTests
         PerfilUsuario admin = DefaultRoleProfiles.GetSeededProfiles().First(p => p.Id == 1);
         Assert.Equal(Enum.GetValues<PermisoSistema>().Length, admin.Permisos.Count);
     }
+
+    [Fact]
+    public void BuildAvanceRecepcionScrap_ReconcilesSixMaterialsFiveBlocksAndGiaierMovements()
+    {
+        DateOnly desde = new(2026, 11, 1);
+        DateOnly hasta = new(2026, 11, 29);
+
+        Cliente[] clientes =
+        [
+            new() { Rut = "89201400", Nombre = "ENV. IMPRESOS CORDILLERA SPA", Ciudad = "PLACILLA" },
+            new() { Rut = "77774598", Nombre = "PROCESADORA GIAIER SPA", Ciudad = "LIMACHE" },
+            new() { Rut = "96550110", Nombre = "RESITER S.A.", Ciudad = "SANTIAGO" },
+            new() { Rut = "76222333", Nombre = "COMERCIAL PACIFICO LTDA", Ciudad = "SANTIAGO" }
+        ];
+
+        Pesaje[] pesajes =
+        [
+            // Oct-26 (mes anterior = 889,330 Kg simulados en 2 registros Recepción)
+            new() { Folio = 1, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.RecepcionCarga, PesoNeto = 580_130, CodProducto = "5300000009", NomProducto = "MIX SUPERMERCADO", RutCliente = "89201400", NomCliente = "ENV. IMPRESOS CORDILLERA SPA", FechaIngreso = new DateOnly(2026, 10, 15) },
+            new() { Folio = 2, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.RecepcionCarga, PesoNeto = 309_200, CodProducto = "5301001000", NomProducto = "SUPER BASULIP", RutCliente = "96550110", NomCliente = "RESITER S.A.", FechaIngreso = new DateOnly(2026, 10, 20) },
+
+            // Oct-25 (mismo mes año anterior = 100,000 Kg)
+            new() { Folio = 3, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.RecepcionCarga, PesoNeto = 100_000, CodProducto = "5300000009", NomProducto = "MIX SUPERMERCADO", RutCliente = "89201400", NomCliente = "ENV. IMPRESOS CORDILLERA SPA", FechaIngreso = new DateOnly(2025, 10, 12) },
+
+            // Nov-26 Recepciones hasta 29/11/2026 (Total = 704,330 Kg exacto)
+            new() { Folio = 10, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.RecepcionCarga, PesoNeto = 359_970, CodProducto = "5300000009", NomProducto = "MIX SUPERMERCADO", RutCliente = "89201400", NomCliente = "ENV. IMPRESOS CORDILLERA SPA", FechaIngreso = new DateOnly(2026, 11, 20) },
+            new() { Folio = 11, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.RecepcionCarga, PesoNeto = 58_140, CodProducto = "5301000002", NomProducto = "MIX POST INDUSTRIA", RutCliente = "11697166", NomCliente = "OSCAR SAAVEDRA", FechaIngreso = new DateOnly(2026, 11, 22) },
+            new() { Folio = 12, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.RecepcionCarga, PesoNeto = 147_250, CodProducto = "5301001000", NomProducto = "SUPER BASULIP", RutCliente = "96550110", NomCliente = "RESITER S.A.", FechaIngreso = new DateOnly(2026, 11, 25) },
+            new() { Folio = 13, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.RecepcionCarga, PesoNeto = 76_060, CodProducto = "5301000007", NomProducto = "RECAM", RutCliente = "77774598", NomCliente = "PROCESADORA GIAIER SPA", FechaIngreso = new DateOnly(2026, 11, 28) },
+            new() { Folio = 14, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.RecepcionCarga, PesoNeto = 2_830, CodProducto = "5302000004", NomProducto = "STRETCH", RutCliente = "77774598", NomCliente = "PROCESADORA GIAIER SPA", FechaIngreso = new DateOnly(2026, 11, 29) },
+            new() { Folio = 15, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.RecepcionCarga, PesoNeto = 60_080, CodProducto = "5300000006", NomProducto = "ALTA HDPE", RutCliente = "76222333", NomCliente = "COMERCIAL PACIFICO LTDA", FechaIngreso = new DateOnly(2026, 11, 29) },
+
+            // Movimientos Tipo 2 (Despacho) y Tipo 3 (Interno) de GIAIER en Nov-26: deben aparecer SOLO en PROCESADORA GIAIER SPA
+            new() { Folio = 16, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.DespachoCarga, PesoNeto = 107_740, CodProducto = "5300000009", NomProducto = "MIX SUPERMERCADO", RutCliente = "77774598", NomCliente = "PROCESADORA GIAIER SPA", FechaIngreso = new DateOnly(2026, 11, 18) },
+            new() { Folio = 17, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.MovimientoInterno, PesoNeto = 42_130, CodProducto = "5301001003", NomProducto = "BASULIP SERVICIO", RutCliente = "77774598", NomCliente = "PROCESADORA GIAIER SPA", FechaIngreso = new DateOnly(2026, 11, 26) }
+        ];
+
+        AvanceRecepcionScrapDto dto = BusinessRules.BuildAvanceRecepcionScrap(desde, hasta, Planta.Santiago, pesajes, clientes);
+
+        Assert.Equal("oct-26", dto.MesAnteriorLabel);
+        Assert.Equal("oct-25", dto.MesAnioAntLabel);
+        Assert.Equal(704_330, dto.TotalCorteActual);
+        Assert.Equal(889_330, dto.TotalMesAnterior);
+        Assert.Equal(100_000, dto.TotalMismoMesAnioAnt);
+        Assert.Equal(62_910, dto.DeltaUltimoDia); // 2,830 + 60,080 del 29/11
+        Assert.Equal(6, dto.ResumenMateriales.Count);
+        Assert.Contains(dto.ResumenMateriales, m => m.Material == "MIX POST INDUSTRIA" && m.KilosTotalPlanta == 58_140);
+        Assert.Equal(dto.TotalCorteActual, dto.ResumenMateriales.Sum(m => m.KilosTotalPlanta));
+        Assert.Equal(dto.TotalCorteActual, dto.ProveedoresPorBloque.Sum(p => p.KilosAcumuladoCorte));
+        Assert.Equal(dto.TotalCorteActual, dto.DetalleBodegaVicky.Sum(v => v.Kilos));
+
+        // GIAIER consolidado (Tipo 1: 76,060 + 2,830 = 78,890; Tipo 2: 107,740; Tipo 3: 42,130 => 228,760 Kg exactos)
+        Assert.Equal(228_760, dto.TotalGiaierKilos);
+        Assert.Equal(4, dto.TotalGiaierViajes);
+    }
 }

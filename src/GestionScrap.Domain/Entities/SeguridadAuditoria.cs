@@ -125,6 +125,48 @@ public sealed record ReportePersonalizadoPayload(
     IReadOnlyList<(string Indicador, string Valor, string Detalle)> EstadisticasKpis,
     IReadOnlyList<ExportTableSection> Secciones);
 
+/// <summary>
+/// Carga útil completa para replicar el informe Excel "Avance de Recepción de Scrap" (4 hojas con fórmulas).
+/// </summary>
+public sealed record AvanceProveedorFilaPayload(
+    string Bloque,
+    string Ciudad,
+    string Proveedor,
+    long KilosMismoMesAnioAnt,
+    long KilosMesAnterior,
+    long KilosDiaAnterior,
+    long KilosAcumuladoCorte);
+
+public sealed record AvanceMaterialResumenPayload(
+    string Material,
+    long KilosBodegaVicky,
+    long KilosTotalPlanta,
+    long KilosMesAnterior);
+
+public sealed record AvanceDetalleProductoPayload(
+    string Codigo,
+    string Producto,
+    string Proveedor,
+    string TipoMovimiento,
+    int Viajes,
+    long Kilos);
+
+public sealed record AvanceRecepcionExportPayload(
+    DateOnly FechaDesde,
+    DateOnly FechaHasta,
+    string PlantaLabel,
+    string MesAnioAntLabel,
+    string MesAnteriorLabel,
+    DateOnly FechaDiaAnterior,
+    IReadOnlyList<AvanceProveedorFilaPayload> FilasProveedores,
+    IReadOnlyList<AvanceMaterialResumenPayload> ResumenMateriales,
+    IReadOnlyList<AvanceDetalleProductoPayload> DetalleBodegaVicky,
+    IReadOnlyList<AvanceDetalleProductoPayload> DetalleGiaier,
+    long TotalMesAnteriorGlobal,
+    long TotalDiaAnteriorGlobal,
+    long TotalCorteGlobal,
+    long TotalGiaierKilos);
+
 public sealed class AppSettings
 {
     public string SqliteDatabasePath { get; set; } = string.Empty;
