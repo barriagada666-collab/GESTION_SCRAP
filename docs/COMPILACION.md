@@ -23,7 +23,7 @@ dotnet restore GestionScrap.sln
 dotnet build GestionScrap.sln -c Debug --no-restore --no-incremental --disable-build-servers
 dotnet build GestionScrap.sln -c Release --no-restore --no-incremental --disable-build-servers
 
-# Ejecutar suite automatizada completa (34/34 pruebas xUnit)
+# Ejecutar suite automatizada completa (35/35 pruebas xUnit)
 dotnet test GestionScrap.sln -c Release --no-build --disable-build-servers --verbosity normal
 
 # Regenerar iconos y gráficos HiDPI Cambiaso (v5.0.0)
@@ -35,6 +35,5 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\Build-Release.ps1
 
 Los artefactos resultantes quedan en `Instalador\`:
 1. `GestionScrap_Setup_v5.0.0_x64_SelfContained.exe`
-2. `GestionScrap_Setup_v5.0.0_x64_FrameworkDependent.exe`
-3. `GestionScrap_Portable_v5.0.0_win-x64.zip`
-4. `checksums_sha256.txt`
+2. `GestionScrap_Portable_v5.0.0_win-x64.zip`
+3. `checksums_sha256.txt`

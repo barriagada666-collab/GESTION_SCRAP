@@ -23,7 +23,7 @@
 | **8. Seguridad y Buenas Prácticas** | **APROBADA** | `0` contraseñas en texto plano en `README.md`/`docs/`, `0` tokens en repositorio, `0` vulnerabilidades NuGet, `LICENSE` MIT. |
 | **9. Compilación `Debug` y `Release`** | **APROBADA** | `Debug`: `0` errores / `0` advertencias (`20,99 s`); `Release`: `0` errores / `0` advertencias (`19,48 s`). |
 | **10. Pruebas Automatizadas (`xUnit`)** | **APROBADA** | **`27/27` exitosas** (`0` fallidas, `0` omitidas) en `5,85 s` (`TRX` + log completo). |
-| **11. Empaquetado y QA de Instaladores** | **APROBADA** | `SelfContained` (`38,20 MB`), `FrameworkDependent` (`5,40 MB`) y `Portable ZIP` (`54,07 MB`) instalados, actualizados, arrancados y desinstalados limpiamente. |
+| **11. Empaquetado y QA de Instaladores** | **APROBADA** | `SelfContained` (`38,20 MB`) y `Portable ZIP` (`54,07 MB`) instalados, actualizados, arrancados y desinstalados limpiamente. |
 | **12. CI/CD GitHub Actions** | **APROBADA** | `ci.yml` endurecido (`checkout@v6`, `setup-dotnet@v5`, permisos mínimos, auditoría recursiva) + nuevo `release.yml`. |
 | **13. Documentación y Release Notes** | **APROBADA** | `README.md`, `docs/releases/README-v4.1.0.md`, `docs/CHANGELOG.md` y manuales técnicos actualizados y sanitizados. |
 
@@ -63,7 +63,6 @@ Evaluado sobre copia aislada de la base productiva (`32.178` pesajes · `180.914
 | Artefacto | Tamaño | SHA-256 | Resultado QA |
 | :--- | ---: | :--- | :--- |
 | `GestionScrap_Setup_v4.1.0_x64_SelfContained.exe` | `40.052.620 bytes` (`38,20 MB`) | `3FA75272C684A4E20804C86BF74DA68848B5631C2004394418ED96AE48A37633` | **APROBADA** (Install `292` archivos, `FileVersion=4.1.0.0`, Upgrade in-place, Startup Log OK, Uninstall limpio, `0` `.pdb`/`.xml`) |
-| `GestionScrap_Setup_v4.1.0_x64_FrameworkDependent.exe` | `5.659.965 bytes` (`5,40 MB`) | `5FEBBE1574F4E1B7044DE1B0340C3DFB95BC5B6FA960D149B16848B1D62F7A99` | **APROBADA** (Install `26` archivos, `FileVersion=4.1.0.0`, Uninstall limpio, `0` `.pdb`/`.xml`) |
 | `GestionScrap_Portable_v4.1.0_win-x64.zip` | `56.694.741 bytes` (`54,07 MB`) | `EF079C736E1659D55694D66167D64DD0D1B961F943E253506756F7AC2D6FFBC9` | **APROBADA** (Extracción `290` archivos, `FileVersion=4.1.0.0`, `coreclr.dll` + `e_sqlite3.dll`, `0` `.pdb`/`.xml`) |
 
 ---

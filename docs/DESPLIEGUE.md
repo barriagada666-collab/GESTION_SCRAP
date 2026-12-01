@@ -2,13 +2,11 @@
 
 ## 1. Modalidades de Distribución (Inno Setup 7 + Portable)
 
-Se generan tres paquetes x64 verificados mediante `checksums_sha256.txt`:
+Se generan dos paquetes x64 autocontenidos verificados mediante `checksums_sha256.txt`:
 
 1. **Instalador Autocontenido (`GestionScrap_Setup_v5.0.0_x64_SelfContained.exe`):**
    - Incluye el runtime `.NET 10 Desktop x64` completo, SQLite nativo (`e_sqlite3.dll`) y todos los activos visuales Cambiaso embebidos. **Cero requisitos previos.**
-2. **Instalador Dependiente de Framework (`GestionScrap_Setup_v5.0.0_x64_FrameworkDependent.exe`):**
-   - Paquete liviano para estaciones que ya cuentan con **Microsoft Windows Desktop Runtime 10.0 (x64)**.
-3. **Paquete Portable (`GestionScrap_Portable_v5.0.0_win-x64.zip`):**
+2. **Paquete Portable (`GestionScrap_Portable_v5.0.0_win-x64.zip`):**
    - Distribución autocontenida sin instalador lista para descomprimir y ejecutar `GestionScrap.exe`.
 
 ## 2. Rutas de Instalación y Migración Automática a Esquema `v3`

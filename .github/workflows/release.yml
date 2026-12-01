@@ -104,7 +104,6 @@ jobs:
           name: GestionScrap-Release-${{ github.ref_name }}
           path: |
             Instalador/GestionScrap_Setup_v*_x64_SelfContained.exe
-            Instalador/GestionScrap_Setup_v*_x64_FrameworkDependent.exe
             Instalador/GestionScrap_Portable_v*_win-x64.zip
             Instalador/checksums_sha256.txt
           retention-days: 30
@@ -128,12 +127,11 @@ jobs:
           }
 
           $scSetup = "Instalador/GestionScrap_Setup_v${appVer}_x64_SelfContained.exe"
-          $fddSetup = "Instalador/GestionScrap_Setup_v${appVer}_x64_FrameworkDependent.exe"
           $portable = "Instalador/GestionScrap_Portable_v${appVer}_win-x64.zip"
           $checksum = "Instalador/checksums_sha256.txt"
           $releaseReadme = "docs/releases/README-${tagName}.md"
 
-          foreach ($f in @($scSetup, $fddSetup, $portable, $checksum)) {
+          foreach ($f in @($scSetup, $portable, $checksum)) {
             if (-not (Test-Path $f)) { throw "Falta artefacto requerido: $f" }
           }
 
@@ -141,10 +139,10 @@ jobs:
           if (Test-Path $releaseReadme) {
             Get-Content $releaseReadme -Raw -Encoding UTF8 | Set-Content -Path $notesPath -Encoding UTF8
           } else {
-            "## Gestión de Scrap $tagName (.NET 10)`n`nInstaladores corporativos y paquete portable validados para Windows x64." | Set-Content -Path $notesPath -Encoding UTF8
+            "## Gestión de Scrap $tagName (.NET 10)`n`nInstalador corporativo autocontenido y paquete portable validados para Windows x64." | Set-Content -Path $notesPath -Encoding UTF8
           }
 
-          $files = @($scSetup, $fddSetup, $portable, $checksum)
+          $files = @($scSetup, $portable, $checksum)
           if (Test-Path $releaseReadme) { $files += $releaseReadme }
 
           $prevEap = $ErrorActionPreference
@@ -157,7 +155,6 @@ jobs:
             $parsed = $existingJson | ConvertFrom-Json
             $assetNames = @($parsed.assets | ForEach-Object { $_.name })
             $hasAllCore = ($assetNames -contains (Split-Path $scSetup -Leaf)) -and
-                          ($assetNames -contains (Split-Path $fddSetup -Leaf)) -and
                           ($assetNames -contains (Split-Path $portable -Leaf)) -and
                           ($assetNames -contains (Split-Path $checksum -Leaf))
             if ($hasAllCore -and $env:FORCE_REPUBLISH -ne 'true') {

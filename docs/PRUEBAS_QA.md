@@ -19,4 +19,4 @@ Suite automatizada en **xUnit (`2.9.3`)** sobre **.NET 10** bajo compilación es
 - **Compilación `Debug` y `Release`:** `0 errores`, `0 advertencias`, `0 supresiones`.
 - **Suite Automatizada (`dotnet test -c Release`):** **`35/35` pruebas exitosas** (`0` fallidas, `0` omitidas).
 - **Verificación Visual UI High-DPI:** Capturas inspeccionadas de todos los módulos y diálogos nuevos validando ausencia de recortes, alineación limpia y coherencia visual Cambiaso.
-- **Empaquetado Inno Setup 7 (`7.1.1`) + Portable ZIP:** Instaladores `SelfContained`, `FrameworkDependent`, `Portable ZIP` y `checksums_sha256.txt` compilados y validados mediante instalación silenciosa, `FileVersion == 5.0.0.0` y desinstalación limpia.
+- **Empaquetado Inno Setup 7 (`7.1.1`) + Portable ZIP:** Instalador `SelfContained`, `Portable ZIP` y `checksums_sha256.txt` compilados y validados mediante instalación silenciosa, `FileVersion == 5.0.0.0` y desinstalación limpia.

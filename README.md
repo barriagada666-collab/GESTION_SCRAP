@@ -53,7 +53,6 @@ Descargue el paquete deseado desde **[GitHub Releases — v5.0.0](https://github
 | Artefacto | Modalidad | Uso Recomendado |
 | :--- | :--- | :--- |
 | `GestionScrap_Setup_v5.0.0_x64_SelfContained.exe` | Instalador Inno Setup 7 (Autocontenido) | **Recomendado** — incluye runtime `.NET 10 x64`, cero requisitos previos |
-| `GestionScrap_Setup_v5.0.0_x64_FrameworkDependent.exe` | Instalador Inno Setup 7 (Liviano) | Estaciones con `.NET 10 Desktop Runtime x64` ya instalado |
 | `GestionScrap_Portable_v5.0.0_win-x64.zip` | Paquete Portable Autocontenido | Descomprimir y ejecutar `GestionScrap.exe` sin instalador |
 | `checksums_sha256.txt` | Verificación criptográfica | Validar integridad de descarga (`Get-FileHash -Algorithm SHA256`) |
 

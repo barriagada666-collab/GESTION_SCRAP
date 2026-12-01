@@ -39,22 +39,18 @@ Write-Host "=== 4. Ejecutando pruebas automatizadas (Release) ==="
 dotnet test GestionScrap.sln -c Release --no-build --disable-build-servers --verbosity normal
 Assert-LastExitCode "dotnet test Release"
 
-Write-Host "=== 5. Publicando binarios win-x64 (SelfContained + FrameworkDependent) ==="
+Write-Host "=== 5. Publicando binarios win-x64 (SelfContained) ==="
 $pubRoot = Join-Path $root "publish"
 if (Test-Path $pubRoot) { Remove-Item $pubRoot -Recurse -Force }
 $pubSc = Join-Path $pubRoot "win-x64"
-$pubFdd = Join-Path $pubRoot "win-x64-fdd"
 
 dotnet publish src\GestionScrap.Desktop\GestionScrap.Desktop.csproj -c Release -r win-x64 --self-contained true --no-restore -p:DebugType=none -p:DebugSymbols=false -o $pubSc
 Assert-LastExitCode "dotnet publish SelfContained"
-dotnet publish src\GestionScrap.Desktop\GestionScrap.Desktop.csproj -c Release -r win-x64 --self-contained false --no-restore -p:DebugType=none -p:DebugSymbols=false -o $pubFdd
-Assert-LastExitCode "dotnet publish FrameworkDependent"
 
 if (-not (Test-Path (Join-Path $pubSc "GestionScrap.exe"))) { throw "Falta GestionScrap.exe en $pubSc" }
-if (-not (Test-Path (Join-Path $pubFdd "GestionScrap.exe"))) { throw "Falta GestionScrap.exe en $pubFdd" }
 
 # Limpiar símbolos y XML docs de los directorios publicados antes de empaquetar
-Get-ChildItem -Path $pubSc,$pubFdd -Recurse -File -Include *.pdb,*.xml | Remove-Item -Force -ErrorAction SilentlyContinue
+Get-ChildItem -Path $pubSc -Recurse -File -Include *.pdb,*.xml | Remove-Item -Force -ErrorAction SilentlyContinue
 
 $outDir = Join-Path $root "Instalador"
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
@@ -84,18 +80,13 @@ if (-not $SkipInstaller) {
         throw "No se encontró Inno Setup 7 (ISCC.exe)."
     }
 
-    Write-Host "=== 7. Compilando instaladores Inno Setup ($iscc) ==="
-    & $iscc /Qp -DVariant=selfcontained (Join-Path $root "installer\GestionScrap.iss")
+    Write-Host "=== 7. Compilando instalador Inno Setup 7 ($iscc) ==="
+    & $iscc /Qp (Join-Path $root "installer\GestionScrap.iss")
     Assert-LastExitCode "ISCC selfcontained"
-    & $iscc /Qp -DVariant=framework (Join-Path $root "installer\GestionScrap.iss")
-    Assert-LastExitCode "ISCC framework"
 
     $scSetup = Join-Path $outDir "GestionScrap_Setup_v${appVersion}_x64_SelfContained.exe"
-    $fddSetup = Join-Path $outDir "GestionScrap_Setup_v${appVersion}_x64_FrameworkDependent.exe"
     if (-not (Test-Path $scSetup)) { throw "No se generó $scSetup" }
-    if (-not (Test-Path $fddSetup)) { throw "No se generó $fddSetup" }
 
-    $artifacts.Insert(0, $fddSetup)
     $artifacts.Insert(0, $scSetup)
 }
 

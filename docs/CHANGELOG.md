@@ -62,7 +62,7 @@
 
 ### Calidad, Pruebas, Empaquetado y DevOps
 - **Compilación y Pruebas:** `0` errores y `0` advertencias en `Debug` y `Release`, `0` vulnerabilidades NuGet y **`27/27` pruebas `xUnit` exitosas** (incluyendo migración sobre copia real de `32.178` registros).
-- **Empaquetado y Pipelines:** Script reproducible `scripts/Build-Release.ps1`, instaladores Inno Setup `7.1.1` (`SelfContained` + `FrameworkDependent`), paquete `Portable ZIP`, `checksums_sha256.txt`, `ci.yml` endurecido y nuevo workflow `release.yml`.
+- **Empaquetado y Pipelines:** Script reproducible `scripts/Build-Release.ps1`, instalador Inno Setup `7.1.1` (`SelfContained`), paquete `Portable ZIP`, `checksums_sha256.txt`, `ci.yml` endurecido y nuevo workflow `release.yml`.
 
 ---
 

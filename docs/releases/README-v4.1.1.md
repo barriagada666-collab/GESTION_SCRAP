@@ -27,7 +27,6 @@
 | Modalidad | Requisitos |
 | :--- | :--- |
 | **Instalador Autocontenido (`.exe`)** | Windows 10 / Windows 11 `x64`. **Sin dependencias previas.** |
-| **Instalador Framework-Dependent (`.exe`)** | Windows 10 / Windows 11 `x64` + **Microsoft Windows Desktop Runtime 10.0 (x64)**. |
 | **Paquete Portable (`.zip`)** | Windows 10 / Windows 11 `x64`. Descomprimir y ejecutar `GestionScrap.exe`. |
 
 ---
@@ -52,7 +51,6 @@
 | Archivo | Tamaño (Bytes) | Tamaño (MB) | SHA-256 |
 | :--- | ---: | ---: | :--- |
 | `GestionScrap_Setup_v4.1.1_x64_SelfContained.exe` | `40.046.814` | `38,19 MB` | `9FB06E98B83ABC41DCEF57247C55E3AFB3DB1C3FE7DB6B705D25BED06A795678` |
-| `GestionScrap_Setup_v4.1.1_x64_FrameworkDependent.exe` | `5.662.190` | `5,40 MB` | `77D503FA045ADDBD501E595BC9CC2CAF9909EC73E6BEF51637EA611D17B7AB3D` |
 | `GestionScrap_Portable_v4.1.1_win-x64.zip` | `56.696.993` | `54,07 MB` | `8B8B0CAAA99094394035AEF499454B6246DF2EE7781EF993B4342170366AD9C2` |
 | `checksums_sha256.txt` | — | — | Listado oficial de sumas de verificación SHA-256 |
 | `README-v4.1.1.md` | — | — | Este documento de notas de versión |

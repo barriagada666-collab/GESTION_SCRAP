@@ -1,23 +1,12 @@
-#ifndef Variant
-  #define Variant "selfcontained"
-#endif
-
 #define MyAppName "Gestión de Scrap"
 #define MyAppShortName "GestionScrap"
 #define MyAppVersion "5.0.0"
 #define MyAppPublisher "Cambiaso Hnos. S.A.C."
 #define MyAppURL "https://github.com/barriagada666-collab/GESTION_SCRAP"
 #define MyAppExeName "GestionScrap.exe"
-
-#if Variant == "framework"
-  #define SourcePublishDir "..\publish\win-x64-fdd"
-  #define OutputBase "GestionScrap_Setup_v" + MyAppVersion + "_x64_FrameworkDependent"
-  #define VariantLabel "Requerido .NET 10 Desktop Runtime"
-#else
-  #define SourcePublishDir "..\publish\win-x64"
-  #define OutputBase "GestionScrap_Setup_v" + MyAppVersion + "_x64_SelfContained"
-  #define VariantLabel "Autocontenido (.NET 10)"
-#endif
+#define SourcePublishDir "..\publish\win-x64"
+#define OutputBase "GestionScrap_Setup_v" + MyAppVersion + "_x64_SelfContained"
+#define VariantLabel "Autocontenido (.NET 10)"
 
 [Setup]
 AppId={{7B6E3A2F-4F1D-4D3C-9E51-8A4C2B7F9E10}

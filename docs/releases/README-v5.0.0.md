@@ -2,7 +2,7 @@
 
 **Fecha de publicación:** 26-11-2026  
 **Plataforma:** Windows 10 / Windows 11 x64 · `.NET 10` (`C# 14` + WinForms `PerMonitorV2`) · SQLite WAL `v3` · Inno Setup `7.1.1`  
-**Calidad verificada:** `0` errores · `0` advertencias · `0` supresiones · **`34/34` pruebas `xUnit` exitosas** · QA silencioso de instaladores y verificación visual High-DPI aprobados
+**Calidad verificada:** `0` errores · `0` advertencias · `0` supresiones · **`35/35` pruebas `xUnit` exitosas** · QA silencioso de instalador `SelfContained` y verificación visual High-DPI aprobados
 
 ---
 
@@ -38,10 +38,9 @@
 
 | Archivo | Tamaño | SHA-256 |
 | :--- | ---: | :--- |
-| `GestionScrap_Setup_v5.0.0_x64_SelfContained.exe` | 40.183.609 bytes | `24D3EE3CF8BD04E0E64FB02B7B5D837D9791EBA61F68BCC2B380468A0068188D` |
-| `GestionScrap_Setup_v5.0.0_x64_FrameworkDependent.exe` | 5.787.755 bytes | `1768B1E8820652C3327B3DDDAA4C9E21C6D25B20A06F8271DFF1F4EC4F4253FC` |
-| `GestionScrap_Portable_v5.0.0_win-x64.zip` | 56.890.942 bytes | `96068FEFBF0451AEE9883A10CDC9CAE9F49BC6E8DC80A4EE4B8F21CC70CE4489` |
-| `checksums_sha256.txt` | — | Verificación de los 3 artefactos binarios |
+| `GestionScrap_Setup_v5.0.0_x64_SelfContained.exe` | 40.203.828 bytes | `7B3FE92EEDD6362821F7451283AA6DDAA1878A61632377B0D693694C82F4BBEC` |
+| `GestionScrap_Portable_v5.0.0_win-x64.zip` | 56.914.687 bytes | `33B806ED8E2D26064D229EB6B03ABC23912E8CE4C3779DE76835C5DB0537A85C` |
+| `checksums_sha256.txt` | — | Verificación de los 2 artefactos binarios |
 | `README-v5.0.0.md` | — | Notas de versión oficiales |
 
 ### Verificación en PowerShell
