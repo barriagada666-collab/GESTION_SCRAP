@@ -504,21 +504,21 @@ public sealed class ScrapApplicationService(
     }
 
     /// <summary>
-    /// Convierte el DTO de Avance de Recepción de Scrap en el payload de exportación Excel y genera el archivo .xlsx.
+    /// Convierte el DTO de Informe/Avance de Recepción de Scrap en el payload de exportación Excel y genera el archivo .xlsx.
     /// </summary>
-    public string ExportAvanceRecepcionScrap(string filePath, AvanceRecepcionScrapDto dto)
+    public string ExportAvanceRecepcionScrap(string filePath, AvanceRecepcionScrapDto dto, byte[]? resumenChartPng = null)
     {
         _auth.EnsurePermission(PermisoSistema.ExportarExcel);
-        AvanceRecepcionExportPayload payload = BuildAvanceExportPayload(dto);
+        AvanceRecepcionExportPayload payload = BuildAvanceExportPayload(dto, resumenChartPng);
         string exported = _excel.ExportAvanceRecepcionScrap(filePath, payload);
-        _logger.Log(DiagnosticLogLevel.Info, "Export", $"Avance Recepción de Scrap exportado a {exported} por {Actor}.");
+        _logger.Log(DiagnosticLogLevel.Info, "Export", $"Avance/Informe Recepción de Scrap exportado a {exported} por {Actor}.");
         return exported;
     }
 
     /// <summary>
-    /// Construye la carga útil de dominio para la réplica Excel de 4 hojas del Avance de Recepción de Scrap.
+    /// Construye la carga útil de dominio para la réplica Excel de 4 hojas del Informe/Avance de Recepción de Scrap.
     /// </summary>
-    public static AvanceRecepcionExportPayload BuildAvanceExportPayload(AvanceRecepcionScrapDto dto)
+    public static AvanceRecepcionExportPayload BuildAvanceExportPayload(AvanceRecepcionScrapDto dto, byte[]? resumenChartPng = null)
     {
         ArgumentNullException.ThrowIfNull(dto);
 
@@ -571,7 +571,8 @@ public sealed class ScrapApplicationService(
             dto.TotalMesAnterior,
             dto.TotalDiaAnterior,
             dto.TotalCorteActual,
-            dto.TotalGiaierKilos);
+            dto.TotalGiaierKilos,
+            resumenChartPng);
     }
 
     private static HashSet<string> CollectDescendantCodes(IReadOnlyList<MaterialGroupNode> nodes, long rootId)

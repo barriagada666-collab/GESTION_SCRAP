@@ -26,7 +26,7 @@ Todo el almacenamiento opera localmente en **SQLite WAL `v3`** con integridad re
 
 1. **Informe Resumen, Comparativos YoY/MoM y Avance de Recepción (`Ctrl+1`):**
    - KPIs ejecutivos, ficha estadística (promedio, mediana, mín/máx, desviación estándar, ritmo diario, mejor mes/año), comparativos Año a Año (**YoY**) / Mes a Mes (**MoM**), segmentación dinámica, filtro `Excluir totales en 0` y exportación personalizada.
-   - Subpestaña dedicada **`Avance Recepción Scrap`** con botón rápido `Corte al Día de Ayer`, análisis comparado en **5 bloques de proveedores** (`Agrícola`, `Pesqueras y Otros`, `Mix`, `Alta`, `Menores`), **6 categorías de material** (incluyendo `MIX POST INDUSTRIA`), detalle `BOD. VICKY` (Recepción Tipo 1) y ficha transversal `PROCESADORA GIAIER SPA` (Tipos `1+2+3`) con exportación de libro Excel de **4 hojas y fórmulas reales**.
+   - Subpestaña dedicada **`Avance Recepción Scrap`** con botones rápidos `Mes Anterior` (cierre mensual completo) y `Corte a Ayer`, análisis comparado en **5 bloques de proveedores** (`Agrícola`, `Pesqueras y Otros`, `Mix`, `Alta`, `Menores`), **6 categorías de material** (incluyendo `MIX POST INDUSTRIA`), detalle `BOD. VICKY` (Recepción Tipo 1 ordenado por código) y ficha transversal `PROCESADORA GIAIER SPA` (Tipos `1+2+3`) con exportación de libro Excel de **4 hojas con fórmulas reales cruzadas**, DataBars, logo Cambiaso y gráfico de compras.
 2. **Centro de Informes Empresariales (`Ctrl+2`):**
    - Rango mensual local por defecto, **9 segmentadores multi-selección** (`Proveedores`, `Clientes`, `Materiales`, `Grupos`, `Patentes`, `Tipos Pesaje`, `Años`, `Meses`, `Estados`) con búsqueda interna y **6 informes 100 % consistentes** + detalle exportable a Excel.
 3. **Pesajes Industriales (1 y 2 Mediciones), Órdenes ERP e Inventario (`Ctrl+3`):**
@@ -87,7 +87,7 @@ GestionScrap_Setup_v5.0.0_x64_SelfContained.exe /VERYSILENT /SUPPRESSMSGBOXES /N
 
 1. **Inicio de sesión:** Ingrese con la cuenta administrativa aprovisionada por TI / Operaciones y actualice su contraseña desde **Mi Clave** o **Seguridad y Perfiles (`Ctrl+8`)**.
 2. **Navegación rápida (`Ctrl+1` .. `Ctrl+8` y `F5`):**
-   - `Ctrl+1`: **Informe Resumen** y subpestaña **`Avance Recepción Scrap`** (`Corte al Día de Ayer` + `Exportar Avance (.xlsx)`).
+   - `Ctrl+1`: **Informe Resumen** y subpestaña **`Avance Recepción Scrap`** (`Mes Anterior`, `Corte a Ayer` y `Exportar Excel (.xlsx)`).
    - `Ctrl+2`: **Informes Pesajes** (9 segmentadores multi-selección).
    - `Ctrl+3`: **Pesajes y ERP** (1/2 mediciones, órdenes e inventario).
    - `Ctrl+4`: **CRM y Maestros** (clientes/proveedores, materiales, patentes).

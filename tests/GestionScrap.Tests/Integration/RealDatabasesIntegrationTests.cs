@@ -88,7 +88,7 @@ public sealed class RealDatabasesIntegrationTests : IDisposable
         Assert.True(prov.TotalProveedoresActivos > 20);
         Assert.Equal("A", prov.Ranking[0].ClaseAbc);
 
-        // Verificar conciliación 1-a-1 con AVANCE DE RECEPCION DE SCRAP AL 29-11-2026.xlsm
+        // Verificar conciliación 1-a-1 con AVANCE (29/11) e INFORME DE RECEPCION MES NOVIEMBRE DE 2026 (30/11)
         AvanceRecepcionScrapDto avanceNov = await _app.GetAvanceRecepcionScrapAsync(new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 29), Planta.Santiago);
         Assert.Equal(704_330, avanceNov.TotalCorteActual);
         Assert.Equal(889_330, avanceNov.TotalMesAnterior);
@@ -97,6 +97,33 @@ public sealed class RealDatabasesIntegrationTests : IDisposable
         Assert.Equal(avanceNov.TotalCorteActual, avanceNov.ResumenMateriales.Sum(m => m.KilosTotalPlanta));
         Assert.Equal(avanceNov.TotalCorteActual, avanceNov.ProveedoresPorBloque.Sum(p => p.KilosAcumuladoCorte));
         Assert.Equal(avanceNov.TotalCorteActual, avanceNov.DetalleBodegaVicky.Sum(v => v.Kilos));
+
+        AvanceRecepcionScrapDto cierreNov = await _app.GetAvanceRecepcionScrapAsync(new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), Planta.Santiago);
+        Assert.Equal(735_580, cierreNov.TotalCorteActual);
+        Assert.Equal(889_330, cierreNov.TotalMesAnterior);
+        Assert.Equal(240_200, cierreNov.TotalGiaierKilos);
+        Assert.Equal(6, cierreNov.ResumenMateriales.Count);
+        Assert.Equal(160_930, cierreNov.ResumenMateriales.First(m => m.Material == "SUPER BASULIP").KilosTotalPlanta);
+        Assert.Equal(91_850, cierreNov.ResumenMateriales.First(m => m.Material == "RECAM").KilosTotalPlanta);
+        Assert.Equal(58_140, cierreNov.ResumenMateriales.First(m => m.Material == "MIX POST INDUSTRIA").KilosTotalPlanta);
+        Assert.Equal(359_970, cierreNov.ResumenMateriales.First(m => m.Material == "MIX ENV. CORDILLERA").KilosTotalPlanta);
+        Assert.Equal(3_080, cierreNov.ResumenMateriales.First(m => m.Material == "STRETCH").KilosTotalPlanta);
+        Assert.Equal(61_610, cierreNov.ResumenMateriales.First(m => m.Material == "ALTA").KilosTotalPlanta);
+        Assert.Equal(cierreNov.TotalCorteActual, cierreNov.DetalleBodegaVicky.Sum(v => v.Kilos));
+
+        string realXlsx = Path.Combine(_tempDir, "INFORME_RECEPCION_SCRAP_NOVIEMBRE_2026.xlsx");
+        _app.ExportAvanceRecepcionScrap(realXlsx, cierreNov);
+        using ClosedXML.Excel.XLWorkbook realWb = new(realXlsx);
+        realWb.RecalculateAllFormulas();
+        Assert.Equal(4, realWb.Worksheets.Count);
+        Assert.True(realWb.Worksheet("ANALISIS DE PROVEEDORES").Pictures.Count >= 1);
+        Assert.True(realWb.Worksheet("RESUMEN DE COMPRAS").Pictures.Count >= 1);
+        Assert.Equal(735_580d, realWb.Worksheet("ANALISIS DE PROVEEDORES").Cell("L12").GetDouble());
+        Assert.Equal(0d, realWb.Worksheet("ANALISIS DE PROVEEDORES").Cell("L13").GetDouble());
+        Assert.Equal(735_580d, realWb.Worksheet("RESUMEN DE COMPRAS").Cell("D12").GetDouble());
+        Assert.Equal(0d, realWb.Worksheet("RESUMEN DE COMPRAS").Cell("B18").GetDouble());
+        Assert.Equal(735_580d, realWb.Worksheet("BOD. VICKY").Cell("F36").GetDouble());
+        Assert.Equal(240_200d, realWb.Worksheet("PROCESADORA GIAIER SPA").Cell("F16").GetDouble());
     }
 
     [Fact]

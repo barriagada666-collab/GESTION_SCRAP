@@ -1022,8 +1022,7 @@ public static class BusinessRules
                     share);
             })
             .Where(d => !excluirTotalesCero || d.Kilos > 0)
-            .OrderBy(d => d.Producto, StringComparer.OrdinalIgnoreCase)
-            .ThenByDescending(d => d.Kilos)
+            .OrderBy(d => d.Codigo, StringComparer.OrdinalIgnoreCase)
             .ThenBy(d => d.Proveedor, StringComparer.OrdinalIgnoreCase)];
 
         List<Pesaje> giaierCutPesajes = [.. scopedPesajes.Where(p =>

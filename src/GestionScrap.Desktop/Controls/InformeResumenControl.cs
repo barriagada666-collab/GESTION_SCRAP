@@ -36,6 +36,7 @@ public sealed class InformeResumenControl : ScrapTabControlBase
     private readonly Button _btnLimpiarFiltros;
     private readonly Button _btnImportarAhora;
     private readonly Button _btnVerTodosMovs;
+    private readonly Button _btnAvanceMesAnterior;
     private readonly Button _btnAvanceAyer;
     private readonly Button _btnExportarAvance;
 
@@ -449,7 +450,18 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         _lblAvanceSummary.TextAlign = ContentAlignment.MiddleLeft;
         _lblAvanceSummary.Text = "Avance Recepción de Scrap (Tipo 1) + Procesadora Giaier SpA (Tipos 1+2+3)";
 
-        _btnAvanceAyer = AppTheme.CreateButton("Corte al Día de Ayer", IconKind.Document, ButtonVariant.Secondary,
+        _btnAvanceMesAnterior = AppTheme.CreateButton("Mes Anterior", IconKind.Refresh, ButtonVariant.Secondary,
+            async (_, _) =>
+            {
+                DateTime refMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(-1);
+                _dtpDesde.Value = refMonth;
+                _dtpHasta.Value = refMonth.AddMonths(1).AddDays(-1);
+                _reportTabs.SelectedTab = _tpAvance;
+                await ActivateAsync();
+            }, "Selecciona el mes calendario completo anterior para generar el Informe de Recepción de Scrap cerrado", Tip, 0, 32);
+        _btnAvanceMesAnterior.Margin = new Padding(6, 0, 0, 0);
+
+        _btnAvanceAyer = AppTheme.CreateButton("Corte a Ayer", IconKind.Document, ButtonVariant.Secondary,
             async (_, _) =>
             {
                 DateTime ayer = DateTime.Today.AddDays(-1);
@@ -460,8 +472,8 @@ public sealed class InformeResumenControl : ScrapTabControlBase
             }, "Ajusta el rango del 1° del mes hasta ayer para replicar el avance operativo diario", Tip, 0, 32);
         _btnAvanceAyer.Margin = new Padding(6, 0, 0, 0);
 
-        _btnExportarAvance = AppTheme.CreateButton("Exportar Avance (.xlsx)", IconKind.Excel, ButtonVariant.Gold,
-            (_, _) => ExportarAvanceReplica(), "Genera el libro Excel de 4 hojas con fórmulas (ANALISIS DE PROVEEDORES, RESUMEN DE COMPRAS, BOD. VICKY, PROCESADORA GIAIER SPA)", Tip, 0, 32);
+        _btnExportarAvance = AppTheme.CreateButton("Exportar Excel (.xlsx)", IconKind.Excel, ButtonVariant.Gold,
+            (_, _) => ExportarAvanceReplica(), "Genera el libro Excel de 4 hojas con fórmulas, logo Cambiaso y gráfico de materiales", Tip, 0, 32);
         _btnExportarAvance.Margin = new Padding(6, 0, 0, 0);
 
         FlowLayoutPanel pnlAvanceBtns = new()
@@ -471,6 +483,7 @@ public sealed class InformeResumenControl : ScrapTabControlBase
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             WrapContents = false
         };
+        pnlAvanceBtns.Controls.Add(_btnAvanceMesAnterior);
         pnlAvanceBtns.Controls.Add(_btnAvanceAyer);
         pnlAvanceBtns.Controls.Add(_btnExportarAvance);
         pnlAvanceHdr.Controls.Add(_lblAvanceSummary);
@@ -637,6 +650,7 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         _btnTodoHistorial.Enabled = canRead;
         _btnLimpiarFiltros.Enabled = canRead;
         _btnVerTodosMovs.Enabled = canRead;
+        _btnAvanceMesAnterior.Enabled = canRead;
         _btnAvanceAyer.Enabled = canRead;
         _btnExportar.Enabled = canExport;
         _btnExportarSeleccion.Enabled = canExport;
@@ -885,11 +899,20 @@ public sealed class InformeResumenControl : ScrapTabControlBase
     {
         if (_lastAvanceDto is null)
         {
-            MessageBox.Show(this, "Ejecute una consulta primero antes de exportar el Avance de Recepción.", "Sin Datos", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(this, "Ejecute una consulta primero antes de exportar el Informe / Avance de Recepción.", "Sin Datos", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
-        string defaultName = $"AVANCE_RECEPCION_SCRAP_{_lastAvanceDto.FechaHasta:dd-MM-yyyy}.xlsx";
+        bool esMesCerrado = _lastAvanceDto.FechaDesde.Day == 1 &&
+                            _lastAvanceDto.FechaHasta.Day == DateTime.DaysInMonth(_lastAvanceDto.FechaHasta.Year, _lastAvanceDto.FechaHasta.Month) &&
+                            _lastAvanceDto.FechaDesde.Month == _lastAvanceDto.FechaHasta.Month &&
+                            _lastAvanceDto.FechaDesde.Year == _lastAvanceDto.FechaHasta.Year;
+
+        string mesMayus = _lastAvanceDto.FechaHasta.ToString("MMMM", UiHelpers.EsCl).ToUpperInvariant();
+        string defaultName = esMesCerrado
+            ? $"INFORME_RECEPCION_SCRAP_{mesMayus}_{_lastAvanceDto.FechaHasta:yyyy}.xlsx"
+            : $"AVANCE_RECEPCION_SCRAP_{_lastAvanceDto.FechaHasta:dd-MM-yyyy}.xlsx";
+
         string? path = UiHelpers.PromptSaveExcelPath(this, defaultName);
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -898,11 +921,12 @@ public sealed class InformeResumenControl : ScrapTabControlBase
 
         try
         {
-            string saved = _app.ExportAvanceRecepcionScrap(path, _lastAvanceDto);
-            NotifyStatus($"Réplica Avance (4 hojas) exportada: {saved}");
+            byte[] chartPng = RenderAvanceMaterialChartPng(_lastAvanceDto);
+            string saved = _app.ExportAvanceRecepcionScrap(path, _lastAvanceDto, chartPng);
+            NotifyStatus($"Libro Excel (4 hojas) exportado: {saved}");
             MessageBox.Show(
                 this,
-                $"Informe Avance de Recepción de Scrap (4 hojas con fórmulas) exportado en:\n{saved}",
+                $"Informe {(esMesCerrado ? "de Recepción Mensual" : "Avance")} de Scrap (4 hojas con fórmulas, logo y gráfico) exportado en:\n{saved}",
                 "Exportación Exitosa",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
@@ -911,6 +935,92 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         {
             MessageBox.Show(this, ex.Message, "Error al Exportar Avance", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+    }
+
+    private static byte[] RenderAvanceMaterialChartPng(AvanceRecepcionScrapDto dto)
+    {
+        const int width = 880;
+        const int height = 360;
+        using Bitmap bmp = new(width, height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using Graphics g = Graphics.FromImage(bmp);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+        g.Clear(Color.White);
+
+        using Pen borderPen = new(Color.FromArgb(203, 213, 225), 1f);
+        g.DrawRectangle(borderPen, 0, 0, width - 1, height - 1);
+
+        using Font titleFont = new("Segoe UI", 12.5f, FontStyle.Bold);
+        using Font labelFont = new("Segoe UI", 8.5f, FontStyle.Regular);
+        using Font valFont = new("Segoe UI", 8.5f, FontStyle.Bold);
+        using SolidBrush navyBrush = new(AppTheme.HeaderDark);
+        using SolidBrush textBrush = new(Color.FromArgb(30, 41, 59));
+        using SolidBrush barCurBrush = new(Color.FromArgb(11, 60, 93));
+        using SolidBrush barPrevBrush = new(Color.FromArgb(201, 164, 110));
+        using Pen gridPen = new(Color.FromArgb(226, 232, 240), 1f);
+        using StringFormat centerFmt = new() { Alignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter };
+
+        g.DrawString(
+            $"RESUMEN COMPRAS POR MATERIAL EN KILOS · {dto.FechaDesde:dd/MM/yyyy} AL {dto.FechaHasta:dd/MM/yyyy}",
+            titleFont,
+            navyBrush,
+            new RectangleF(16, 12, width - 32, 26));
+
+        // Leyenda superior derecha
+        g.FillRectangle(barCurBrush, width - 270, 44, 14, 12);
+        g.DrawString("Total Planta Corte", labelFont, textBrush, width - 252, 42);
+        g.FillRectangle(barPrevBrush, width - 140, 44, 14, 12);
+        g.DrawString(dto.MesAnteriorLabel, labelFont, textBrush, width - 122, 42);
+
+        IReadOnlyList<AvanceMaterialResumenDto> items = dto.ResumenMateriales;
+        if (items.Count == 0)
+        {
+            g.DrawString("Sin datos para graficar en el período.", labelFont, textBrush, 24, 90);
+        }
+        else
+        {
+            long maxVal = Math.Max(1L, items.Max(i => Math.Max(i.KilosTotalPlanta, i.KilosMesAnterior)));
+            int plotLeft = 66;
+            int plotRight = width - 24;
+            int plotTop = 70;
+            int plotBottom = height - 56;
+            int plotH = plotBottom - plotTop;
+            int plotW = plotRight - plotLeft;
+
+            for (int tick = 0; tick <= 4; tick++)
+            {
+                int y = plotBottom - (int)(plotH * (tick / 4.0));
+                g.DrawLine(gridPen, plotLeft, y, plotRight, y);
+                long tickVal = (long)(maxVal * (tick / 4.0));
+                g.DrawString($"{tickVal / 1000.0:N0}k", labelFont, textBrush, 8, y - 7);
+            }
+
+            int slotW = plotW / items.Count;
+            int barW = Math.Clamp((slotW - 22) / 2, 16, 44);
+            for (int i = 0; i < items.Count; i++)
+            {
+                AvanceMaterialResumenDto m = items[i];
+                int cx = plotLeft + (i * slotW) + (slotW / 2);
+                int hCur = (int)Math.Round(m.KilosTotalPlanta * (double)plotH / maxVal);
+                int hPrev = (int)Math.Round(m.KilosMesAnterior * (double)plotH / maxVal);
+
+                Rectangle rCur = new(cx - barW - 2, plotBottom - hCur, barW, Math.Max(1, hCur));
+                Rectangle rPrev = new(cx + 2, plotBottom - hPrev, barW, Math.Max(1, hPrev));
+                g.FillRectangle(barCurBrush, rCur);
+                g.FillRectangle(barPrevBrush, rPrev);
+
+                if (m.KilosTotalPlanta > 0)
+                {
+                    g.DrawString($"{m.KilosTotalPlanta:N0}", valFont, navyBrush, new RectangleF(cx - barW - 14, Math.Max(48, rCur.Top - 16), barW + 24, 16), centerFmt);
+                }
+
+                g.DrawString(m.Material, labelFont, textBrush, new RectangleF(cx - (slotW / 2f) + 2, plotBottom + 6, slotW - 4, 38), centerFmt);
+            }
+        }
+
+        using MemoryStream ms = new();
+        bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+        return ms.ToArray();
     }
 
     private void ExportarPersonalizado()

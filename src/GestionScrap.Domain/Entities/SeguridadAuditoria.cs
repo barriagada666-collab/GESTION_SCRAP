@@ -165,7 +165,8 @@ public sealed record AvanceRecepcionExportPayload(
     long TotalMesAnteriorGlobal,
     long TotalDiaAnteriorGlobal,
     long TotalCorteGlobal,
-    long TotalGiaierKilos);
+    long TotalGiaierKilos,
+    byte[]? ResumenChartPng = null);
 
 public sealed class AppSettings
 {

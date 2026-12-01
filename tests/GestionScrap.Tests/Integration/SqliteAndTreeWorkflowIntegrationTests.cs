@@ -336,6 +336,8 @@ public sealed class SqliteAndTreeWorkflowIntegrationTests : IDisposable
             Assert.Equal("RESUMEN DE COMPRAS", wb.Worksheet(2).Name);
             Assert.Equal("BOD. VICKY", wb.Worksheet(3).Name);
             Assert.Equal("PROCESADORA GIAIER SPA", wb.Worksheet(4).Name);
+            Assert.True(wb.Worksheet("ANALISIS DE PROVEEDORES").Pictures.Count >= 1);
+            Assert.True(wb.Worksheet("RESUMEN DE COMPRAS").Pictures.Count >= 1);
             Assert.Contains(wb.Worksheet("RESUMEN DE COMPRAS").CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("SUM(", StringComparison.OrdinalIgnoreCase));
             Assert.Contains(wb.Worksheet("RESUMEN DE COMPRAS").CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("ANALISIS DE PROVEEDORES", StringComparison.OrdinalIgnoreCase));
             Assert.Contains(wb.Worksheet("BOD. VICKY").CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("SUBTOTAL(9,", StringComparison.OrdinalIgnoreCase));
