@@ -29,7 +29,7 @@ public static class AppMetadata
             }
 
             Version? asmVer = typeof(AppMetadata).Assembly.GetName().Version;
-            return asmVer is not null ? $"{asmVer.Major}.{asmVer.Minor}.{asmVer.Build}" : "4.1.0";
+            return asmVer is not null ? $"{asmVer.Major}.{asmVer.Minor}.{asmVer.Build}" : "5.0.0";
         }
     }
 
@@ -46,7 +46,7 @@ public static class AppMetadata
         typeof(AppMetadata).Assembly
             .GetCustomAttributes<AssemblyMetadataAttribute>()
             .FirstOrDefault(a => string.Equals(a.Key, "ReleaseDate", StringComparison.OrdinalIgnoreCase))?.Value
-        ?? "26-11-2026";
+        ?? "01-12-2026";
 
     public static string ExecutableName => EntryOrDomainAssembly.GetName().Name ?? "GestionScrap";
 }

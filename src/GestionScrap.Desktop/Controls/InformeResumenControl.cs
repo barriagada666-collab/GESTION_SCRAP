@@ -663,8 +663,6 @@ public sealed class InformeResumenControl : ScrapTabControlBase
     {
         await UiHelpers.RunSafeAsync(this, async () =>
         {
-            await LoadGrupoComboAsync(ct);
-
             InformeResumenFilterDto filter = new(
                 Planta: UiHelpers.GetSelectedNullablePlanta(_cmbPlanta),
                 TipoPesaje: UiHelpers.GetSelectedNullableTipo(_cmbTipo),
@@ -677,13 +675,13 @@ public sealed class InformeResumenControl : ScrapTabControlBase
                 ExcluirTotalesCero: _chkExcluirCeros.Checked,
                 ExcluirTrasladosInternos: _chkSinTraslados.Checked);
 
-            _lastDto = await _app.GetInformeResumenAsync(filter, ct);
-            _lastAvanceDto = await _app.GetAvanceRecepcionScrapAsync(
-                filter.Desde ?? DateOnly.FromDateTime(_dtpDesde.Value),
-                filter.Hasta ?? DateOnly.FromDateTime(_dtpHasta.Value),
-                filter.Planta,
-                filter.ExcluirTotalesCero,
-                ct);
+            InformeResumenYAvanceBundleDto bundle = await _app.GetInformeResumenYAvanceAsync(filter, ct);
+            if (_auth.HasPermission(PermisoSistema.VerGrupoMaterial))
+            {
+                ApplyGrupoNodes(bundle.MaterialNodes);
+            }
+            _lastDto = bundle.Resumen;
+            _lastAvanceDto = bundle.Avance;
             _emptyBanner.Visible = _lastDto.TotalViajes == 0 && _lastDto.UltimosFolios.Count == 0;
 
             _lblKpiKilosVal.Text = string.Create(UiHelpers.EsCl, $"{_lastDto.TotalKilos:N0} Kg");
@@ -739,38 +737,41 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         }, NotifyStatus, "Calculando analítica e indicadores...");
     }
 
-    private async Task LoadGrupoComboAsync(CancellationToken ct)
+    private void ApplyGrupoNodes(IReadOnlyList<MaterialGroupNode> nodes)
     {
-        if (!_auth.HasPermission(PermisoSistema.VerGrupoMaterial))
-        {
-            return;
-        }
-
-        _nodes = await _app.GetMaterialGroupTreeAsync(ct);
+        _nodes = nodes;
         _productGroupMap = BusinessRules.BuildProductToRootGroupMap(_nodes);
         long? prev = (_cmbGrupo.SelectedItem as GrupoOpt)?.NodeId;
 
-        _cmbGrupo.Items.Clear();
-        _cmbGrupo.Items.Add(new GrupoOpt(null, "Todos los Grupos"));
-        foreach (MaterialGroupNode root in _nodes.Where(n => n.ParentId is null && n.TipoNodo == NodoGrupoTipo.CarpetaGrupo).OrderBy(n => n.Orden))
+        _cmbGrupo.BeginUpdate();
+        try
         {
-            _cmbGrupo.Items.Add(new GrupoOpt(root.Id, root.Nombre));
-        }
-
-        int sel = 0;
-        if (prev.HasValue)
-        {
-            for (int i = 0; i < _cmbGrupo.Items.Count; i++)
+            _cmbGrupo.Items.Clear();
+            _cmbGrupo.Items.Add(new GrupoOpt(null, "Todos los Grupos"));
+            foreach (MaterialGroupNode root in _nodes.Where(n => n.ParentId is null && n.TipoNodo == NodoGrupoTipo.CarpetaGrupo).OrderBy(n => n.Orden))
             {
-                if (_cmbGrupo.Items[i] is GrupoOpt go && go.NodeId == prev.Value)
+                _cmbGrupo.Items.Add(new GrupoOpt(root.Id, root.Nombre));
+            }
+
+            int sel = 0;
+            if (prev.HasValue)
+            {
+                for (int i = 0; i < _cmbGrupo.Items.Count; i++)
                 {
-                    sel = i;
-                    break;
+                    if (_cmbGrupo.Items[i] is GrupoOpt go && go.NodeId == prev.Value)
+                    {
+                        sel = i;
+                        break;
+                    }
                 }
             }
-        }
 
-        _cmbGrupo.SelectedIndex = sel;
+            _cmbGrupo.SelectedIndex = sel;
+        }
+        finally
+        {
+            _cmbGrupo.EndUpdate();
+        }
     }
 
     private void ApplySegmentSelectionFilter()

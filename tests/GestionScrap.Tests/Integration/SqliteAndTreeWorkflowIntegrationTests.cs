@@ -320,7 +320,10 @@ public sealed class SqliteAndTreeWorkflowIntegrationTests : IDisposable
             Assert.Single(wb.Worksheets);
         }
 
-        // Verificar réplica Avance de Recepción de Scrap (4 hojas + fórmulas cruzadas)
+        // Verificar réplica Avance de Recepción de Scrap (4 hojas + fórmulas cruzadas) y carga unificada
+        InformeResumenYAvanceBundleDto unifiedBundle = await _app.GetInformeResumenYAvanceAsync(new InformeResumenFilterDto(Planta.Santiago, null, desde, hasta));
+        Assert.Equal(30_000, unifiedBundle.Avance.TotalCorteActual);
+        Assert.True(unifiedBundle.MaterialNodes.Count > 0);
         AvanceRecepcionScrapDto avanceDto = await _app.GetAvanceRecepcionScrapAsync(desde, hasta, Planta.Santiago);
         Assert.Equal(30_000, avanceDto.TotalCorteActual);
 

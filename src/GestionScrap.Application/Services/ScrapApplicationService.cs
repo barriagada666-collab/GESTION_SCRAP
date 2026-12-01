@@ -43,6 +43,42 @@ public sealed class ScrapApplicationService(
 
         IReadOnlyList<Pesaje> rawPesajes = await _repository.GetPesajesAsync(filter.Planta, ct: ct).ConfigureAwait(false);
         IReadOnlyList<MaterialGroupNode> nodes = await _repository.GetMaterialNodesAsync(ct).ConfigureAwait(false);
+        return BuildInformeResumenCore(rawPesajes, nodes, filter);
+    }
+
+    /// <summary>
+    /// Carga en una sola lectura SQLite el Informe Resumen Ejecutivo, el Avance de Recepción de Scrap
+    /// y la jerarquía de nodos de material, evitando consultas e hidrataciones duplicadas en memoria.
+    /// </summary>
+    public async Task<InformeResumenYAvanceBundleDto> GetInformeResumenYAvanceAsync(
+        InformeResumenFilterDto filter,
+        CancellationToken ct = default)
+    {
+        _auth.EnsurePermission(PermisoSistema.VerInformeResumen);
+
+        IReadOnlyList<Pesaje> rawPesajes = await _repository.GetPesajesAsync(filter.Planta, ct: ct).ConfigureAwait(false);
+        IReadOnlyList<MaterialGroupNode> nodes = await _repository.GetMaterialNodesAsync(ct).ConfigureAwait(false);
+        IReadOnlyList<Cliente> clientes = await _repository.GetClientesAsync(filter.Planta, ct).ConfigureAwait(false);
+
+        InformeResumenDto resumen = BuildInformeResumenCore(rawPesajes, nodes, filter);
+        DateOnly effectiveHasta = filter.Hasta ?? resumen.UltimaFecha;
+        DateOnly effectiveDesde = filter.Desde ?? new DateOnly(effectiveHasta.Year, effectiveHasta.Month, 1);
+        AvanceRecepcionScrapDto avance = BusinessRules.BuildAvanceRecepcionScrap(
+            effectiveDesde,
+            effectiveHasta,
+            filter.Planta,
+            rawPesajes,
+            clientes,
+            filter.ExcluirTotalesCero);
+
+        return new InformeResumenYAvanceBundleDto(resumen, avance, nodes);
+    }
+
+    private static InformeResumenDto BuildInformeResumenCore(
+        IReadOnlyList<Pesaje> rawPesajes,
+        IReadOnlyList<MaterialGroupNode> nodes,
+        InformeResumenFilterDto filter)
+    {
         Dictionary<string, string> groupMap = BusinessRules.BuildProductToRootGroupMap(nodes);
 
         HashSet<string>? allowedCodes = null;

@@ -246,3 +246,11 @@ public sealed record AvanceRecepcionScrapDto(
     IReadOnlyList<AvanceProductoProveedorDetalleDto> DetalleBodegaVicky,
     IReadOnlyList<AvanceProductoProveedorDetalleDto> DetalleGiaier,
     IReadOnlyList<BarChartItemDto> GraficoMateriales);
+
+/// <summary>
+/// Paquete unificado para cargar en una sola consulta SQLite el Informe Resumen y el Avance de Recepción de Scrap.
+/// </summary>
+public sealed record InformeResumenYAvanceBundleDto(
+    InformeResumenDto Resumen,
+    AvanceRecepcionScrapDto Avance,
+    IReadOnlyList<MaterialGroupNode> MaterialNodes);

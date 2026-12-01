@@ -1,6 +1,10 @@
 # Historial de Cambios (Changelog) · Gestión de Scrap
 
-## [5.0.0] — 2026-11-26 — Plataforma Integral CRM, ERP, Pesajes Industriales (1 y 2 Mediciones), Flota, Inventario e Informes Multi-Selección
+## [5.0.0] — 2026-12-01 — Plataforma Integral CRM, ERP, Pesajes Industriales (1 y 2 Mediciones), Flota, Inventario e Informes Multi-Selección
+
+### Auditoría Final, Optimización de Consultas y Empaquetado Zero Dependencias
+- **Carga Unificada en Módulo 1 ([ScrapApplicationService.cs](../src/GestionScrap.Application/Services/ScrapApplicationService.cs), [InformeResumenControl.cs](../src/GestionScrap.Desktop/Controls/InformeResumenControl.cs)):** Implementado `GetInformeResumenYAvanceAsync` eliminando consultas e hidrataciones duplicadas de `pesajes` y `material_group_nodes` en SQLite, con `BeginUpdate()`/`EndUpdate()` en recarga de combos.
+- **Distribución Única Zero Dependencias y Gráficas `v5.0.0`:** Regenerados todos los activos HiDPI Cambiaso (`installer/assets`), simplificadas y generalizadas las descripciones internas en [Directory.Build.props](../Directory.Build.props), [InfoSoftware.rtf](../installer/InfoSoftware.rtf) y [GestionScrap.iss](../installer/GestionScrap.iss), y unificada la distribución exclusivamente en el instalador Inno Setup 7 `SelfContained` y el paquete `Portable ZIP`.
 
 ### CRM Unificado, Catálogo de Materiales y Flota de Vehículos (`Ctrl+4`)
 - **CRM Clientes y Proveedores por RUT Único:** Entidad unificada con roles `Cliente`, `Proveedor` o `Cliente y Proveedor` (`RolEntidadComercial`), validación estricta de dígito verificador Módulo 11 (`RutChileno.ValidateAndFormat`), prevención de duplicados por `rut_normalizado`, gestión de documentos comerciales (`entidades_documentos`), **Ficha 360°** (pesajes, órdenes ERP, vehículos y documentos), activación/desactivación y protección contra borrado físico con historial.

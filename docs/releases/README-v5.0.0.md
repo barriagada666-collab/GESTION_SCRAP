@@ -1,6 +1,6 @@
 # Gestión de Scrap v5.0.0 — CRM, ERP, Pesajes Industriales (1 y 2 Mediciones), Flota, Inventario e Informes Multi-Selección
 
-**Fecha de publicación:** 26-11-2026  
+**Fecha de publicación:** 01-12-2026  
 **Plataforma:** Windows 10 / Windows 11 x64 · `.NET 10` (`C# 14` + WinForms `PerMonitorV2`) · SQLite WAL `v3` · Inno Setup `7.1.1`  
 **Calidad verificada:** `0` errores · `0` advertencias · `0` supresiones · **`35/35` pruebas `xUnit` exitosas** · QA silencioso de instalador `SelfContained` y verificación visual High-DPI aprobados
 
@@ -38,9 +38,9 @@
 
 | Archivo | Tamaño | SHA-256 |
 | :--- | ---: | :--- |
-| `GestionScrap_Setup_v5.0.0_x64_SelfContained.exe` | 40.203.828 bytes | `7B3FE92EEDD6362821F7451283AA6DDAA1878A61632377B0D693694C82F4BBEC` |
-| `GestionScrap_Portable_v5.0.0_win-x64.zip` | 56.914.687 bytes | `33B806ED8E2D26064D229EB6B03ABC23912E8CE4C3779DE76835C5DB0537A85C` |
-| `checksums_sha256.txt` | — | Verificación de los 2 artefactos binarios |
+| `GestionScrap_Setup_v5.0.0_x64_SelfContained.exe` | 40.206.153 bytes | `B2BDCA4E4DB95ACD5F4916E785B5A33BC3F3647085D1B6A39601B7E09E2F4F52` |
+| `GestionScrap_Portable_v5.0.0_win-x64.zip` | 56.914.935 bytes | `924DAE92236F19CADB8FA4E625D4CE7E8AF92A639218F188DA0E606FB4F3E6E` |
+| `checksums_sha256.txt` | — | Verificación de los 2 artefactos binarios autocontenidos |
 | `README-v5.0.0.md` | — | Notas de versión oficiales |
 
 ### Verificación en PowerShell
