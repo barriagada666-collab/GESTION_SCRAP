@@ -27,6 +27,7 @@ public sealed class AnalisisProveedoresControl : ScrapTabControlBase
     private readonly Button _btnAnalizar;
     private readonly Button _btnExportar;
     private readonly Button _btnExportarSeleccion;
+    private readonly Button _btnTicketPdf;
 
     private readonly Label _lblProvActivosVal;
     private readonly Label _lblProvActivosSub;
@@ -106,6 +107,8 @@ public sealed class AnalisisProveedoresControl : ScrapTabControlBase
             (_, _) => ExportarDirecto(), "Exporta Ranking ABC y Ficha del Proveedor seleccionado a Excel", Tip, 0, 32);
         _btnExportarSeleccion = AppTheme.CreateButton("Exportar Selección...", IconKind.Save, ButtonVariant.Gold,
             (_, _) => ExportarPersonalizado(), "Exportar solo proveedores o entregas seleccionadas / secciones elegidas", Tip, 0, 32);
+        _btnTicketPdf = AppTheme.CreateButton("Ticket PDF", IconKind.TicketPdf, ButtonVariant.Gold,
+            (_, _) => OpenSelectedTicketPdf(), "Visualizar Ticket de Pesaje PDF de la entrega o buscar por Folio (Ctrl+T)", Tip, 0, 32);
 
         FlowLayoutPanel r1 = UiHelpers.CreateFilterRow(
             UiHelpers.CreateFilterLabel("Planta:", 0),
@@ -125,7 +128,8 @@ public sealed class AnalisisProveedoresControl : ScrapTabControlBase
             _chkExcluirCeros,
             _btnAnalizar,
             _btnExportar,
-            _btnExportarSeleccion);
+            _btnExportarSeleccion,
+            _btnTicketPdf);
 
         Panel filterCard = UiHelpers.BuildAutoFilterCard(r1, r2);
 
@@ -306,8 +310,22 @@ public sealed class AnalisisProveedoresControl : ScrapTabControlBase
                 Clipboard.SetText(val);
             }
         });
+        bool isEntregas = ReferenceEquals(dgv, _dgvEntregas);
+        UiHelpers.AttachTicketPdfHandlers(
+            this,
+            dgv,
+            menu,
+            _app,
+            enableDoubleClick: isEntregas,
+            menuLabel: isEntregas ? "Ver Ticket de Pesaje (PDF)..." : "Buscar Ticket por Folio (PDF)...");
         _menus.Add(menu);
         UiHelpers.AttachGridContextMenu(dgv, menu);
+    }
+
+    public override void OpenSelectedTicketPdf()
+    {
+        Pesaje? selected = _dgvEntregas.CurrentRow?.DataBoundItem as Pesaje;
+        UiHelpers.OpenTicketPdfPreview(this, _app, selected, selected?.FolioDisplay, selected?.Planta ?? UiHelpers.GetSelectedNullablePlanta(_cmbPlanta));
     }
 
     public override void RefreshPermissions()

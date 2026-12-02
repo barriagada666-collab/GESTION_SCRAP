@@ -51,10 +51,12 @@ public sealed class SeguridadPerfilesControl : ScrapTabControlBase
     private readonly TextBox _txtUserFiltro = new() { Width = 150 };
     private readonly Button _btnFiltrarAudit;
     private readonly Button _btnExportarAudit;
+    private readonly Button _btnTicketAudit;
     private readonly DoubleBufferedDataGridView _dgvAudit = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false };
     private readonly Button _btnBackupSqlite;
     private readonly Button _btnPurgarDb;
 
+    private readonly List<ContextMenuStrip> _menus = [];
     private IReadOnlyList<PerfilUsuario> _perfiles = [];
     private IReadOnlyList<AuditLogEntry> _lastLogs = [];
     private bool _suppressSelectionEvents;
@@ -362,6 +364,8 @@ public sealed class SeguridadPerfilesControl : ScrapTabControlBase
             async (_, _) => await LoadAuditLogsAsync(), "Consulta los registros de auditoría en SQLite", Tip, 0, 32);
         _btnExportarAudit = AppTheme.CreateButton("Exportar Logs", IconKind.Excel, ButtonVariant.Success,
             (_, _) => ExportAuditLogs(), "Exporta la bitácora de auditoría a Excel", Tip, 0, 32);
+        _btnTicketAudit = AppTheme.CreateButton("Ticket PDF", IconKind.TicketPdf, ButtonVariant.Gold,
+            (_, _) => OpenSelectedTicketPdf(), "Buscar Ticket por Folio o abrir el Folio auditado en PDF (Ctrl+T)", Tip, 0, 32);
 
         FlowLayoutPanel aFlow = UiHelpers.CreateFilterRow(
             UiHelpers.CreateFilterLabel("Acción:", 0),
@@ -369,7 +373,8 @@ public sealed class SeguridadPerfilesControl : ScrapTabControlBase
             UiHelpers.CreateFilterLabel("Usuario:"),
             _txtUserFiltro,
             _btnFiltrarAudit,
-            _btnExportarAudit);
+            _btnExportarAudit,
+            _btnTicketAudit);
         Panel auditTop = UiHelpers.BuildAutoFilterCard(aFlow);
 
         Panel auditGridCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(10), BorderStyle = BorderStyle.FixedSingle };
@@ -393,6 +398,21 @@ public sealed class SeguridadPerfilesControl : ScrapTabControlBase
             }
         };
         auditGridCard.Controls.Add(_dgvAudit);
+        ContextMenuStrip auditMenu = new();
+        UiHelpers.AttachTicketPdfHandlers(
+            this,
+            _dgvAudit,
+            auditMenu,
+            _app,
+            folioResolver: r => r.DataBoundItem is AuditLogEntry log &&
+                                log.Entidad.Contains("PESAJE", StringComparison.OrdinalIgnoreCase) &&
+                                !string.IsNullOrWhiteSpace(log.RegistroId) &&
+                                long.TryParse(log.RegistroId.TrimStart('0'), out _)
+                ? (log.RegistroId, null)
+                : (null, null),
+            menuLabel: "Ver / Buscar Ticket por Folio (PDF)...");
+        _menus.Add(auditMenu);
+        UiHelpers.AttachGridContextMenu(_dgvAudit, auditMenu);
 
         TableLayoutPanel maintCard = new()
         {
@@ -868,5 +888,26 @@ public sealed class SeguridadPerfilesControl : ScrapTabControlBase
             NotifyDataChanged();
             NotifyStatus($"Purga completada: {dlg.PurgedCount} pesajes eliminados.");
         }
+    }
+
+    public override void OpenSelectedTicketPdf()
+    {
+        string? folio = _dgvAudit.CurrentRow?.DataBoundItem is AuditLogEntry log &&
+                        log.Entidad.Contains("PESAJE", StringComparison.OrdinalIgnoreCase) &&
+                        !string.IsNullOrWhiteSpace(log.RegistroId) &&
+                        long.TryParse(log.RegistroId.TrimStart('0'), out _)
+            ? log.RegistroId
+            : null;
+        UiHelpers.OpenTicketPdfPreview(this, _app, null, folio, null);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            foreach (ContextMenuStrip m in _menus) m.Dispose();
+        }
+
+        base.Dispose(disposing);
     }
 }

@@ -343,6 +343,19 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
             await RecordMigrationTxAsync(conn, tx, 5, "v6.2.0 backfill y sincronización continua de flota vehicular tras limpieza/importación", ct).ConfigureAwait(false);
         }
 
+        if (!applied.Contains(6))
+        {
+            const string folioIndexesSql = """
+                CREATE INDEX IF NOT EXISTS idx_pesajes_folio_global ON pesajes(folio DESC, fecha_ingreso DESC);
+                CREATE INDEX IF NOT EXISTS idx_pesajes_folio_codigo ON pesajes(folio_codigo COLLATE NOCASE);
+                """;
+            await using SqliteCommand idxV6Cmd = conn.CreateCommand();
+            idxV6Cmd.Transaction = tx;
+            idxV6Cmd.CommandText = folioIndexesSql;
+            await idxV6Cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            await RecordMigrationTxAsync(conn, tx, 6, "v6.3.0 índices globales para búsqueda instantánea por folio y visualización de tickets PDF", ct).ConfigureAwait(false);
+        }
+
         await tx.CommitAsync(ct).ConfigureAwait(false);
     }
 
@@ -522,17 +535,89 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
 
         string clause = where.Count > 0 ? "WHERE " + string.Join(" AND ", where) : string.Empty;
         cmd.CommandText = $"""
-            SELECT id, folio, planta, tipo_pesaje, patente, acoplado, peso_bruto, peso_tara, peso_neto,
-                   cod_producto, nom_producto, rut_cliente, nom_cliente, origen, destino, guia_despacho,
-                   chofer, transportista, fecha_ingreso, hora_ingreso, fecha_salida, hora_salida,
-                   observacion, grupo_material, es_traslado, ciudad_cliente,
-                   folio_codigo, unidad_medida, bascula, operador, estado_pesaje, tipo_pesaje_config_id,
-                   operacion_id, vehiculo_id, primera_medicion_kg, primera_medicion_utc,
-                   segunda_medicion_kg, segunda_medicion_utc, peso_esperado_kg,
-                   ajuste_manual_autorizado, motivo_ajuste_anulacion, modificado_por, modificado_en_utc
+            SELECT {PesajeSelectColumns}
             FROM pesajes
             {clause}
             ORDER BY fecha_ingreso DESC, folio DESC
+            """;
+
+        List<Pesaje> results = [];
+        await using SqliteDataReader rd = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await rd.ReadAsync(ct).ConfigureAwait(false))
+        {
+            results.Add(MapPesajeRow(rd));
+        }
+
+        return results;
+    }
+
+    private const string PesajeSelectColumns = """
+        id, folio, planta, tipo_pesaje, patente, acoplado, peso_bruto, peso_tara, peso_neto,
+        cod_producto, nom_producto, rut_cliente, nom_cliente, origen, destino, guia_despacho,
+        chofer, transportista, fecha_ingreso, hora_ingreso, fecha_salida, hora_salida,
+        observacion, grupo_material, es_traslado, ciudad_cliente,
+        folio_codigo, unidad_medida, bascula, operador, estado_pesaje, tipo_pesaje_config_id,
+        operacion_id, vehiculo_id, primera_medicion_kg, primera_medicion_utc,
+        segunda_medicion_kg, segunda_medicion_utc, peso_esperado_kg,
+        ajuste_manual_autorizado, motivo_ajuste_anulacion, modificado_por, modificado_en_utc
+        """;
+
+    public async Task<IReadOnlyList<Pesaje>> SearchPesajesByFolioAsync(
+        string folioQuery,
+        Planta? planta = null,
+        int limit = 60,
+        CancellationToken ct = default)
+    {
+        await InitializeAsync(ct).ConfigureAwait(false);
+        await using SqliteConnection conn = await OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using SqliteCommand cmd = conn.CreateCommand();
+
+        int boundedLimit = Math.Clamp(limit, 1, 250);
+        cmd.Parameters.AddWithValue("@lim", boundedLimit);
+
+        string trimmed = (folioQuery ?? string.Empty).Trim();
+        List<string> where = [];
+        if (planta.HasValue)
+        {
+            where.Add("planta = @planta");
+            cmd.Parameters.AddWithValue("@planta", (int)planta.Value);
+        }
+
+        string orderBy;
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            orderBy = "fecha_ingreso DESC, hora_ingreso DESC, id DESC";
+        }
+        else
+        {
+            string digitsNoZero = trimmed.TrimStart('0');
+            bool hasExactNum = long.TryParse(digitsNoZero, NumberStyles.Integer, CultureInfo.InvariantCulture, out long exactFolio)
+                               && exactFolio > 0;
+
+            cmd.Parameters.AddWithValue("@trimmed", trimmed);
+            cmd.Parameters.AddWithValue("@likeQ", $"%{trimmed}%");
+
+            if (hasExactNum)
+            {
+                cmd.Parameters.AddWithValue("@exactFolio", exactFolio);
+                cmd.Parameters.AddWithValue("@likeNum", $"%{exactFolio.ToString(CultureInfo.InvariantCulture)}%");
+                where.Add("(folio = @exactFolio OR CAST(folio AS TEXT) LIKE @likeNum OR CAST(folio AS TEXT) LIKE @likeQ OR folio_codigo LIKE @likeQ)");
+                orderBy = "CASE WHEN folio = @exactFolio OR UPPER(folio_codigo) = UPPER(@trimmed) THEN 0 ELSE 1 END, fecha_ingreso DESC, hora_ingreso DESC, id DESC";
+            }
+            else
+            {
+                where.Add("(CAST(folio AS TEXT) LIKE @likeQ OR folio_codigo LIKE @likeQ)");
+                orderBy = "CASE WHEN UPPER(folio_codigo) = UPPER(@trimmed) THEN 0 ELSE 1 END, fecha_ingreso DESC, hora_ingreso DESC, id DESC";
+            }
+        }
+
+        string clause = where.Count > 0 ? "WHERE " + string.Join(" AND ", where) : string.Empty;
+        cmd.CommandText = $"""
+            SELECT {PesajeSelectColumns}
+            FROM pesajes
+            {clause}
+            ORDER BY {orderBy}
+            LIMIT @lim
             """;
 
         List<Pesaje> results = [];

@@ -1,3 +1,4 @@
+using System.Globalization;
 using GestionScrap.Application.DTOs;
 using GestionScrap.Application.Services;
 using GestionScrap.Desktop.Forms.Dialogs;
@@ -40,6 +41,7 @@ public sealed class ImportadorControl : ScrapTabControlBase
     private readonly Button _btnImportarDirecto;
     private readonly Button _btnLimpiarEImportarFb;
     private readonly Button _btnExportarVista;
+    private readonly Button _btnTicketFb;
     private readonly Label _lblResumenExtract = new();
     private readonly DoubleBufferedDataGridView _dgv = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
 
@@ -55,6 +57,7 @@ public sealed class ImportadorControl : ScrapTabControlBase
     private readonly Button _btnLimpiarEImportarMdb;
     private readonly Button _btnVerDifMdb;
     private readonly Button _btnExportarMdb;
+    private readonly Button _btnTicketMdb;
     private readonly Label _lblMdbResumenExtract = new();
     private readonly DoubleBufferedDataGridView _dgvMdb = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
     private readonly TextBox _txtMdbLog = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
@@ -72,7 +75,9 @@ public sealed class ImportadorControl : ScrapTabControlBase
     private readonly Button _btnRefreshHist;
     private readonly Button _btnExportHist;
     private readonly Button _btnLimpiarSqlite;
+    private readonly Button _btnTicketHist;
     private readonly DoubleBufferedDataGridView _dgvHistory = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
+    private readonly List<ContextMenuStrip> _menus = [];
 
     private FirebirdDiffPreviewDto? _currentFbPreview;
     private AccessDiffPreviewDto? _currentMdbPreview;
@@ -156,6 +161,9 @@ public sealed class ImportadorControl : ScrapTabControlBase
         _btnExportarVista = AppTheme.CreateButton("Exportar Vista", IconKind.Excel, ButtonVariant.Gold,
             (_, _) => ExportarVistaDiferencias(_dgv, "Diferencias Firebird vs SQLite", _lblFlowOrigin.Text, "Diferencias_Firebird"),
             "Exporta la vista de diferencias o solo las filas seleccionadas a Excel", Tip, 0, 32);
+        _btnTicketFb = AppTheme.CreateButton("Ticket PDF", IconKind.TicketPdf, ButtonVariant.Gold,
+            (_, _) => OpenSelectedTicketPdf(),
+            "Ver Ticket PDF guardado en SQLite para el folio seleccionado o buscar por Folio (Ctrl+T)", Tip, 0, 32);
 
         FlowLayoutPanel fbRow1 = UiHelpers.CreateFilterRow(
             UiHelpers.CreateFilterLabel("Planta:", 0),
@@ -170,7 +178,7 @@ public sealed class ImportadorControl : ScrapTabControlBase
             _chkSoloDiferenciasFb);
 
         FlowLayoutPanel fbRow2 = UiHelpers.CreateFilterRow(
-            _btnImportarDirecto, _btnLimpiarEImportarFb, _btnVistaPrevia, _btnTestTcp, _btnConfig, _btnExportarVista);
+            _btnImportarDirecto, _btnLimpiarEImportarFb, _btnVistaPrevia, _btnTestTcp, _btnConfig, _btnExportarVista, _btnTicketFb);
 
         Panel topCardFb = UiHelpers.BuildAutoFilterCard(fbRow1, fbRow2);
 
@@ -185,6 +193,19 @@ public sealed class ImportadorControl : ScrapTabControlBase
 
         ConfigureDiffGridColumns(_dgv, includePlantaColumn: false);
         AttachDiffGridFormatting(_dgv);
+        ContextMenuStrip fbMenu = new();
+        fbMenu.Items.Add("Exportar selección a Excel (.xlsx)", null, (_, _) => ExportarVistaDiferencias(_dgv, "Diferencias Firebird vs SQLite", _lblFlowOrigin.Text, "Diferencias_Firebird"));
+        UiHelpers.AttachTicketPdfHandlers(
+            this,
+            _dgv,
+            fbMenu,
+            _app,
+            folioResolver: r => r.DataBoundItem is ImportDiffRowDto d && d.Folio > 0
+                ? (d.Folio.ToString(CultureInfo.InvariantCulture), UiHelpers.GetSelectedPlanta(_cmbPlanta))
+                : (null, UiHelpers.GetSelectedPlanta(_cmbPlanta)),
+            menuLabel: "Ver Ticket de Pesaje en SQLite (PDF)...");
+        _menus.Add(fbMenu);
+        UiHelpers.AttachGridContextMenu(_dgv, fbMenu);
 
         gridCardFb.Controls.Add(_dgv);
         gridCardFb.Controls.Add(_lblResumenExtract);
@@ -248,9 +269,12 @@ public sealed class ImportadorControl : ScrapTabControlBase
         _btnExportarMdb = AppTheme.CreateButton("Exportar Vista", IconKind.Excel, ButtonVariant.Gold,
             (_, _) => ExportarVistaDiferencias(_dgvMdb, "Diferencias Access MDB vs SQLite", _lblMdbOrigin.Text, "Diferencias_Access_MDB"),
             "Exporta la vista de diferencias de Access o solo las filas seleccionadas a Excel", Tip, 0, 32);
+        _btnTicketMdb = AppTheme.CreateButton("Ticket PDF", IconKind.TicketPdf, ButtonVariant.Gold,
+            (_, _) => OpenSelectedTicketPdf(),
+            "Ver Ticket PDF guardado en SQLite para el folio seleccionado o buscar por Folio (Ctrl+T)", Tip, 0, 32);
 
         FlowLayoutPanel mdbOptsRow = UiHelpers.CreateFilterRow(_chkMdbOmitirCeros, _chkMdbActualizarDif, _chkMdbSoloDif);
-        FlowLayoutPanel mdbActionsRow = UiHelpers.CreateFilterRow(_btnMigrateMdb, _btnLimpiarEImportarMdb, _btnVerDifMdb, _btnExportarMdb);
+        FlowLayoutPanel mdbActionsRow = UiHelpers.CreateFilterRow(_btnMigrateMdb, _btnLimpiarEImportarMdb, _btnVerDifMdb, _btnExportarMdb, _btnTicketMdb);
 
         Panel mdbActionsCard = UiHelpers.BuildAutoFilterCard(mdbOptsRow, mdbActionsRow);
         Panel mdbTopContainer = new()
@@ -283,6 +307,19 @@ public sealed class ImportadorControl : ScrapTabControlBase
 
         ConfigureDiffGridColumns(_dgvMdb, includePlantaColumn: true);
         AttachDiffGridFormatting(_dgvMdb);
+        ContextMenuStrip mdbMenu = new();
+        mdbMenu.Items.Add("Exportar selección a Excel (.xlsx)", null, (_, _) => ExportarVistaDiferencias(_dgvMdb, "Diferencias Access MDB vs SQLite", _lblMdbOrigin.Text, "Diferencias_Access_MDB"));
+        UiHelpers.AttachTicketPdfHandlers(
+            this,
+            _dgvMdb,
+            mdbMenu,
+            _app,
+            folioResolver: r => r.DataBoundItem is ImportDiffRowDto d && d.Folio > 0
+                ? (d.Folio.ToString(CultureInfo.InvariantCulture), d.Planta)
+                : (null, null),
+            menuLabel: "Ver Ticket de Pesaje en SQLite (PDF)...");
+        _menus.Add(mdbMenu);
+        UiHelpers.AttachGridContextMenu(_dgvMdb, mdbMenu);
 
         mdbGridCard.Controls.Add(_dgvMdb);
         mdbGridCard.Controls.Add(_lblMdbResumenExtract);
@@ -333,13 +370,17 @@ public sealed class ImportadorControl : ScrapTabControlBase
         _btnLimpiarSqlite = AppTheme.CreateButton("Limpiar SQLite...", IconKind.Trash, ButtonVariant.Danger,
             async (_, _) => await OpenStandaloneCleanDialogAsync(),
             "Limpiar pesajes o reiniciar toda la base operacional SQLite desde cero (requiere permiso de mantenimiento)", Tip, 0, 32);
+        _btnTicketHist = AppTheme.CreateButton("Ticket PDF", IconKind.TicketPdf, ButtonVariant.Gold,
+            (_, _) => OpenSelectedTicketPdf(),
+            "Buscar por Folio y visualizar Ticket de Pesaje en PDF (Ctrl+T)", Tip, 0, 32);
 
         FlowLayoutPanel histFlow = UiHelpers.CreateFilterRow(
             UiHelpers.CreateFilterLabel("Buscar:", 0),
             _txtFiltroHist,
             _btnRefreshHist,
             _btnExportHist,
-            _btnLimpiarSqlite);
+            _btnLimpiarSqlite,
+            _btnTicketHist);
         Panel histToolbar = UiHelpers.BuildAutoFilterCard(histFlow);
 
         Panel histGridCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
@@ -358,6 +399,11 @@ public sealed class ImportadorControl : ScrapTabControlBase
             UiHelpers.AddNumberCol("Kilos Imp.", nameof(ImportacionHistorial.KilosImportados), "N0", 72),
             UiHelpers.AddTextCol("Estado", nameof(ImportacionHistorial.Estado), 72)
         ]);
+        ContextMenuStrip histMenu = new();
+        histMenu.Items.Add("Exportar Control a Excel (.xlsx)", null, (_, _) => ExportarControlHistorial());
+        UiHelpers.AttachTicketPdfHandlers(this, _dgvHistory, histMenu, _app, enableDoubleClick: false, menuLabel: "Buscar Ticket por Folio (PDF)...");
+        _menus.Add(histMenu);
+        UiHelpers.AttachGridContextMenu(_dgvHistory, histMenu);
         histGridCard.Controls.Add(_dgvHistory);
 
         tpControl.Controls.Add(histGridCard);
@@ -953,5 +999,32 @@ public sealed class ImportadorControl : ScrapTabControlBase
         {
             MessageBox.Show(this, ex.Message, "Error al Exportar", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+    }
+
+    public override void OpenSelectedTicketPdf()
+    {
+        if (_tabs.SelectedIndex == 0 && _dgv.CurrentRow?.DataBoundItem is ImportDiffRowDto fbRow && fbRow.Folio > 0)
+        {
+            UiHelpers.OpenTicketPdfPreview(this, _app, null, fbRow.Folio.ToString(CultureInfo.InvariantCulture), UiHelpers.GetSelectedPlanta(_cmbPlanta));
+            return;
+        }
+
+        if (_tabs.SelectedIndex == 1 && _dgvMdb.CurrentRow?.DataBoundItem is ImportDiffRowDto mdbRow && mdbRow.Folio > 0)
+        {
+            UiHelpers.OpenTicketPdfPreview(this, _app, null, mdbRow.Folio.ToString(CultureInfo.InvariantCulture), mdbRow.Planta);
+            return;
+        }
+
+        UiHelpers.OpenTicketPdfPreview(this, _app, null, null, _tabs.SelectedIndex == 0 ? UiHelpers.GetSelectedPlanta(_cmbPlanta) : null);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            foreach (ContextMenuStrip m in _menus) m.Dispose();
+        }
+
+        base.Dispose(disposing);
     }
 }

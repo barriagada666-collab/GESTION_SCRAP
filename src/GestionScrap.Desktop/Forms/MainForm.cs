@@ -40,6 +40,8 @@ public sealed class MainForm : Form
     private readonly Label _lblHeaderModule = new();
     private readonly Label _lblHeaderSub = new();
 
+    private readonly Button _btnQuickTicket;
+    private readonly TextBox _txtQuickFolio = new() { Width = 88 };
     private readonly Button _btnQuickConfig;
     private readonly Button _btnQuickPassword;
     private readonly Button _btnLogout;
@@ -204,6 +206,22 @@ public sealed class MainForm : Form
         headerTitleBox.Controls.Add(_lblHeaderModule, 0, 0);
         headerTitleBox.Controls.Add(_lblHeaderSub, 0, 1);
 
+        AppTheme.ApplyInputStyle(_txtQuickFolio);
+        _txtQuickFolio.PlaceholderText = "Folio PDF...";
+        _txtQuickFolio.Height = 30;
+        _txtQuickFolio.Margin = new Padding(4, 3, 6, 3);
+        _txtQuickFolio.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                OpenGlobalTicketSearch();
+            }
+        };
+        _toolTip.SetToolTip(_txtQuickFolio, "Escriba un número o código de Folio y presione Enter (Atajo: Ctrl+B / Ctrl+T)");
+
+        _btnQuickTicket = AppTheme.CreateButton("Ticket PDF", IconKind.TicketPdf, ButtonVariant.Gold,
+            (_, _) => OpenGlobalTicketSearch(), "Buscar por Folio y visualizar Ticket de Pesaje en PDF (Ctrl+T)", _toolTip, 0, 34, AppTheme.FontButtonCompact);
         _btnQuickConfig = AppTheme.CreateButton("Config. BD", IconKind.Settings, ButtonVariant.GhostDark,
             (_, _) => OpenConfigDbDialog(), "Configuración de rutas SQLite y servidores Firebird", _toolTip, 0, 34);
         _btnQuickPassword = AppTheme.CreateButton("Mi Clave", IconKind.Key, ButtonVariant.GhostDark,
@@ -211,6 +229,16 @@ public sealed class MainForm : Form
         _btnLogout = AppTheme.CreateButton("Salir", IconKind.Logout, ButtonVariant.Danger,
             (_, _) => RequestLogout(), "Cerrar sesión actual y regresar al login", _toolTip, 0, 34);
         _btnLogout.Margin = new Padding(0, 2, 0, 2);
+
+        Label lblQuickFolio = new()
+        {
+            Text = "Folio:",
+            Font = AppTheme.FontSmallBold,
+            ForeColor = AppTheme.AccentGold,
+            AutoSize = true,
+            UseMnemonic = false,
+            Margin = new Padding(0, 9, 4, 0)
+        };
 
         FlowLayoutPanel headerActions = new()
         {
@@ -222,7 +250,7 @@ public sealed class MainForm : Form
             Padding = new Padding(8, 6, 0, 0),
             Margin = Padding.Empty
         };
-        headerActions.Controls.AddRange([_btnQuickConfig, _btnQuickPassword, _btnLogout]);
+        headerActions.Controls.AddRange([lblQuickFolio, _txtQuickFolio, _btnQuickTicket, _btnQuickConfig, _btnQuickPassword, _btnLogout]);
         _header.Controls.Add(headerTitleBox);
         _header.Controls.Add(headerActions);
 
@@ -465,6 +493,32 @@ public sealed class MainForm : Form
             return;
         }
 
+        if (e.KeyCode == Keys.B)
+        {
+            e.SuppressKeyPress = true;
+            _txtQuickFolio.Focus();
+            _txtQuickFolio.SelectAll();
+            return;
+        }
+
+        if (e.KeyCode == Keys.T)
+        {
+            e.SuppressKeyPress = true;
+            if (!string.IsNullOrWhiteSpace(_txtQuickFolio.Text))
+            {
+                OpenGlobalTicketSearch();
+            }
+            else if (_tabs.TryGetValue(_activeTabIndex, out ScrapTabControlBase? activeForTicket))
+            {
+                activeForTicket.OpenSelectedTicketPdf();
+            }
+            else
+            {
+                OpenGlobalTicketSearch();
+            }
+            return;
+        }
+
         int? targetIndex = e.KeyCode switch
         {
             Keys.D1 or Keys.NumPad1 => AppModuleIndex.ResumenAvance,
@@ -483,6 +537,18 @@ public sealed class MainForm : Form
             e.SuppressKeyPress = true;
             NavigateTo(targetIndex.Value);
         }
+    }
+
+    private void OpenGlobalTicketSearch()
+    {
+        string folioQuery = _txtQuickFolio.Text.Trim();
+        if (string.IsNullOrEmpty(folioQuery) && _tabs.TryGetValue(_activeTabIndex, out ScrapTabControlBase? active))
+        {
+            active.OpenSelectedTicketPdf();
+            return;
+        }
+
+        UiHelpers.OpenTicketPdfPreview(this, _app, null, folioQuery, null);
     }
 
     private void OpenConfigDbDialog()

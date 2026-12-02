@@ -25,6 +25,7 @@ public sealed class GrupoMaterialControl : ScrapTabControlBase
     private readonly Button _btnConsultar;
     private readonly Button _btnExportar;
     private readonly Button _btnExportarSeleccion;
+    private readonly Button _btnTicketPdf;
 
     private readonly Button _btnAddPadre;
     private readonly Button _btnAddSubgrupo;
@@ -95,6 +96,8 @@ public sealed class GrupoMaterialControl : ScrapTabControlBase
             (_, _) => ExportarDirecto(), "Exporta la estructura completa padre/hijo y kilos a Excel", Tip, 0, 34);
         _btnExportarSeleccion = AppTheme.CreateButton("Exportar Selección...", IconKind.Save, ButtonVariant.Gold,
             (_, _) => ExportarPersonalizado(), "Exportar solo la rama o filas seleccionadas a Excel", Tip, 0, 34);
+        _btnTicketPdf = AppTheme.CreateButton("Ticket PDF", IconKind.TicketPdf, ButtonVariant.Gold,
+            (_, _) => OpenSelectedTicketPdf(), "Buscar pesaje por Folio y visualizar Ticket de Pesaje en PDF (Ctrl+T)", Tip, 0, 34);
 
         FlowLayoutPanel r1 = UiHelpers.CreateFilterRow(
             UiHelpers.CreateFilterLabel("Planta:", 0),
@@ -106,7 +109,7 @@ public sealed class GrupoMaterialControl : ScrapTabControlBase
             _chkSoloRecepciones,
             _chkExcluirCeros);
 
-        FlowLayoutPanel r2 = UiHelpers.CreateFilterRow(_btnConsultar, _btnExportar, _btnExportarSeleccion);
+        FlowLayoutPanel r2 = UiHelpers.CreateFilterRow(_btnConsultar, _btnExportar, _btnExportarSeleccion, _btnTicketPdf);
         Panel filterCard = UiHelpers.BuildAutoFilterCard(r1, r2);
 
         Size = new Size(1280, 760);
@@ -327,6 +330,8 @@ public sealed class GrupoMaterialControl : ScrapTabControlBase
         _treeContextMenu.Items.Add("Editar Nodo", null, async (_, _) => await EditSelectedNodeAsync());
         _treeContextMenu.Items.Add("Mover a Otro Padre", null, async (_, _) => await MoveSelectedNodeAsync());
         _treeContextMenu.Items.Add("Quitar Nodo", null, async (_, _) => await DeleteSelectedNodeAsync());
+        _treeContextMenu.Items.Add(new ToolStripSeparator());
+        _treeContextMenu.Items.Add("Buscar Ticket por Folio (PDF)...", null, (_, _) => OpenSelectedTicketPdf());
         _tree.ContextMenuStrip = _treeContextMenu;
         _tree.NodeMouseClick += (_, e) =>
         {
@@ -338,11 +343,17 @@ public sealed class GrupoMaterialControl : ScrapTabControlBase
 
         _gridContextMenu.Items.Add("Exportar Selección a Excel (.xlsx)", null, (_, _) => ExportarPersonalizado());
         _gridContextMenu.Items.Add("Exportar Jerarquía Completa", null, (_, _) => ExportarDirecto());
+        UiHelpers.AttachTicketPdfHandlers(this, _dgvJerarquia, _gridContextMenu, _app, enableDoubleClick: false, menuLabel: "Buscar Ticket por Folio (PDF)...");
         UiHelpers.AttachGridContextMenu(_dgvJerarquia, _gridContextMenu);
 
         Controls.Add(split);
         Controls.Add(filterCard);
         RefreshPermissions();
+    }
+
+    public override void OpenSelectedTicketPdf()
+    {
+        UiHelpers.OpenTicketPdfPreview(this, _app, null, null, UiHelpers.GetSelectedNullablePlanta(_cmbPlanta));
     }
 
     public override void RefreshPermissions()

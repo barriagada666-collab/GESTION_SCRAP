@@ -35,6 +35,7 @@ public sealed class InformeResumenControl : ScrapTabControlBase
     private readonly Button _btnExportar;
     private readonly Button _btnExportarSeleccion;
     private readonly Button _btnLimpiarFiltros;
+    private readonly Button _btnTicketPdf;
     private readonly Button _btnImportarAhora;
     private readonly Button _btnVerTodosMovs;
     private readonly Button _btnAvanceMesAnterior;
@@ -209,6 +210,8 @@ public sealed class InformeResumenControl : ScrapTabControlBase
             (_, _) => ExportarResumenDirecto(), "Exporta informe resumen completo a Excel (.xlsx)", Tip, 0, 32);
         _btnExportarSeleccion = AppTheme.CreateButton("Exportar Selección...", IconKind.Save, ButtonVariant.Gold,
             (_, _) => ExportarPersonalizado(), "Exportar solo las filas seleccionadas o armar un informe personalizado", Tip, 0, 32);
+        _btnTicketPdf = AppTheme.CreateButton("Ticket PDF", IconKind.TicketPdf, ButtonVariant.Gold,
+            (_, _) => OpenSelectedTicketPdf(), "Buscar pesaje por Folio o visualizar el Ticket en PDF (Ctrl+T)", Tip, 0, 32);
 
         FlowLayoutPanel r1 = UiHelpers.CreateFilterRow(
             UiHelpers.CreateFilterLabel("Planta:", 0),
@@ -233,7 +236,7 @@ public sealed class InformeResumenControl : ScrapTabControlBase
             _chkSinTraslados);
 
         FlowLayoutPanel r3 = UiHelpers.CreateFilterRow(
-            _btnConsultar, _btnTodoHistorial, _btnLimpiarFiltros, _btnExportar, _btnExportarSeleccion);
+            _btnConsultar, _btnTodoHistorial, _btnLimpiarFiltros, _btnExportar, _btnExportarSeleccion, _btnTicketPdf);
 
         Panel filterCard = UiHelpers.BuildAutoFilterCard(r1, r2, r3);
 
@@ -669,8 +672,25 @@ public sealed class InformeResumenControl : ScrapTabControlBase
                 Clipboard.SetText(val);
             }
         });
+        bool isPesajeGrid = ReferenceEquals(dgv, _dgvUltimos) || ReferenceEquals(dgv, _dgvMovimientos);
+        UiHelpers.AttachTicketPdfHandlers(
+            this,
+            dgv,
+            menu,
+            _app,
+            enableDoubleClick: isPesajeGrid,
+            menuLabel: isPesajeGrid ? "Ver Ticket de Pesaje (PDF)..." : "Buscar Ticket por Folio (PDF)...");
         _menus.Add(menu);
         UiHelpers.AttachGridContextMenu(dgv, menu);
+    }
+
+    public override void OpenSelectedTicketPdf()
+    {
+        Pesaje? selected = _dgvMovimientos.Focused && _dgvMovimientos.CurrentRow?.DataBoundItem is Pesaje movP
+            ? movP
+            : _dgvUltimos.CurrentRow?.DataBoundItem as Pesaje
+              ?? _dgvMovimientos.CurrentRow?.DataBoundItem as Pesaje;
+        UiHelpers.OpenTicketPdfPreview(this, _app, selected, selected?.FolioDisplay, selected?.Planta ?? UiHelpers.GetSelectedNullablePlanta(_cmbPlanta));
     }
 
     public override void RefreshPermissions()

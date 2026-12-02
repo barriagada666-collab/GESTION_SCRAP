@@ -1,6 +1,6 @@
-# Modelo de Datos, Diccionario de Campos y Reglas de Pesaje · Gestión de Scrap v6.2.0
+# Modelo de Datos, Diccionario de Campos y Reglas de Pesaje · Gestión de Scrap v6.3.0
 
-## 1. Modelo Entidad-Relación (SQLite WAL · Esquema `v5`)
+## 1. Modelo Entidad-Relación (SQLite WAL · Esquema `v6`)
 
 ```mermaid
 erDiagram
@@ -39,6 +39,7 @@ erDiagram
 | **v3** | Extensión CRM (`clientes`), catálogo (`productos`), flujo industrial 1/2 mediciones (`pesajes`), 6 tablas nuevas (`vehiculos`, `tipos_pesaje_config`, `operaciones_comerciales`, `inventario_movimientos`, `pesajes_historial`, `entidades_documentos`), backfill de flota histórica, semilla de 9 tipos de pesaje y actualización automática de permisos RBAC `10..13`. | 100 % idempotente (`PRAGMA table_info` previo a `ALTER TABLE`); preserva el 100 % de los registros históricos (`32.178+` pesajes). |
 | **v4** | Incorporación de `10` índices adicionales de cobertura para consultas dirigidas (`pesajes` por `operacion_id`, `cod_producto`, `patente`, `rut_cliente`; `vehiculos` por `rut_entidad_asociada`; `inventario_movimientos` por `cod_producto`/`operacion_id`; `entidades_documentos` por `rut_entidad`; `operaciones_comerciales` y `usuarios COLLATE NOCASE`), junto a PRAGMAs `synchronous=NORMAL`, `temp_store=MEMORY`, `cache_size=-16000` y `SqliteCacheMode.Private`. | 100 % idempotente (`CREATE INDEX IF NOT EXISTS`); acelera Ficha 360°, historial ERP/flota y autenticación sin escaneos completos. |
 | **v5** | Sincronización continua y backfill idempotente de flota vehicular (`vehiculos`) desde patentes históricas válidas en `pesajes`, conservando intactas las patentes tras reinicios operacionales o importaciones masivas Firebird/Access. | 100 % idempotente (`INSERT OR IGNORE`); garantiza continuidad del maestro de vehículos incluso después de *Limpiar e Importar desde Cero*. |
+| **v6** | Incorporación de índices globales dedicados para búsqueda directa por Folio (`idx_pesajes_folio_global` sobre `(folio, fecha_salida DESC, hora_salida DESC, id DESC)` y `idx_pesajes_folio_codigo` sobre `folio_codigo`) para consultas desde cualquier formulario. | 100 % idempotente (`CREATE INDEX IF NOT EXISTS`); acelera `SearchPesajesByFolioAsync` con ceros iniciales (`002740` / `2740`) sin escaneos de tabla. |
 
 ---
 

@@ -288,7 +288,9 @@ public sealed class WinFormsAuditTests
                     auth,
                     new FirebirdSyncService(),
                     new ClosedXmlExcelExportService(),
-                    new MdbMigrationService(repo));
+                    new MdbMigrationService(repo),
+                    null,
+                    new PdfTicketExportService());
 
                 EnterpriseApplicationService enterprise = new(
                     repo,
@@ -339,7 +341,7 @@ public sealed class WinFormsAuditTests
                     {
                         tab.Size = new Size(1280, 760);
                         AssertAllButtonsAndLayoutValid(tab, tab.GetType().Name);
-                        if (tab is ImportadorControl or InformeResumenControl or CentroInformesEnterpriseControl)
+                        if (tab is ImportadorControl or InformeResumenControl or CentroInformesEnterpriseControl or OperacionesPesajesErpControl or CrmMaestrosControl)
                         {
                             tab.Size = new Size(1180, 720);
                             AssertAllButtonsAndLayoutValid(tab, $"{tab.GetType().Name}_MinSize");
@@ -363,6 +365,28 @@ public sealed class WinFormsAuditTests
                 Vehiculo[] vehs = [.. repo.GetVehiculosAsync().GetAwaiter().GetResult()];
                 OperacionComercial[] ops = [.. repo.GetOperacionesAsync().GetAwaiter().GetResult()];
 
+                Pesaje sampleTicketPesaje = new()
+                {
+                    Id = 1,
+                    Folio = 2740,
+                    Planta = Planta.Placilla,
+                    TipoPesaje = TipoPesaje.RecepcionCarga,
+                    Patente = "CH-HW-80",
+                    PesoBruto = 30_440,
+                    PesoTara = 14_990,
+                    PesoNeto = 15_450,
+                    CodProducto = "5300000009",
+                    NomProducto = "SCRAP MIX SUPERMERCADO",
+                    RutCliente = "76218764-5",
+                    NomCliente = "ENV. IMPRESOS CORDILLERA SPA",
+                    Chofer = "CRISTOFER MARTINEZ",
+                    FechaIngreso = DateOnly.FromDateTime(DateTime.Today),
+                    HoraIngreso = new TimeOnly(8, 41),
+                    FechaSalida = DateOnly.FromDateTime(DateTime.Today),
+                    HoraSalida = new TimeOnly(9, 38),
+                    Observacion = "GUIA 1333023 / P. ALTO / 51 FARDOS"
+                };
+
                 Form[] dialogs =
                 [
                     new CambiarPasswordDialog(auth),
@@ -378,6 +402,8 @@ public sealed class WinFormsAuditTests
                     new VehiculoEditorDialog(ents),
                     new TipoPesajeConfigDialog(),
                     new PesajeEditorDialog(PesajeDialogMode.SingleStepCreate, tiposCfg, vehs, prods, ents, ops, true),
+                    new PesajeEditorDialog(PesajeDialogMode.AuthorizedCorrection, tiposCfg, vehs, prods, ents, ops, true, sampleTicketPesaje, null, app),
+                    new TicketPesajePreviewDialog(app, sampleTicketPesaje),
                     new OperacionComercialDialog(ents, prods, vehs),
                     new AjusteInventarioDialog(prods),
                     new DocumentoAsociadoDialog("76218764-5", "Entidad Prueba")
@@ -430,7 +456,9 @@ public sealed class WinFormsAuditTests
                     auth,
                     new FirebirdSyncService(),
                     new ClosedXmlExcelExportService(),
-                    new MdbMigrationService(repo));
+                    new MdbMigrationService(repo),
+                    null,
+                    new PdfTicketExportService());
 
                 EnterpriseApplicationService enterprise = new(
                     repo,

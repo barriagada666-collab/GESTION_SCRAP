@@ -1,10 +1,11 @@
-# Manual Funcional · Gestión de Scrap v6.2.0
+# Manual Funcional · Gestión de Scrap v6.3.0
 
 ## 1. Inicio de Sesión y Navegación (`Ctrl+1` .. `Ctrl+8`)
 
-Al abrir **Gestión de Scrap v6.2.0**, el sistema ejecuta automáticamente las migraciones versionadas SQLite WAL (`v5`), verifica integridad (`PRAGMA quick_check` y `PRAGMA foreign_key_check`), presenta `SplashForm` y solicita autenticación en `LoginForm`. Tras **5 intentos fallidos consecutivos**, la cuenta se bloquea por **5 minutos** y todo intento fallido o usuario inactivo queda registrado en `audit_log`.
+Al abrir **Gestión de Scrap v6.3.0**, el sistema ejecuta automáticamente las migraciones versionadas SQLite WAL (`v6`), verifica integridad (`PRAGMA quick_check` y `PRAGMA foreign_key_check`), presenta `SplashForm` y solicita autenticación en `LoginForm`. Tras **5 intentos fallidos consecutivos**, la cuenta se bloquea por **5 minutos** y todo intento fallido o usuario inactivo queda registrado en `audit_log`.
 
 ### Atajos de Teclado y Menú Reorganizado (`3` Secciones)
+- **Barra Global Superior (`MainForm`)**: Buscador rápido **`Folio:` (`Ctrl+B`)** + botón **`Ticket PDF` (`Ctrl+T`)** disponible desde cualquier pantalla para consultar y abrir inmediatamente el comprobante PDF de pesaje.
 - **`ANALÍTICA E INFORMES`**
   - `Ctrl+1` (`Ctrl+NumPad1`): **Resumen y Avance** (Pestaña principal **`Avance Recepción Scrap`** con selector integrado de Planta, exportación Excel de 4 hojas sin columna `Avance Día (Kg)`, **5 tarjetas KPI enfocadas** en Peso Neto, Mismo Mes Año Ant. + Var %, Proveedor líder, Material líder y Comparativo Año, gráficos ejecutivos, YoY/MoM y segmentación de `11` dimensiones)
   - `Ctrl+2` (`Ctrl+NumPad2`): **Informes Pesajes** (Centro de Informes Empresariales con barra de **5 KPIs enfocados**, 9 segmentadores multi-selección, los 9 tipos de pesaje y exportación Excel nítida sin truncamientos)
@@ -16,8 +17,8 @@ Al abrir **Gestión de Scrap v6.2.0**, el sistema ejecuta automáticamente las m
   - `Ctrl+7` (`Ctrl+NumPad7`): **Importador BD** (Firebird TCP `WMDBSPC.GDB` / `PWAREHOUSE.FDB` y Access `.mdb`/`.accdb`)
 - **`ADMINISTRACIÓN`**
   - `Ctrl+8` (`Ctrl+NumPad8`): **Seguridad y Perfiles** (Usuarios, Perfiles RBAC con `13` permisos, Auditoría en hora local y Respaldo SQLite)
-- `Ctrl+F` / `F5`: Enfocar búsqueda de la vista activa / recargar pestaña activa (el cambio normal entre vistas es instantáneo mediante caché invalidada selectivamente vía `MarkDirty()`).
-- **Clic derecho (`ContextMenuStrip`)**: Disponible en todas las grillas operacionales y el árbol de materiales para crear, editar, ver historial, activar/desactivar, anular, copiar valor o exportar selección a Excel.
+- `Ctrl+F` / `Ctrl+B` / `Ctrl+T` / `F5`: Enfocar búsqueda de la vista activa / enfocar buscador global por Folio / abrir previsualizador Ticket PDF / recargar pestaña activa (el cambio normal entre vistas es instantáneo mediante caché invalidada selectivamente vía `MarkDirty()`).
+- **Botón `Ticket PDF` y Clic derecho (`ContextMenuStrip`)**: Disponibles en los **8 módulos** y sus grillas/árboles (más **`Ver Ticket PDF`** en `PesajeEditorDialog` y doble clic sobre pesajes) para abrir directamente el ticket seleccionado o buscar cualquier Folio dentro de `TicketPesajePreviewDialog` (zoom, filtro por planta, selector de coincidencias múltiples, `Guardar PDF...`, impresión nativa Windows y `Abrir PDF`).
 
 ---
 

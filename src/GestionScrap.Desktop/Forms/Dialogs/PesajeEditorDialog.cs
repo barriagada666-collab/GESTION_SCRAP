@@ -1,5 +1,6 @@
 using System.Globalization;
 using GestionScrap.Application.DTOs;
+using GestionScrap.Application.Services;
 using GestionScrap.Desktop.Controls;
 using GestionScrap.Desktop.Theme;
 using GestionScrap.Domain.Entities;
@@ -24,6 +25,7 @@ public sealed class PesajeEditorDialog : Form
 {
     private readonly PesajeDialogMode _mode;
     private readonly Pesaje? _existing;
+    private readonly ScrapApplicationService? _scrapApp;
 
     private readonly ComboBox _cmbPlanta = new() { Dock = DockStyle.Fill };
     private readonly ComboBox _cmbTipoPesaje = new() { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
@@ -70,10 +72,12 @@ public sealed class PesajeEditorDialog : Form
         IReadOnlyList<OperacionComercial> operaciones,
         bool canAuthorize,
         Pesaje? existing = null,
-        long? presetOperacionId = null)
+        long? presetOperacionId = null,
+        ScrapApplicationService? scrapApp = null)
     {
         _mode = mode;
         _existing = existing;
+        _scrapApp = scrapApp;
 
         Text = mode switch
         {
@@ -315,7 +319,13 @@ public sealed class PesajeEditorDialog : Form
         Button btnCancel = AppTheme.CreateButton("Cancelar", IconKind.Close, ButtonVariant.Secondary, null, null, null, 0, 34);
         btnCancel.DialogResult = DialogResult.Cancel;
         Button btnOk = AppTheme.CreateButton(okText, IconKind.Check, ButtonVariant.Success, (_, _) => OnSave(), null, null, 0, 34);
-        Panel footer = AppTheme.CreateDialogFooter(btnCancel, btnOk);
+        Panel footer = existing is not null && _scrapApp is not null
+            ? AppTheme.CreateDialogFooter(
+                AppTheme.CreateButton("Ver Ticket PDF", IconKind.TicketPdf, ButtonVariant.Gold,
+                    (_, _) => UiHelpers.OpenTicketPdfPreview(this, _scrapApp!, existing), "Previsualizar o guardar el Ticket de Pesaje en PDF", null, 0, 34),
+                btnCancel,
+                btnOk)
+            : AppTheme.CreateDialogFooter(btnCancel, btnOk);
 
         AcceptButton = btnOk;
         CancelButton = btnCancel;

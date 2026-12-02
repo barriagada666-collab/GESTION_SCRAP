@@ -32,7 +32,11 @@ public enum IconKind
     Logout,
     ArrowUp,
     ArrowDown,
-    Move
+    Move,
+    TicketPdf,
+    Printer,
+    ZoomIn,
+    ZoomOut
 }
 
 public static class IconFactory
@@ -233,6 +237,33 @@ public static class IconFactory
                 g.DrawLine(pen, 3 * u, 8 * u, 13 * u, 8 * u);
                 g.DrawLines(pen, new[] { P(9.5f * u, 4.5f * u), P(13 * u, 8 * u), P(9.5f * u, 11.5f * u) });
                 g.DrawLine(pen, 3 * u, 3.5f * u, 3 * u, 12.5f * u);
+                break;
+
+            case IconKind.TicketPdf:
+                g.DrawRectangle(pen, 2.5f * u, 2 * u, 11 * u, 12 * u);
+                g.FillRectangle(brush, 4 * u, 3.8f * u, 8 * u, 2.4f * u);
+                g.DrawLine(pen, 4.2f * u, 8.6f * u, 11.8f * u, 8.6f * u);
+                g.DrawLine(pen, 4.2f * u, 11.2f * u, 9.5f * u, 11.2f * u);
+                break;
+
+            case IconKind.Printer:
+                g.DrawRectangle(pen, 4 * u, 2 * u, 8 * u, 3.5f * u);
+                g.DrawRectangle(pen, 2 * u, 5.5f * u, 12 * u, 5.5f * u);
+                g.DrawRectangle(pen, 4.2f * u, 9 * u, 7.6f * u, 5 * u);
+                g.DrawLine(pen, 5.6f * u, 11.6f * u, 10.4f * u, 11.6f * u);
+                break;
+
+            case IconKind.ZoomIn:
+                g.DrawEllipse(pen, 2.5f * u, 2.5f * u, 8.5f * u, 8.5f * u);
+                g.DrawLine(pen, 9.8f * u, 9.8f * u, 13.8f * u, 13.8f * u);
+                g.DrawLine(pen, 6.8f * u, 4.6f * u, 6.8f * u, 8.9f * u);
+                g.DrawLine(pen, 4.6f * u, 6.8f * u, 8.9f * u, 6.8f * u);
+                break;
+
+            case IconKind.ZoomOut:
+                g.DrawEllipse(pen, 2.5f * u, 2.5f * u, 8.5f * u, 8.5f * u);
+                g.DrawLine(pen, 9.8f * u, 9.8f * u, 13.8f * u, 13.8f * u);
+                g.DrawLine(pen, 4.6f * u, 6.8f * u, 8.9f * u, 6.8f * u);
                 break;
         }
 

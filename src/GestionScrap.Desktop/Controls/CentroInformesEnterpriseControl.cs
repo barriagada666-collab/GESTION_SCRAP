@@ -33,6 +33,7 @@ public sealed class CentroInformesEnterpriseControl : ScrapTabControlBase
     private readonly Button _btnHistorico;
     private readonly Button _btnLimpiar;
     private readonly Button _btnExportarTodo;
+    private readonly Button _btnTicketPdf;
 
     private readonly MultiSelectSlicerButton _slProveedores;
     private readonly MultiSelectSlicerButton _slClientes;
@@ -142,6 +143,8 @@ public sealed class CentroInformesEnterpriseControl : ScrapTabControlBase
             async (_, _) => await ClearAllFiltersAsync(), "Limpia todos los filtros y segmentadores multi-selección", Tip, 0, 30, AppTheme.FontButtonCompact);
         _btnExportarTodo = AppTheme.CreateButton("Exportar Informes", IconKind.Excel, ButtonVariant.Success,
             (_, _) => ExportarInformesCompletos(), "Exportar todos los informes consolidados + detalle filtrado a Excel", Tip, 0, 30, AppTheme.FontButtonCompact);
+        _btnTicketPdf = AppTheme.CreateButton("Ticket PDF", IconKind.TicketPdf, ButtonVariant.Gold,
+            (_, _) => OpenSelectedTicketPdf(), "Visualizar Ticket de Pesaje en PDF o buscar por Folio (Ctrl+T)", Tip, 0, 30, AppTheme.FontButtonCompact);
 
         // 9 Segmentadores Multi-Selección
         _slProveedores = new MultiSelectSlicerButton("Proveedores", Tip);
@@ -174,7 +177,7 @@ public sealed class CentroInformesEnterpriseControl : ScrapTabControlBase
 
         FlowLayoutPanel r3 = UiHelpers.CreateFilterRow(
             _chkExacto, _chkSinAnulados, _chkSinCeros,
-            _btnConsultar, _btnMesActual, _btnHistorico, _btnLimpiar, _btnExportarTodo);
+            _btnConsultar, _btnMesActual, _btnHistorico, _btnLimpiar, _btnExportarTodo, _btnTicketPdf);
 
         Panel filterCard = UiHelpers.BuildAutoFilterCard(r1, r2, r3);
 
@@ -345,6 +348,7 @@ public sealed class CentroInformesEnterpriseControl : ScrapTabControlBase
             }
         });
         menu.Items.Add("Actualizar consulta", null, async (_, _) => await LoadReportAsync());
+        UiHelpers.AttachTicketPdfHandlers(this, dgv, menu, _scrap, enableDoubleClick: false, menuLabel: "Buscar Ticket por Folio (PDF)...");
         _menus.Add(menu);
         UiHelpers.AttachGridContextMenu(dgv, menu);
     }
@@ -363,8 +367,22 @@ public sealed class CentroInformesEnterpriseControl : ScrapTabControlBase
                 Clipboard.SetText(p.FolioDisplay);
             }
         });
+        UiHelpers.AttachTicketPdfHandlers(this, _dgvDetalle, menu, _scrap);
         _menus.Add(menu);
         UiHelpers.AttachGridContextMenu(_dgvDetalle, menu);
+    }
+
+    public override void OpenSelectedTicketPdf()
+    {
+        if (_dgvDetalle.CurrentRow?.DataBoundItem is Pesaje selected)
+        {
+            UiHelpers.OpenTicketPdfPreview(this, _scrap, selected);
+            return;
+        }
+
+        string folioText = _txtFolio.Text.Trim();
+        Planta? planta = UiHelpers.GetSelectedNullablePlanta(_cmbPlanta);
+        UiHelpers.OpenTicketPdfPreview(this, _scrap, null, folioText, planta);
     }
 
     private static TabPage BuildGridPage(string title, DataGridView dgv)

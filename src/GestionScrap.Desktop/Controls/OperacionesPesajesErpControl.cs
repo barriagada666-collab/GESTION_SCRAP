@@ -34,6 +34,7 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
     private readonly Button _btnPesCorregir;
     private readonly Button _btnPesAnular;
     private readonly Button _btnPesExportar;
+    private readonly Button _btnPesTicketPdf;
     private readonly DoubleBufferedDataGridView _dgvPesajes = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
     private readonly DoubleBufferedDataGridView _dgvPesHistorial = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false };
 
@@ -48,6 +49,7 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
     private readonly Button _btnOpAnular;
     private readonly Button _btnOpDocumento;
     private readonly Button _btnOpExportar;
+    private readonly Button _btnOpTicketPdf;
     private readonly DoubleBufferedDataGridView _dgvOperaciones = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
     private readonly Label _lblOpTrazabilidad = new();
     private readonly DoubleBufferedDataGridView _dgvOpPesajes = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false };
@@ -58,6 +60,7 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
     private readonly Button _btnInvAjuste;
     private readonly Button _btnInvExportarStock;
     private readonly Button _btnInvExportarMovs;
+    private readonly Button _btnInvTicketPdf;
     private readonly DoubleBufferedDataGridView _dgvStock = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
     private readonly DoubleBufferedDataGridView _dgvMovimientos = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
 
@@ -84,6 +87,25 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         }
     }
 
+    public override void OpenSelectedTicketPdf()
+    {
+        switch (_tabs.SelectedIndex)
+        {
+            case 0 when _dgvPesajes.CurrentRow?.DataBoundItem is Pesaje p1:
+                UiHelpers.OpenTicketPdfPreview(this, _scrap, p1);
+                return;
+            case 1 when _dgvOpPesajes.CurrentRow?.DataBoundItem is Pesaje p2:
+                UiHelpers.OpenTicketPdfPreview(this, _scrap, p2);
+                return;
+            case 2 when _dgvMovimientos.CurrentRow?.DataBoundItem is InventarioMovimiento mov && !string.IsNullOrWhiteSpace(mov.FolioPesaje) && mov.FolioPesaje != "-":
+                UiHelpers.OpenTicketPdfPreview(this, _scrap, null, mov.FolioPesaje, null);
+                return;
+            default:
+                UiHelpers.OpenTicketPdfPreview(this, _scrap, null, _txtPesBuscar.Text.Trim(), UiHelpers.GetSelectedNullablePlanta(_cmbPesPlanta));
+                return;
+        }
+    }
+
     public OperacionesPesajesErpControl(
         EnterpriseApplicationService enterprise,
         ScrapApplicationService scrap,
@@ -107,6 +129,7 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         _btnPesCorregir = AppTheme.CreateButton("Corregir", IconKind.Edit, ButtonVariant.Secondary, async (_, _) => await EditAuthorizedPesajeAsync(), "Corrección autorizada con registro histórico", Tip, 0, 30, AppTheme.FontButtonCompact);
         _btnPesAnular = AppTheme.CreateButton("Anular", IconKind.Trash, ButtonVariant.Danger, async (_, _) => await AnnulPesajeAsync(), "Anular pesaje y revertir inventario (sin borrado físico)", Tip, 0, 30, AppTheme.FontButtonCompact);
         _btnPesExportar = AppTheme.CreateButton("Exportar", IconKind.Excel, ButtonVariant.Secondary, (_, _) => ExportGrid(_dgvPesajes, "Pesajes Industriales", "Pesajes", true), "Exportar selección a Excel", Tip, 0, 30, AppTheme.FontButtonCompact);
+        _btnPesTicketPdf = AppTheme.CreateButton("Ticket PDF", IconKind.TicketPdf, ButtonVariant.Gold, (_, _) => OpenSelectedTicketPdf(), "Visualizar Ticket de Pesaje PDF o buscar por Folio (Ctrl+T)", Tip, 0, 30, AppTheme.FontButtonCompact);
 
         // Botones Subtab 2: Operaciones ERP
         _btnOpBuscar = AppTheme.CreateButton("Filtrar", IconKind.Search, ButtonVariant.Primary, async (_, _) => await LoadOperacionesAsync(), "Filtrar operaciones ERP", Tip, 0, 30, AppTheme.FontButtonCompact);
@@ -117,12 +140,14 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         _btnOpAnular = AppTheme.CreateButton("Anular", IconKind.Trash, ButtonVariant.Danger, async (_, _) => await ChangeOperacionEstadoAsync(EstadoOperacion.Anulada), "Anular operación con motivo", Tip, 0, 30, AppTheme.FontButtonCompact);
         _btnOpDocumento = AppTheme.CreateButton("+ Documento", IconKind.Document, ButtonVariant.Secondary, async (_, _) => await AddDocumentToOperacionAsync(), "Asociar documento comercial a la operación", Tip, 0, 30, AppTheme.FontButtonCompact);
         _btnOpExportar = AppTheme.CreateButton("Exportar", IconKind.Excel, ButtonVariant.Secondary, (_, _) => ExportGrid(_dgvOperaciones, "Operaciones ERP", "Operaciones", true), "Exportar operaciones", Tip, 0, 30, AppTheme.FontButtonCompact);
+        _btnOpTicketPdf = AppTheme.CreateButton("Ticket PDF", IconKind.TicketPdf, ButtonVariant.Gold, (_, _) => OpenSelectedTicketPdf(), "Ver Ticket PDF de pesaje vinculado o buscar por Folio (Ctrl+T)", Tip, 0, 30, AppTheme.FontButtonCompact);
 
         // Botones Subtab 3: Inventario
         _btnInvActualizar = AppTheme.CreateButton("Actualizar Stock", IconKind.Refresh, ButtonVariant.Primary, async (_, _) => await LoadInventarioAsync(), "Recalcular existencias desde el libro mayor", Tip, 0, 30, AppTheme.FontButtonCompact);
         _btnInvAjuste = AppTheme.CreateButton("Ajuste Autorizado", IconKind.Edit, ButtonVariant.Warning, async (_, _) => await RegisterAdjustmentAsync(), "Registrar ajuste positivo o negativo auditado", Tip, 0, 30, AppTheme.FontButtonCompact);
         _btnInvExportarStock = AppTheme.CreateButton("Exportar Stock", IconKind.Excel, ButtonVariant.Success, (_, _) => ExportGrid(_dgvStock, "Existencias de Inventario", "Existencias", false), "Exportar existencias a Excel", Tip, 0, 30, AppTheme.FontButtonCompact);
         _btnInvExportarMovs = AppTheme.CreateButton("Exportar Movimientos", IconKind.Save, ButtonVariant.Gold, (_, _) => ExportGrid(_dgvMovimientos, "Movimientos de Inventario", "MovimientosInv", true), "Exportar libro mayor de movimientos", Tip, 0, 30, AppTheme.FontButtonCompact);
+        _btnInvTicketPdf = AppTheme.CreateButton("Ticket PDF", IconKind.TicketPdf, ButtonVariant.Gold, (_, _) => OpenSelectedTicketPdf(), "Ver Ticket PDF del movimiento seleccionado o buscar por Folio (Ctrl+T)", Tip, 0, 30, AppTheme.FontButtonCompact);
 
         // Botones Subtab 4: Tipos de Pesaje
         _btnTipoNuevo = AppTheme.CreateButton("Nuevo Tipo", IconKind.Plus, ButtonVariant.Success, async (_, _) => await EditTipoPesajeAsync(null), "Crear nuevo tipo de pesaje configurable", Tip, 0, 30, AppTheme.FontButtonCompact);
@@ -188,7 +213,7 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
                 _btnPesBuscar),
             UiHelpers.CreateFilterRow(
                 _btnPesNuevo1Paso, _btnPesIniciar2Pasos, _btnPesCompletar2da, _btnPesAutorizar,
-                _btnPesCorregir, _btnPesAnular, _btnPesExportar));
+                _btnPesCorregir, _btnPesAnular, _btnPesExportar, _btnPesTicketPdf));
 
         AppTheme.StyleDataGridView(_dgvPesajes);
         _dgvPesajes.MultiSelect = true;
@@ -226,6 +251,7 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         menu.Items.Add("Anular Pesaje (con reverso inventario)", null, async (_, _) => await AnnulPesajeAsync());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exportar Selección a Excel", null, (_, _) => ExportGrid(_dgvPesajes, "Pesajes Industriales", "Pesajes", true));
+        UiHelpers.AttachTicketPdfHandlers(this, _dgvPesajes, menu, _scrap);
         _menus.Add(menu);
         UiHelpers.AttachGridContextMenu(_dgvPesajes, menu);
 
@@ -287,7 +313,7 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
             UiHelpers.CreateFilterRow(
                 UiHelpers.CreateFilterLabel("Tipo:", 0), _cmbOpTipo,
                 UiHelpers.CreateFilterLabel("Estado:"), _cmbOpEstado,
-                _btnOpBuscar, _btnOpNueva, _btnOpEditar, _btnOpPesaje, _btnOpCompletar, _btnOpAnular, _btnOpDocumento, _btnOpExportar));
+                _btnOpBuscar, _btnOpNueva, _btnOpEditar, _btnOpPesaje, _btnOpCompletar, _btnOpAnular, _btnOpDocumento, _btnOpExportar, _btnOpTicketPdf));
 
         AppTheme.StyleDataGridView(_dgvOperaciones);
         _dgvOperaciones.MultiSelect = true;
@@ -324,6 +350,7 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         menu.Items.Add("Anular Operación", null, async (_, _) => await ChangeOperacionEstadoAsync(EstadoOperacion.Anulada));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exportar Selección a Excel", null, (_, _) => ExportGrid(_dgvOperaciones, "Operaciones ERP", "Operaciones", true));
+        UiHelpers.AttachTicketPdfHandlers(this, _dgvOperaciones, menu, _scrap, enableDoubleClick: false, menuLabel: "Buscar Ticket por Folio (PDF)...");
         _menus.Add(menu);
         UiHelpers.AttachGridContextMenu(_dgvOperaciones, menu);
 
@@ -336,6 +363,10 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
             UiHelpers.AddTextCol("Estado", nameof(Pesaje.EstadoDisplay), 90),
             UiHelpers.AddNumberCol("Neto Kg", nameof(Pesaje.PesoNeto), "N0", 72)
         ]);
+        ContextMenuStrip opPesMenu = new();
+        UiHelpers.AttachTicketPdfHandlers(this, _dgvOpPesajes, opPesMenu, _scrap);
+        _menus.Add(opPesMenu);
+        UiHelpers.AttachGridContextMenu(_dgvOpPesajes, opPesMenu);
 
         AppTheme.StyleDataGridView(_dgvOpMovs);
         _dgvOpMovs.Columns.AddRange(
@@ -383,7 +414,7 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         TabPage tp = new("Inventario y Movimientos (Libro Mayor)") { BackColor = AppTheme.CanvasLight, Padding = new Padding(8) };
 
         Panel bar = UiHelpers.BuildAutoFilterCard(
-            UiHelpers.CreateFilterRow(_btnInvActualizar, _btnInvAjuste, _btnInvExportarStock, _btnInvExportarMovs));
+            UiHelpers.CreateFilterRow(_btnInvActualizar, _btnInvAjuste, _btnInvExportarStock, _btnInvExportarMovs, _btnInvTicketPdf));
 
         AppTheme.StyleDataGridView(_dgvStock);
         _dgvStock.MultiSelect = true;
@@ -432,6 +463,14 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         ContextMenuStrip movMenu = new();
         movMenu.Items.Add("Exportar Movimientos Seleccionados", null, (_, _) => ExportGrid(_dgvMovimientos, "Libro Mayor Inventario", "MovimientosInv", true));
         movMenu.Items.Add("Ver Todos los Movimientos", null, async (_, _) => await LoadMovimientosAsync(null));
+        UiHelpers.AttachTicketPdfHandlers(
+            this,
+            _dgvMovimientos,
+            movMenu,
+            _scrap,
+            folioResolver: r => r.DataBoundItem is InventarioMovimiento m && !string.IsNullOrWhiteSpace(m.FolioPesaje) && m.FolioPesaje != "-"
+                ? (m.FolioPesaje, null)
+                : (null, null));
         _menus.Add(movMenu);
         UiHelpers.AttachGridContextMenu(_dgvMovimientos, movMenu);
 
@@ -669,7 +708,7 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         IReadOnlyList<Cliente> ents = await _enterprise.GetEntidadesComercialesAsync();
         IReadOnlyList<OperacionComercial> ops = await _enterprise.GetOperacionesAsync();
 
-        using PesajeEditorDialog dlg = new(PesajeDialogMode.TwoStepComplete, tipos, vehs, mats, ents, ops, _auth.HasPermission(PermisoSistema.AutorizarAnularPesajesInventario), p);
+        using PesajeEditorDialog dlg = new(PesajeDialogMode.TwoStepComplete, tipos, vehs, mats, ents, ops, _auth.HasPermission(PermisoSistema.AutorizarAnularPesajesInventario), p, null, _scrap);
         if (dlg.ShowDialog(this) != DialogResult.OK)
         {
             return;
@@ -721,7 +760,7 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         IReadOnlyList<Cliente> ents = await _enterprise.GetEntidadesComercialesAsync();
         IReadOnlyList<OperacionComercial> ops = await _enterprise.GetOperacionesAsync();
 
-        using PesajeEditorDialog dlg = new(PesajeDialogMode.AuthorizedCorrection, tipos, vehs, mats, ents, ops, _auth.HasPermission(PermisoSistema.AutorizarAnularPesajesInventario), p);
+        using PesajeEditorDialog dlg = new(PesajeDialogMode.AuthorizedCorrection, tipos, vehs, mats, ents, ops, _auth.HasPermission(PermisoSistema.AutorizarAnularPesajesInventario), p, null, _scrap);
         if (dlg.ShowDialog(this) != DialogResult.OK || dlg.ResultRequest is null)
         {
             return;

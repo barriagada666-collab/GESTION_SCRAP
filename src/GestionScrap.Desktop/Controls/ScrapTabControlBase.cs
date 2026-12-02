@@ -58,6 +58,10 @@ public abstract class ScrapTabControlBase : UserControl
     {
     }
 
+    public virtual void OpenSelectedTicketPdf()
+    {
+    }
+
     protected void NotifyStatus(string message) => StatusChanged?.Invoke(message);
     protected void NotifyDataChanged() => DataChanged?.Invoke();
 

@@ -53,7 +53,7 @@ public sealed class EnterpriseCrmErpWeighingTests : IDisposable
         Assert.True(login.Success, login.Message);
 
         ClosedXmlExcelExportService excel = new();
-        ScrapApplicationService scrap = new(repo, auth, new FirebirdSyncService(), excel, new MdbMigrationService(repo));
+        ScrapApplicationService scrap = new(repo, auth, new FirebirdSyncService(), excel, new MdbMigrationService(repo), null, new PdfTicketExportService());
         EnterpriseApplicationService ent = new(repo, repo, auth, excel);
         return (repo, auth, scrap, ent);
     }

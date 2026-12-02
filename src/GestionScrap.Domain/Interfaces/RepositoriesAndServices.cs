@@ -66,6 +66,7 @@ public interface IScrapRepository
     string DatabasePath { get; }
     Task InitializeAsync(CancellationToken ct = default);
     Task<IReadOnlyList<Pesaje>> GetPesajesAsync(Planta? planta = null, DateOnly? desde = null, DateOnly? hasta = null, CancellationToken ct = default);
+    Task<IReadOnlyList<Pesaje>> SearchPesajesByFolioAsync(string folioQuery, Planta? planta = null, int limit = 60, CancellationToken ct = default);
     Task<IReadOnlyList<Cliente>> GetClientesAsync(Planta? planta = null, CancellationToken ct = default);
     Task<IReadOnlyList<Producto>> GetProductosAsync(CancellationToken ct = default);
 
@@ -142,6 +143,12 @@ public interface IExcelExportService
     string ExportReportePersonalizado(string filePath, ReportePersonalizadoPayload payload);
 
     string ExportAvanceRecepcionScrap(string filePath, AvanceRecepcionExportPayload payload);
+}
+
+public interface IPdfTicketExportService
+{
+    byte[] GenerateTicketPdfBytes(TicketPesajePdfModel ticket);
+    string ExportTicketPdf(string filePath, TicketPesajePdfModel ticket);
 }
 
 public interface IMdbMigrationService

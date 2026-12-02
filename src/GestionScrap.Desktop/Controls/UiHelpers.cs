@@ -1,5 +1,8 @@
 using System.Globalization;
+using GestionScrap.Application.Services;
+using GestionScrap.Desktop.Forms.Dialogs;
 using GestionScrap.Desktop.Theme;
+using GestionScrap.Domain.Entities;
 using GestionScrap.Domain.Enums;
 
 namespace GestionScrap.Desktop.Controls;
@@ -453,6 +456,77 @@ public static class UiHelpers
     public static DateTime CurrentMonthStartLocal => new(DateTime.Today.Year, DateTime.Today.Month, 1);
 
     public static DateTime CurrentDateLocal => DateTime.Today;
+
+    /// <summary>
+    /// Abre el previsualizador PDF integrado con búsqueda por Folio y generación directa de Ticket PDF.
+    /// </summary>
+    public static void OpenTicketPdfPreview(
+        Control owner,
+        ScrapApplicationService app,
+        Pesaje? pesaje = null,
+        string? initialFolioQuery = null,
+        Planta? initialPlanta = null)
+    {
+        using TicketPesajePreviewDialog dlg = new(app, pesaje, initialFolioQuery, initialPlanta);
+        dlg.ShowDialog(owner);
+    }
+
+    /// <summary>
+    /// Agrega la opción de menú contextual (clic derecho) y doble clic en una grilla para visualizar su Ticket PDF.
+    /// </summary>
+    public static void AttachTicketPdfHandlers(
+        Control owner,
+        DataGridView dgv,
+        ContextMenuStrip menu,
+        ScrapApplicationService app,
+        Func<DataGridViewRow, Pesaje?>? pesajeResolver = null,
+        Func<DataGridViewRow, (string? FolioQuery, Planta? Planta)>? folioResolver = null,
+        bool enableDoubleClick = true,
+        string menuLabel = "Ver Ticket de Pesaje (PDF)...")
+    {
+        void OpenForCurrentRow()
+        {
+            if (dgv.CurrentRow is not { } row)
+            {
+                OpenTicketPdfPreview(owner, app);
+                return;
+            }
+
+            Pesaje? direct = pesajeResolver?.Invoke(row) ?? row.DataBoundItem as Pesaje;
+            if (direct is not null)
+            {
+                OpenTicketPdfPreview(owner, app, direct);
+                return;
+            }
+
+            if (folioResolver is not null)
+            {
+                (string? q, Planta? pl) = folioResolver(row);
+                OpenTicketPdfPreview(owner, app, null, q, pl);
+                return;
+            }
+
+            OpenTicketPdfPreview(owner, app);
+        }
+
+        if (menu.Items.Count > 0)
+        {
+            menu.Items.Insert(0, new ToolStripSeparator());
+        }
+
+        menu.Items.Insert(0, new ToolStripMenuItem(menuLabel, null, (_, _) => OpenForCurrentRow()));
+
+        if (enableDoubleClick)
+        {
+            dgv.CellDoubleClick += (_, e) =>
+            {
+                if (e.RowIndex >= 0 && e.RowIndex < dgv.Rows.Count)
+                {
+                    OpenForCurrentRow();
+                }
+            };
+        }
+    }
 
     /// <summary>
     /// Selecciona automáticamente la fila bajo el puntero al hacer clic derecho antes de desplegar un ContextMenuStrip.

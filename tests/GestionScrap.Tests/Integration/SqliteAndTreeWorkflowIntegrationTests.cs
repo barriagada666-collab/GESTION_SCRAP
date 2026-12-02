@@ -31,7 +31,8 @@ public sealed class SqliteAndTreeWorkflowIntegrationTests : IDisposable
             _auth,
             new FirebirdSyncService(),
             new ClosedXmlExcelExportService(),
-            new MdbMigrationService(_repo));
+            new MdbMigrationService(_repo),
+            pdfTicketExporter: new PdfTicketExportService());
     }
 
     public void Dispose()
@@ -389,6 +390,35 @@ public sealed class SqliteAndTreeWorkflowIntegrationTests : IDisposable
             Assert.Contains(wsRes.CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("ANALISIS DE PROVEEDORES", StringComparison.OrdinalIgnoreCase));
             Assert.Contains(wb.Worksheet("BOD. VICKY").CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("SUBTOTAL(9,", StringComparison.OrdinalIgnoreCase));
         }
+
+        // Verificar búsqueda global por Folio (exacto, ceros a la izquierda, filtro planta) y generación real PDF 1.4
+        IReadOnlyList<Pesaje> exactFolioHits = await _app.SearchPesajesByFolioAsync("101");
+        Assert.Single(exactFolioHits);
+        Assert.Equal(101, exactFolioHits[0].Folio);
+
+        IReadOnlyList<Pesaje> paddedFolioHits = await _app.SearchPesajesByFolioAsync("000101");
+        Assert.Single(paddedFolioHits);
+        Assert.Equal(101, paddedFolioHits[0].Folio);
+
+        Assert.Empty(await _app.SearchPesajesByFolioAsync("101", Planta.Placilla));
+
+        string pdfTicketPath = Path.Combine(_tempDir, "ticket_folio_101.pdf");
+        string savedPdf = await _app.ExportTicketPdfAsync(pdfTicketPath, exactFolioHits[0]);
+        Assert.True(File.Exists(savedPdf));
+        byte[] pdfBytes = File.ReadAllBytes(savedPdf);
+        Assert.True(pdfBytes.Length > 3500);
+
+        string pdfAscii = System.Text.Encoding.ASCII.GetString(pdfBytes);
+        Assert.StartsWith("%PDF-1.4", pdfAscii, StringComparison.Ordinal);
+        Assert.Contains("/BaseFont /Helvetica-Bold", pdfAscii, StringComparison.Ordinal);
+        Assert.Contains("/Encoding /WinAnsiEncoding", pdfAscii, StringComparison.Ordinal);
+        Assert.Contains("/XObject << /Im1", pdfAscii, StringComparison.Ordinal);
+        Assert.Contains("/SMask", pdfAscii, StringComparison.Ordinal);
+        Assert.Contains("xref", pdfAscii, StringComparison.Ordinal);
+        Assert.Contains("%%EOF", pdfAscii, StringComparison.Ordinal);
+
+        IReadOnlyList<AuditLogEntry> pdfAudits = await _app.GetAuditLogsAsync(accion: "TICKET_PDF_EXPORTADO");
+        Assert.Single(pdfAudits);
 
         await Assert.ThrowsAsync<ArgumentException>(() => _app.PurgeAllPesajesAsync("NO"));
         int purged = await _app.PurgeAllPesajesAsync("ELIMINAR");

@@ -1,4 +1,4 @@
-# Guía de Compilación y Construcción · Gestión de Scrap v6.2.0
+# Guía de Compilación y Construcción · Gestión de Scrap v6.3.0
 
 ## 1. Requisitos del Entorno de Desarrollo
 
@@ -9,7 +9,7 @@
 
 ## 2. Reglas de Compilación Estricta (`Directory.Build.props`)
 
-- `Version`: `6.2.0` (`AssemblyVersion` / `FileVersion`: `6.2.0.0`)
+- `Version`: `6.3.0` (`AssemblyVersion` / `FileVersion`: `6.3.0.0`)
 - `LangVersion`: `14`, `Nullable`: `enable`, `TreatWarningsAsErrors`: `true`, `WarningLevel`: `9999`, `AnalysisLevel`: `latest-recommended`, `EnforceCodeStyleInBuild`: `true`.
 - **Cero supresiones:** prohibidos `NoWarn`, `#pragma warning disable`, `SuppressMessage` y `async void` en `src/`.
 
@@ -23,17 +23,17 @@ dotnet restore GestionScrap.sln
 dotnet build GestionScrap.sln -c Debug --no-restore --no-incremental --disable-build-servers
 dotnet build GestionScrap.sln -c Release --no-restore --no-incremental --disable-build-servers
 
-# Ejecutar suite automatizada completa (41/41 pruebas xUnit)
+# Ejecutar suite automatizada completa (42/42 pruebas xUnit)
 dotnet test GestionScrap.sln -c Release --no-build --disable-build-servers --verbosity normal
 
-# Regenerar iconos y gráficos HiDPI + banners WiX UI Cambiaso (v6.2.0)
-dotnet run --project installer\AssetBuilder -- "installer\assets" "v6.2.0"
+# Regenerar iconos y gráficos HiDPI + banners WiX UI Cambiaso (v6.3.0)
+dotnet run --project installer\AssetBuilder -- "installer\assets" "v6.3.0"
 
 # Construcción automatizada completa (Debug + Release + Tests + Publish SingleFile x64 + WiX Toolset v5.0.2 MSI + Portable ZIP + SHA-256)
 pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\Build-Release.ps1
 ```
 
 Los artefactos resultantes quedan en `Instalador\`:
-1. `GestionScrap_Setup_v6.2.0_x64_SelfContained.msi` (`39,85 MiB` con compresión sólida `LZX High` + flags de recorte `.NET 10`)
-2. `GestionScrap_Portable_v6.2.0_win-x64.zip` (`46,92 MiB` Single-File comprimido)
+1. `GestionScrap_Setup_v6.3.0_x64_SelfContained.msi` (`39,89 MiB`, `41.824.256` bytes, compresión sólida `LZX High` + flags de recorte `.NET 10`)
+2. `GestionScrap_Portable_v6.3.0_win-x64.zip` (`46,96 MiB`, `49.238.594` bytes, Single-File comprimido)
 3. `checksums_sha256.txt` (`223` bytes)

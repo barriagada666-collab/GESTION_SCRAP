@@ -1,4 +1,7 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using GestionScrap.Application.DTOs;
+using GestionScrap.Domain;
 using GestionScrap.Domain.Entities;
 using GestionScrap.Domain.Enums;
 using GestionScrap.Domain.Interfaces;
@@ -8,15 +11,16 @@ namespace GestionScrap.Application.Services;
 
 /// <summary>
 /// Servicio principal de aplicación enfocado en Informe Resumen con analítica YoY/MoM y segmentación,
-/// Grupos de Material Jerárquicos, Análisis de Proveedores, Importador trazable y Perfiles RBAC.
+/// Grupos de Material Jerárquicos, Análisis de Proveedores, Importador trazable, Tickets PDF y Perfiles RBAC.
 /// </summary>
-public sealed class ScrapApplicationService(
+public sealed partial class ScrapApplicationService(
     IScrapRepository repository,
     IAuthService authService,
     IFirebirdSyncService firebirdSync,
     IExcelExportService excelExport,
     IMdbMigrationService mdbMigration,
-    IAppLogger? logger = null)
+    IAppLogger? logger = null,
+    IPdfTicketExportService? pdfTicketExporter = null)
 {
     private readonly IScrapRepository _repository = repository;
     private readonly IAuthService _auth = authService;
@@ -24,6 +28,7 @@ public sealed class ScrapApplicationService(
     private readonly IExcelExportService _excel = excelExport;
     private readonly IMdbMigrationService _mdbMigration = mdbMigration;
     private readonly IAppLogger _logger = logger ?? NullAppLogger.Instance;
+    private readonly IPdfTicketExportService? _pdfTicketExporter = pdfTicketExporter;
 
     private string Actor => _auth.CurrentUser?.NombreUsuario ?? "SISTEMA";
 
@@ -1402,6 +1407,199 @@ public sealed class ScrapApplicationService(
             return _excel;
         }
     }
+
+    public IPdfTicketExportService PdfTicketExporter
+    {
+        get
+        {
+            EnsureTicketReadAccess();
+            return _pdfTicketExporter ?? throw new InvalidOperationException("El servicio de exportación PDF de tickets no fue inicializado en este entorno.");
+        }
+    }
+
+    public bool HasPdfTicketExporter => _pdfTicketExporter is not null;
+
+    public async Task<IReadOnlyList<Pesaje>> SearchPesajesByFolioAsync(
+        string? folioQuery,
+        Planta? planta = null,
+        int limit = 60,
+        CancellationToken ct = default)
+    {
+        EnsureTicketReadAccess();
+        return await _repository.SearchPesajesByFolioAsync(folioQuery ?? string.Empty, planta, limit, ct).ConfigureAwait(false);
+    }
+
+    public async Task<TicketPesajePdfModel> BuildTicketPdfModelAsync(Pesaje pesaje, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(pesaje);
+        EnsureTicketReadAccess();
+
+        IReadOnlyList<Cliente> clientes = await _repository.GetClientesAsync(null, ct).ConfigureAwait(false);
+        IReadOnlyList<Producto> productos = await _repository.GetProductosAsync(ct).ConfigureAwait(false);
+
+        Cliente? cli = string.IsNullOrWhiteSpace(pesaje.RutCliente)
+            ? null
+            : clientes.FirstOrDefault(c => RutChileno.Matches(c.Rut, pesaje.RutCliente) || RutChileno.Matches(c.RutNormalizado, pesaje.RutCliente));
+        Producto? prod = string.IsNullOrWhiteSpace(pesaje.CodProducto)
+            ? null
+            : productos.FirstOrDefault(pr => string.Equals(pr.Codigo, pesaje.CodProducto, StringComparison.OrdinalIgnoreCase));
+
+        string folioTexto = !string.IsNullOrWhiteSpace(pesaje.FolioCodigo)
+            ? pesaje.FolioCodigo.Trim()
+            : pesaje.Folio > 0
+                ? pesaje.Folio.ToString("D6", CultureInfo.InvariantCulture)
+                : "S/F";
+
+        string plantaHeader = pesaje.Planta switch
+        {
+            Planta.Placilla => "VIRGINIA BRAVO 655 · PLACILLA (BOD. VICKY) | PLANTA PLACILLA",
+            Planta.Santiago => "PLANTA SANTIAGO (PLACILLA 2) | CAMBIASO HNOS. S.A.C.",
+            Planta.Talcahuano => "PLANTA TALCAHUANO | CAMBIASO HNOS. S.A.C.",
+            _ => $"PLANTA {pesaje.Planta.ToDisplayName()} | CAMBIASO HNOS. S.A.C."
+        };
+
+        string patDisp = string.IsNullOrWhiteSpace(pesaje.Patente)
+            ? "S/P"
+            : pesaje.Patente.Trim().ToUpperInvariant();
+        string patenteAcoplado = string.IsNullOrWhiteSpace(pesaje.Acoplado)
+            ? patDisp
+            : $"{patDisp} / {pesaje.Acoplado.Trim().ToUpperInvariant()}";
+
+        string rutCli = cli is not null && !string.IsNullOrWhiteSpace(cli.Rut)
+            ? (!string.IsNullOrWhiteSpace(cli.Digito) ? $"{cli.Rut.Trim()}-{cli.Digito.Trim()}" : cli.Rut.Trim())
+            : pesaje.RutCliente.Trim();
+        string nomCli = cli is not null && !string.IsNullOrWhiteSpace(cli.RazonSocial)
+            ? cli.RazonSocial.Trim()
+            : (!string.IsNullOrWhiteSpace(pesaje.NomCliente) ? pesaje.NomCliente.Trim() : "Entidad no especificada");
+        string clienteTexto = string.IsNullOrWhiteSpace(rutCli) ? nomCli : $"{rutCli} - {nomCli}";
+
+        string nomProd = !string.IsNullOrWhiteSpace(pesaje.NomProducto)
+            ? pesaje.NomProducto.Trim()
+            : (prod?.Descripcion ?? "Producto no especificado");
+        string codProd = !string.IsNullOrWhiteSpace(pesaje.CodProducto) ? pesaje.CodProducto.Trim() : (prod?.Codigo ?? string.Empty);
+        string productoTexto = string.IsNullOrWhiteSpace(codProd) ? nomProd : $"{codProd} - {nomProd}";
+
+        string chofer = pesaje.Chofer.Trim();
+        string transp = pesaje.Transportista.Trim();
+        string transportistaTexto = (string.IsNullOrEmpty(transp), string.IsNullOrEmpty(chofer)) switch
+        {
+            (false, false) => string.Equals(transp, chofer, StringComparison.OrdinalIgnoreCase) ? transp : $"{transp} · Chofer: {chofer}",
+            (false, true) => transp,
+            (true, false) => chofer,
+            (true, true) => "No registrado"
+        };
+
+        string obs = pesaje.Observacion.Trim();
+        Match fardosMatch = FardosRegex().Match(obs);
+        string fardosTexto = fardosMatch.Success ? fardosMatch.Groups[1].Value : "-";
+
+        string guia = pesaje.GuiaDespacho.Trim();
+        if (string.IsNullOrEmpty(guia))
+        {
+            Match guiaMatch = GuiaRegex().Match(obs);
+            if (guiaMatch.Success)
+            {
+                guia = guiaMatch.Groups[1].Value;
+            }
+        }
+        string guiaTexto = string.IsNullOrWhiteSpace(guia) ? "-" : guia;
+
+        string orig = pesaje.Origen.Trim();
+        string dest = pesaje.Destino.Trim();
+        string origDest = (string.IsNullOrEmpty(orig), string.IsNullOrEmpty(dest)) switch
+        {
+            (false, false) => $"{orig} -> {dest}",
+            (false, true) => orig,
+            (true, false) => dest,
+            (true, true) => pesaje.Planta.ToShortTitle()
+        };
+
+        string opBase = string.IsNullOrWhiteSpace(pesaje.Operador) ? "OPERADOR BÁSCULA" : pesaje.Operador.Trim().ToUpperInvariant();
+        string entradaDt = pesaje.FechaIngreso.Year > 1900
+            ? $"{pesaje.FechaIngreso:dd-MM-yyyy} {pesaje.HoraIngreso:HH:mm}"
+            : "-";
+        string salidaDt = pesaje.Estado == EstadoPesaje.PendienteSegundaMedicion
+            ? "Pendiente 2ª medición"
+            : pesaje.FechaSalida.Year > 1900
+                ? $"{pesaje.FechaSalida:dd-MM-yyyy} {pesaje.HoraSalida:HH:mm}"
+                : entradaDt;
+
+        string emitido = DateTime.Now.ToString("dd-MM-yyyy HH:mm", CultureInfo.InvariantCulture);
+        string footerSoftware = $"{AppMetadata.ProductName} {AppMetadata.ShortVersion} - N° Folio: {folioTexto} - Emitido {emitido}";
+
+        return new TicketPesajePdfModel(
+            pesaje.Id,
+            pesaje.Folio,
+            folioTexto,
+            pesaje.TipoPesajeDisplay.ToUpperInvariant(),
+            AppMetadata.CompanyName.ToUpperInvariant(),
+            plantaHeader,
+            pesaje.EstadoDisplay,
+            pesaje.Estado == EstadoPesaje.Anulado,
+            pesaje.Estado == EstadoPesaje.PendienteSegundaMedicion,
+            patenteAcoplado,
+            clienteTexto,
+            productoTexto,
+            transportistaTexto,
+            fardosTexto,
+            guiaTexto,
+            origDest,
+            string.IsNullOrWhiteSpace(pesaje.Bascula) ? "Báscula Principal" : pesaje.Bascula.Trim(),
+            pesaje.OperacionId.HasValue ? $"Orden #{pesaje.OperacionId.Value}" : "-",
+            pesaje.PesoBruto,
+            pesaje.PesoTara,
+            pesaje.PesoNeto,
+            string.IsNullOrWhiteSpace(pesaje.UnidadMedida) ? (prod?.UnidadMedida ?? "KG") : pesaje.UnidadMedida.Trim().ToUpperInvariant(),
+            pesaje.PrimeraMedicionKg,
+            entradaDt,
+            opBase,
+            salidaDt,
+            opBase,
+            string.IsNullOrWhiteSpace(obs) ? "Sin observaciones registradas." : obs,
+            emitido,
+            footerSoftware);
+    }
+
+    public async Task<byte[]> GenerateTicketPdfBytesAsync(Pesaje pesaje, CancellationToken ct = default)
+    {
+        TicketPesajePdfModel model = await BuildTicketPdfModelAsync(pesaje, ct).ConfigureAwait(false);
+        return PdfTicketExporter.GenerateTicketPdfBytes(model);
+    }
+
+    public async Task<string> ExportTicketPdfAsync(string filePath, Pesaje pesaje, CancellationToken ct = default)
+    {
+        TicketPesajePdfModel model = await BuildTicketPdfModelAsync(pesaje, ct).ConfigureAwait(false);
+        string saved = PdfTicketExporter.ExportTicketPdf(filePath, model);
+        await _repository.AddAuditLogAsync(new AuditLogEntry
+        {
+            Usuario = Actor,
+            Accion = "TICKET_PDF_EXPORTADO",
+            Entidad = "PESAJES",
+            RegistroId = model.FolioTexto,
+            Detalle = $"Ticket de Pesaje Folio {model.FolioTexto} ({pesaje.Planta.ToShortTitle()}) exportado a PDF: {Path.GetFileName(saved)}."
+        }, ct).ConfigureAwait(false);
+        return saved;
+    }
+
+    private void EnsureTicketReadAccess()
+    {
+        if (_auth.HasPermission(PermisoSistema.VerInformeResumen)
+            || _auth.HasPermission(PermisoSistema.VerAnalisisProveedores)
+            || _auth.HasPermission(PermisoSistema.GestionarPesajesOperaciones)
+            || _auth.HasPermission(PermisoSistema.ExportarExcel)
+            || _auth.HasPermission(PermisoSistema.VerAuditoria))
+        {
+            return;
+        }
+
+        _auth.EnsurePermission(PermisoSistema.VerInformeResumen);
+    }
+
+    [GeneratedRegex(@"(?:^|\W)(\d+)\s*FARDOS?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FardosRegex();
+
+    [GeneratedRegex(@"\bGU[IÍ]A\s*(?:N[°º]?\s*)?[:#-]?\s*([A-Z0-9-]{3,20})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex GuiaRegex();
 
     private static void ValidateDateRange(DateOnly desde, DateOnly hasta)
     {

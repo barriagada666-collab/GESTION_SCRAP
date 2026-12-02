@@ -32,6 +32,7 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
     private readonly Button _btnCrmToggle;
     private readonly Button _btnCrmEliminar;
     private readonly Button _btnCrmExportar;
+    private readonly Button _btnCrmTicketPdf;
     private readonly DoubleBufferedDataGridView _dgvCrm = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
     private readonly Label _lblCrmFicha = new();
     private readonly DoubleBufferedDataGridView _dgvCrmPesajes = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false };
@@ -49,6 +50,7 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
     private readonly Button _btnMatToggle;
     private readonly Button _btnMatEliminar;
     private readonly Button _btnMatExportar;
+    private readonly Button _btnMatTicketPdf;
     private readonly DoubleBufferedDataGridView _dgvMateriales = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
     private readonly Label _lblMatHistorial = new();
     private readonly DoubleBufferedDataGridView _dgvMatPesajes = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false };
@@ -62,6 +64,7 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
     private readonly Button _btnVehToggle;
     private readonly Button _btnVehEliminar;
     private readonly Button _btnVehExportar;
+    private readonly Button _btnVehTicketPdf;
     private readonly DoubleBufferedDataGridView _dgvVehiculos = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
     private readonly Label _lblVehHistorial = new();
     private readonly DoubleBufferedDataGridView _dgvVehPesajes = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false };
@@ -90,6 +93,18 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         }
     }
 
+    public override void OpenSelectedTicketPdf()
+    {
+        Pesaje? selected = _tabs.SelectedIndex switch
+        {
+            0 => _dgvCrmPesajes.CurrentRow?.DataBoundItem as Pesaje,
+            1 => _dgvMatPesajes.CurrentRow?.DataBoundItem as Pesaje,
+            2 => _dgvVehPesajes.CurrentRow?.DataBoundItem as Pesaje,
+            _ => null
+        };
+        UiHelpers.OpenTicketPdfPreview(this, _scrap, selected, selected?.FolioDisplay, selected?.Planta);
+    }
+
     public CrmMaestrosControl(
         EnterpriseApplicationService enterprise,
         ScrapApplicationService scrap,
@@ -112,6 +127,7 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         _btnCrmToggle = AppTheme.CreateButton("Activar / Desactivar", IconKind.Check, ButtonVariant.Warning, async (_, _) => await ToggleSelectedCrmAsync(), "Cambiar estado comercial sin perder historial", Tip, 0, 30, AppTheme.FontButtonCompact);
         _btnCrmEliminar = AppTheme.CreateButton("Eliminar", IconKind.Trash, ButtonVariant.Danger, async (_, _) => await DeleteSelectedCrmAsync(), "Eliminar solo si no posee pesajes ni operaciones", Tip, 0, 30, AppTheme.FontButtonCompact);
         _btnCrmExportar = AppTheme.CreateButton("Exportar", IconKind.Excel, ButtonVariant.Secondary, (_, _) => ExportGrid(_dgvCrm, "CRM Clientes y Proveedores", "CRM_Entidades", true), "Exportar selección a Excel", Tip, 0, 30, AppTheme.FontButtonCompact);
+        _btnCrmTicketPdf = AppTheme.CreateButton("Ticket PDF", IconKind.TicketPdf, ButtonVariant.Gold, (_, _) => OpenSelectedTicketPdf(), "Ver Ticket PDF de la Ficha 360° o buscar por Folio (Ctrl+T)", Tip, 0, 30, AppTheme.FontButtonCompact);
 
         // Botones Materiales
         _btnMatBuscar = AppTheme.CreateButton("Filtrar", IconKind.Search, ButtonVariant.Primary, async (_, _) => await LoadMaterialesAsync(), "Aplicar filtros combinados al catálogo de materiales", Tip, 0, 30, AppTheme.FontButtonCompact);
@@ -120,6 +136,7 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         _btnMatToggle = AppTheme.CreateButton("Activar / Desactivar", IconKind.Check, ButtonVariant.Warning, async (_, _) => await ToggleSelectedMaterialAsync(), "Activar o desactivar material", Tip, 0, 30, AppTheme.FontButtonCompact);
         _btnMatEliminar = AppTheme.CreateButton("Eliminar", IconKind.Trash, ButtonVariant.Danger, async (_, _) => await DeleteSelectedMaterialAsync(), "Eliminar solo si no tiene historial", Tip, 0, 30, AppTheme.FontButtonCompact);
         _btnMatExportar = AppTheme.CreateButton("Exportar", IconKind.Excel, ButtonVariant.Secondary, (_, _) => ExportGrid(_dgvMateriales, "Catálogo de Materiales", "Materiales", true), "Exportar catálogo", Tip, 0, 30, AppTheme.FontButtonCompact);
+        _btnMatTicketPdf = AppTheme.CreateButton("Ticket PDF", IconKind.TicketPdf, ButtonVariant.Gold, (_, _) => OpenSelectedTicketPdf(), "Ver Ticket PDF del material seleccionado o buscar por Folio (Ctrl+T)", Tip, 0, 30, AppTheme.FontButtonCompact);
 
         // Botones Vehículos
         _btnVehBuscar = AppTheme.CreateButton("Buscar", IconKind.Search, ButtonVariant.Primary, async (_, _) => await LoadVehiculosAsync(), "Buscar patente exacta o parcial", Tip, 0, 30, AppTheme.FontButtonCompact);
@@ -128,6 +145,7 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         _btnVehToggle = AppTheme.CreateButton("Activar / Desactivar", IconKind.Check, ButtonVariant.Warning, async (_, _) => await ToggleSelectedVehiculoAsync(), "Activar o desactivar vehículo", Tip, 0, 30, AppTheme.FontButtonCompact);
         _btnVehEliminar = AppTheme.CreateButton("Eliminar", IconKind.Trash, ButtonVariant.Danger, async (_, _) => await DeleteSelectedVehiculoAsync(), "Eliminar solo si no tiene pesajes históricos", Tip, 0, 30, AppTheme.FontButtonCompact);
         _btnVehExportar = AppTheme.CreateButton("Exportar", IconKind.Excel, ButtonVariant.Secondary, (_, _) => ExportGrid(_dgvVehiculos, "Flota de Vehículos y Patentes", "Vehiculos", true), "Exportar flota", Tip, 0, 30, AppTheme.FontButtonCompact);
+        _btnVehTicketPdf = AppTheme.CreateButton("Ticket PDF", IconKind.TicketPdf, ButtonVariant.Gold, (_, _) => OpenSelectedTicketPdf(), "Ver Ticket PDF del vehículo seleccionado o buscar por Folio (Ctrl+T)", Tip, 0, 30, AppTheme.FontButtonCompact);
 
         _tabs.Font = AppTheme.FontBodyBold;
         _tabs.TabPages.Add(BuildCrmTab());
@@ -182,7 +200,7 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
                 UiHelpers.CreateFilterLabel("Estado:"), _cmbCrmEstado,
                 UiHelpers.CreateFilterLabel("Buscar:"), _txtCrmBuscar,
                 _btnCrmBuscar),
-            UiHelpers.CreateFilterRow(_btnCrmNuevo, _btnCrmEditar, _btnCrmDoc, _btnCrmToggle, _btnCrmEliminar, _btnCrmExportar));
+            UiHelpers.CreateFilterRow(_btnCrmNuevo, _btnCrmEditar, _btnCrmDoc, _btnCrmToggle, _btnCrmEliminar, _btnCrmExportar, _btnCrmTicketPdf));
 
         AppTheme.StyleDataGridView(_dgvCrm);
         _dgvCrm.MultiSelect = true;
@@ -214,6 +232,7 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         menu.Items.Add("Eliminar (si no tiene historial)", null, async (_, _) => await DeleteSelectedCrmAsync());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exportar Selección a Excel", null, (_, _) => ExportGrid(_dgvCrm, "CRM Entidades", "CRM_Entidades", true));
+        UiHelpers.AttachTicketPdfHandlers(this, _dgvCrm, menu, _scrap, enableDoubleClick: false, menuLabel: "Buscar Ticket por Folio (PDF)...");
         _menus.Add(menu);
         UiHelpers.AttachGridContextMenu(_dgvCrm, menu);
 
@@ -228,6 +247,10 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
             UiHelpers.AddNumberCol("Neto Kg", nameof(Pesaje.PesoNeto), "N0", 72),
             UiHelpers.AddTextCol("Estado", nameof(Pesaje.EstadoDisplay), 84)
         ]);
+        ContextMenuStrip crmPesMenu = new();
+        UiHelpers.AttachTicketPdfHandlers(this, _dgvCrmPesajes, crmPesMenu, _scrap);
+        _menus.Add(crmPesMenu);
+        UiHelpers.AttachGridContextMenu(_dgvCrmPesajes, crmPesMenu);
 
         AppTheme.StyleDataGridView(_dgvCrmDocs);
         _dgvCrmDocs.Columns.AddRange(
@@ -316,7 +339,7 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
                 UiHelpers.CreateFilterLabel("Estado:"), _cmbMatEstado,
                 UiHelpers.CreateFilterLabel("Prov.:"), _txtMatProveedor,
                 _btnMatBuscar),
-            UiHelpers.CreateFilterRow(_btnMatNuevo, _btnMatEditar, _btnMatToggle, _btnMatEliminar, _btnMatExportar));
+            UiHelpers.CreateFilterRow(_btnMatNuevo, _btnMatEditar, _btnMatToggle, _btnMatEliminar, _btnMatExportar, _btnMatTicketPdf));
 
         AppTheme.StyleDataGridView(_dgvMateriales);
         _dgvMateriales.MultiSelect = true;
@@ -345,6 +368,7 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         menu.Items.Add("Eliminar (si no tiene historial)", null, async (_, _) => await DeleteSelectedMaterialAsync());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exportar Selección a Excel", null, (_, _) => ExportGrid(_dgvMateriales, "Catálogo Materiales", "Materiales", true));
+        UiHelpers.AttachTicketPdfHandlers(this, _dgvMateriales, menu, _scrap, enableDoubleClick: false, menuLabel: "Buscar Ticket por Folio (PDF)...");
         _menus.Add(menu);
         UiHelpers.AttachGridContextMenu(_dgvMateriales, menu);
 
@@ -359,6 +383,10 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
             UiHelpers.AddNumberCol("Neto Kg", nameof(Pesaje.PesoNeto), "N0", 72),
             UiHelpers.AddTextCol("Estado", nameof(Pesaje.EstadoDisplay), 86)
         ]);
+        ContextMenuStrip matPesMenu = new();
+        UiHelpers.AttachTicketPdfHandlers(this, _dgvMatPesajes, matPesMenu, _scrap);
+        _menus.Add(matPesMenu);
+        UiHelpers.AttachGridContextMenu(_dgvMatPesajes, matPesMenu);
 
         SplitContainer split = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6 };
         UiHelpers.ConfigureSplitter(split, 0.58, 160, 130);
@@ -405,7 +433,8 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
             UiHelpers.CreateFilterRow(
                 UiHelpers.CreateFilterLabel("Buscar:", 0), _txtVehBuscar,
                 UiHelpers.CreateFilterLabel("Estado:"), _cmbVehEstado,
-                _btnVehBuscar, _btnVehNuevo, _btnVehEditar, _btnVehToggle, _btnVehEliminar, _btnVehExportar));
+                _btnVehBuscar, _btnVehTicketPdf),
+            UiHelpers.CreateFilterRow(_btnVehNuevo, _btnVehEditar, _btnVehToggle, _btnVehEliminar, _btnVehExportar));
 
         AppTheme.StyleDataGridView(_dgvVehiculos);
         _dgvVehiculos.MultiSelect = true;
@@ -435,6 +464,7 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         menu.Items.Add("Eliminar (si no tiene historial)", null, async (_, _) => await DeleteSelectedVehiculoAsync());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exportar Selección a Excel", null, (_, _) => ExportGrid(_dgvVehiculos, "Flota Vehículos", "Vehiculos", true));
+        UiHelpers.AttachTicketPdfHandlers(this, _dgvVehiculos, menu, _scrap, enableDoubleClick: false, menuLabel: "Buscar Ticket por Folio (PDF)...");
         _menus.Add(menu);
         UiHelpers.AttachGridContextMenu(_dgvVehiculos, menu);
 
@@ -450,6 +480,10 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
             UiHelpers.AddNumberCol("Neto Kg", nameof(Pesaje.PesoNeto), "N0", 72),
             UiHelpers.AddTextCol("Estado", nameof(Pesaje.EstadoDisplay), 86)
         ]);
+        ContextMenuStrip vehPesMenu = new();
+        UiHelpers.AttachTicketPdfHandlers(this, _dgvVehPesajes, vehPesMenu, _scrap);
+        _menus.Add(vehPesMenu);
+        UiHelpers.AttachGridContextMenu(_dgvVehPesajes, vehPesMenu);
 
         SplitContainer split = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6 };
         UiHelpers.ConfigureSplitter(split, 0.58, 160, 130);

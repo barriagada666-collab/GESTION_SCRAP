@@ -1,9 +1,13 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Text;
 using GestionScrap.Application.DTOs;
 using GestionScrap.Application.Services;
 using GestionScrap.Domain.Entities;
 using GestionScrap.Domain.Enums;
 using GestionScrap.Domain.Interfaces;
 using GestionScrap.Domain.ValueObjects;
+using GestionScrap.Infrastructure.Export;
 
 namespace GestionScrap.Tests.Unit;
 
@@ -251,11 +255,91 @@ public sealed class BusinessRulesAndSecurityTests
         Assert.Empty(svc.GetEffectivePermissions(customUser, emptyProfile));
     }
 
+    [Fact]
+    public void PdfTicketExportService_ProducesValidXrefOffsetsAndDecompressibleVectorContent()
+    {
+        PdfTicketExportService pdfSvc = new();
+        TicketPesajePdfModel model = new(
+            PesajeId: 10,
+            FolioNumero: 2740,
+            FolioTexto: "002740",
+            TipoPesajeTitulo: "RECEPCIÓN DE CARGA",
+            EmpresaNombre: "CAMBIASO HNOS. S.A.C.",
+            PlantaEncabezado: "VIRGINIA BRAVO 655 · PLACILLA (BOD. VICKY)",
+            EstadoTexto: "Confirmado",
+            EsAnulado: false,
+            EsPendienteSegunda: false,
+            PatenteAcoplado: "CH-HW-80",
+            ClienteTexto: "89201400-1 - ENV. IMPRESOS CORDILLERA SPA",
+            ProductoTexto: "5300000009 - SCRAP MIX SUPERMERCADO",
+            TransportistaTexto: "17050099 - CRISTOFER MARTINEZ",
+            CantidadFardosTexto: "51",
+            GuiaDespachoTexto: "1333023",
+            OrigenDestinoTexto: "P. ALTO -> PLACILLA",
+            BasculaTexto: "Báscula Principal",
+            OrdenErpTexto: "-",
+            PesoBrutoKg: 30_440,
+            PesoTaraKg: 14_990,
+            PesoNetoKg: 15_450,
+            UnidadMedida: "KG",
+            PrimeraMedicionKg: null,
+            EntradaFechaHora: "27-11-2026 08:41",
+            OperadorEntrada: "CARLOS VALDIVIA",
+            SalidaFechaHora: "27-11-2026 09:38",
+            OperadorSalida: "CARLOS VALDIVIA",
+            Observaciones: "GUIA 1333023 / P. ALTO / 51 FARDOS",
+            EmitidoFechaHora: "02-12-2026 10:30",
+            FooterSistemaTexto: "Gestión de Scrap v6.3.0 - N° Folio: 002740");
+
+        byte[] bytes = pdfSvc.GenerateTicketPdfBytes(model);
+        string ascii = Encoding.ASCII.GetString(bytes);
+
+        int startXrefIdx = ascii.LastIndexOf("startxref\n", StringComparison.Ordinal);
+        Assert.True(startXrefIdx > 0);
+        string afterStartXref = ascii[(startXrefIdx + 10)..];
+        string offsetLine = afterStartXref[..afterStartXref.IndexOf('\n')].Trim();
+        int xrefPos = int.Parse(offsetLine, CultureInfo.InvariantCulture);
+        Assert.Equal("xref", ascii.Substring(xrefPos, 4));
+
+        // Verificar que cada offset de objeto en xref apunta exactamente al encabezado "<id> 0 obj"
+        string xrefSection = ascii[xrefPos..ascii.IndexOf("\ntrailer", xrefPos, StringComparison.Ordinal)];
+        string[] xrefLines = xrefSection.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        for (int i = 3; i < xrefLines.Length; i++)
+        {
+            string trimmed = xrefLines[i].Trim();
+            if (trimmed.EndsWith(" n", StringComparison.Ordinal))
+            {
+                int objOffset = int.Parse(trimmed[..10], CultureInfo.InvariantCulture);
+                int objId = i - 2;
+                Assert.StartsWith($"{objId} 0 obj\n", ascii[objOffset..], StringComparison.Ordinal);
+            }
+        }
+
+        // Descomprimir stream del objeto 6 (contenido de página) y verificar vectores/textos reales
+        int obj6Pos = ascii.IndexOf("6 0 obj\n", StringComparison.Ordinal);
+        int streamStart = ascii.IndexOf("stream\n", obj6Pos, StringComparison.Ordinal) + 7;
+        int streamEnd = ascii.IndexOf("\nendstream", streamStart, StringComparison.Ordinal);
+        byte[] compressed = bytes[streamStart..streamEnd];
+        using MemoryStream compMs = new(compressed);
+        using ZLibStream zlib = new(compMs, CompressionMode.Decompress);
+        using StreamReader sr = new(zlib, Encoding.ASCII);
+        string contentStream = sr.ReadToEnd();
+
+        Assert.Contains("TICKET DE PESAJE COMERCIAL", contentStream, StringComparison.Ordinal);
+        Assert.Contains("002740", contentStream, StringComparison.Ordinal);
+        Assert.Contains("30.440 kg", contentStream, StringComparison.Ordinal);
+        Assert.Contains("14.990 kg", contentStream, StringComparison.Ordinal);
+        Assert.Contains("15.450 kg", contentStream, StringComparison.Ordinal);
+        Assert.Contains("PESO NETO", contentStream, StringComparison.Ordinal);
+        Assert.Contains("/Im1 Do", contentStream, StringComparison.Ordinal);
+    }
+
     private sealed class PersistenceMockRepoStub : IScrapRepository
     {
         public string DatabasePath => ":memory:";
         public Task InitializeAsync(CancellationToken ct = default) => Task.CompletedTask;
         public Task<IReadOnlyList<Pesaje>> GetPesajesAsync(Planta? planta = null, DateOnly? desde = null, DateOnly? hasta = null, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Pesaje>>([]);
+        public Task<IReadOnlyList<Pesaje>> SearchPesajesByFolioAsync(string folioQuery, Planta? planta = null, int limit = 60, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Pesaje>>([]);
         public Task<IReadOnlyList<Cliente>> GetClientesAsync(Planta? planta = null, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Cliente>>([]);
         public Task<IReadOnlyList<Producto>> GetProductosAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Producto>>([]);
         public Task<IReadOnlyList<MaterialGroupNode>> GetMaterialNodesAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<MaterialGroupNode>>([]);
