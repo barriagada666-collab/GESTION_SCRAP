@@ -1,0 +1,15 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <PropertyGroup>
+    <OutputType>Package</OutputType>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <AppVersion Condition="'$(AppVersion)' == ''">5.2.0</AppVersion>
+    <OutputName>GestionScrap_Setup_v$(AppVersion)_x64_SelfContained</OutputName>
+    <Cultures>es-es</Cultures>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <SourcePublishDir Condition="'$(SourcePublishDir)' == ''">..\..\publish\win-x64-msi</SourcePublishDir>
+    <DefineConstants>AppVersion=$(AppVersion);SourcePublishDir=$(SourcePublishDir)</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="5.0.2" />
+  </ItemGroup>
+</Project>

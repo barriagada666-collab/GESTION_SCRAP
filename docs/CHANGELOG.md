@@ -1,5 +1,15 @@
 # Historial de Cambios (Changelog) · Gestión de Scrap
 
+## [5.2.0] — 2026-12-02 — Migración a WiX Toolset v5, Zero Dependencias y Ultracompresión (.NET 10 Single-File + LZX High)
+
+### Empaquetado Empresarial WiX Toolset v5 (`GestionScrap.Installer.wixproj`)
+- **Instalador Nativo WiX Toolset v5 MSI ([Package.wxs](../installer/GestionScrap.Installer/Package.wxs)):** Sustituido el esquema legado por un paquete MSI nativo `x64` (`WixToolset.Sdk/5.0.2` licencia `MS-RL` vía NuGet sin instalaciones externas), validado con `TreatWarningsAsErrors=true` y `0` advertencias ICE (`ICE38`/`ICE43`/`ICE57`/`ICE64`/`ICE69`/`ICE91`).
+- **Ultracompresión Sólida Zero Dependencias (`39,82 MiB` MSI · `46,87 MiB` Portable):** Publicación `.NET 10 Self-Contained Single-File` depurada (`SatelliteResourceLanguages=es`, `DebugType=none`, `IncludeNativeLibrariesForSelfExtract=true`, de `130,7 MB` / `242` archivos a `1` único ejecutable sólido) combinada con gabinete sólido **`LZX High`** (`MediaTemplate EmbedCab="yes" CompressionLevel="high"`) en el MSI (`41.758.720` bytes) y paquete Portable `Single-File` (`49.145.216` bytes, `-7,8 MB` frente a `v5.1.0`).
+- **Instalación Dual sin Elevación UAC (`Scope="perUserOrMachine"`):** Instala por defecto en `%LocalAppData%\Programs\GestionScrap\` (`MSIINSTALLPERUSER=1`) con accesos directos en Menú Inicio y Escritorio, o por equipo vía GPO (`ALLUSERS=1`), conservando intacta la base SQLite en `%LocalAppData%\GestionScrap\gestion_scrap.db`.
+- **Branding WiX UI en Español y CI/CD ([AssetBuilder](../installer/AssetBuilder/Program.cs), [Build-Release.ps1](../scripts/Build-Release.ps1), [release.yml](../.github/workflows/release.yml)):** Generados `wix_banner.bmp` (`493x58`) y `wix_dialog.bmp` (`493x312`), integrada UI en español (`WixUI_InstallDir` `es-es` + checkbox de lanzamiento), y endurecida `RealDatabasesIntegrationTests` para conciliación dinámica en vivo frente a `WMDBSPC.GDB`.
+
+---
+
 ## [5.1.0] — 2026-12-01 — Promoción de Avance de Recepción, Homogeneización de Exportados Excel y Pulido Gráfico UI/UX
 
 ### Mejoras Funcionales y Visuales (`Ctrl+1`, Exportación Excel y Zero Dependencias)

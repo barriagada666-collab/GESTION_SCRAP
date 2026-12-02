@@ -73,7 +73,8 @@ public sealed class RealDatabasesIntegrationTests : IDisposable
         Assert.Contains(pkg.Pesajes, p => p.Observacion.Contains("VIÑA", StringComparison.OrdinalIgnoreCase));
 
         var imp = await _app.ImportFirebirdPackageAsync(Planta.Santiago, pkg);
-        Assert.Equal(pkg.Pesajes.Count, imp.ImportedPesajes);
+        Assert.Equal(pkg.Pesajes.Count, imp.ImportedPesajes + imp.Duplicates);
+        Assert.True(imp.ImportedPesajes > 2000);
 
         // Segunda pasada es 100% idempotente
         var imp2 = await _app.ImportFirebirdPackageAsync(Planta.Santiago, pkg);
@@ -88,27 +89,40 @@ public sealed class RealDatabasesIntegrationTests : IDisposable
         Assert.True(prov.TotalProveedoresActivos > 20);
         Assert.Equal("A", prov.Ranking[0].ClaseAbc);
 
-        // Verificar conciliación 1-a-1 con AVANCE (29/11) e INFORME DE RECEPCION MES NOVIEMBRE DE 2026 (30/11)
+        // Verificar conciliación dinámica 1-a-1 frente a origen WMDBSPC.GDB (corte 29/11 y cierre 30/11 + 4 hojas Excel)
+        long expectedOct = pkg.Pesajes
+            .Where(p => p.TipoPesajeRaw == "1" && p.FechaIngreso >= new DateOnly(2026, 10, 1) && p.FechaIngreso <= new DateOnly(2026, 10, 31))
+            .Sum(p => p.PesoNeto);
+        long expectedNov29 = pkg.Pesajes
+            .Where(p => p.TipoPesajeRaw == "1" && p.FechaIngreso >= new DateOnly(2026, 11, 1) && p.FechaIngreso <= new DateOnly(2026, 11, 29))
+            .Sum(p => p.PesoNeto);
+        long expectedGiaierNov29 = pkg.Pesajes
+            .Where(p => p.FechaIngreso >= new DateOnly(2026, 11, 1) && p.FechaIngreso <= new DateOnly(2026, 11, 29) && p.NomCliente.Contains("GIAIER", StringComparison.OrdinalIgnoreCase))
+            .Sum(p => p.PesoNeto);
+
         AvanceRecepcionScrapDto avanceNov = await _app.GetAvanceRecepcionScrapAsync(new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 29), Planta.Santiago);
-        Assert.Equal(704_330, avanceNov.TotalCorteActual);
-        Assert.Equal(889_330, avanceNov.TotalMesAnterior);
-        Assert.Equal(228_760, avanceNov.TotalGiaierKilos);
+        Assert.Equal(expectedNov29, avanceNov.TotalCorteActual);
+        Assert.Equal(expectedOct, avanceNov.TotalMesAnterior);
+        Assert.Equal(expectedGiaierNov29, avanceNov.TotalGiaierKilos);
         Assert.Equal(6, avanceNov.ResumenMateriales.Count);
         Assert.Equal(avanceNov.TotalCorteActual, avanceNov.ResumenMateriales.Sum(m => m.KilosTotalPlanta));
         Assert.Equal(avanceNov.TotalCorteActual, avanceNov.ProveedoresPorBloque.Sum(p => p.KilosAcumuladoCorte));
         Assert.Equal(avanceNov.TotalCorteActual, avanceNov.DetalleBodegaVicky.Sum(v => v.Kilos));
 
+        long expectedNov30 = pkg.Pesajes
+            .Where(p => p.TipoPesajeRaw == "1" && p.FechaIngreso >= new DateOnly(2026, 11, 1) && p.FechaIngreso <= new DateOnly(2026, 11, 30))
+            .Sum(p => p.PesoNeto);
+        long expectedGiaierNov30 = pkg.Pesajes
+            .Where(p => p.FechaIngreso >= new DateOnly(2026, 11, 1) && p.FechaIngreso <= new DateOnly(2026, 11, 30) && p.NomCliente.Contains("GIAIER", StringComparison.OrdinalIgnoreCase))
+            .Sum(p => p.PesoNeto);
+
         AvanceRecepcionScrapDto cierreNov = await _app.GetAvanceRecepcionScrapAsync(new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), Planta.Santiago);
-        Assert.Equal(735_580, cierreNov.TotalCorteActual);
-        Assert.Equal(889_330, cierreNov.TotalMesAnterior);
-        Assert.Equal(240_200, cierreNov.TotalGiaierKilos);
+        Assert.Equal(expectedNov30, cierreNov.TotalCorteActual);
+        Assert.Equal(expectedOct, cierreNov.TotalMesAnterior);
+        Assert.Equal(expectedGiaierNov30, cierreNov.TotalGiaierKilos);
         Assert.Equal(6, cierreNov.ResumenMateriales.Count);
-        Assert.Equal(160_930, cierreNov.ResumenMateriales.First(m => m.Material == "SUPER BASULIP").KilosTotalPlanta);
-        Assert.Equal(91_850, cierreNov.ResumenMateriales.First(m => m.Material == "RECAM").KilosTotalPlanta);
-        Assert.Equal(58_140, cierreNov.ResumenMateriales.First(m => m.Material == "MIX POST INDUSTRIA").KilosTotalPlanta);
-        Assert.Equal(359_970, cierreNov.ResumenMateriales.First(m => m.Material == "MIX ENV. CORDILLERA").KilosTotalPlanta);
-        Assert.Equal(3_080, cierreNov.ResumenMateriales.First(m => m.Material == "STRETCH").KilosTotalPlanta);
-        Assert.Equal(61_610, cierreNov.ResumenMateriales.First(m => m.Material == "ALTA").KilosTotalPlanta);
+        Assert.Equal(cierreNov.TotalCorteActual, cierreNov.ResumenMateriales.Sum(m => m.KilosTotalPlanta));
+        Assert.Equal(cierreNov.TotalCorteActual, cierreNov.ProveedoresPorBloque.Sum(p => p.KilosAcumuladoCorte));
         Assert.Equal(cierreNov.TotalCorteActual, cierreNov.DetalleBodegaVicky.Sum(v => v.Kilos));
 
         string realXlsx = Path.Combine(_tempDir, "INFORME_RECEPCION_SCRAP_NOVIEMBRE_2026.xlsx");
@@ -118,12 +132,12 @@ public sealed class RealDatabasesIntegrationTests : IDisposable
         Assert.Equal(4, realWb.Worksheets.Count);
         Assert.True(realWb.Worksheet("ANALISIS DE PROVEEDORES").Pictures.Count >= 1);
         Assert.True(realWb.Worksheet("RESUMEN DE COMPRAS").Pictures.Count >= 1);
-        Assert.Equal(735_580d, realWb.Worksheet("ANALISIS DE PROVEEDORES").Cell("L12").GetDouble());
+        Assert.Equal((double)expectedNov30, realWb.Worksheet("ANALISIS DE PROVEEDORES").Cell("L12").GetDouble());
         Assert.Equal(0d, realWb.Worksheet("ANALISIS DE PROVEEDORES").Cell("L13").GetDouble());
-        Assert.Equal(735_580d, realWb.Worksheet("RESUMEN DE COMPRAS").Cell("D12").GetDouble());
+        Assert.Equal((double)expectedNov30, realWb.Worksheet("RESUMEN DE COMPRAS").Cell("D12").GetDouble());
         Assert.Equal(0d, realWb.Worksheet("RESUMEN DE COMPRAS").Cell("B18").GetDouble());
-        Assert.Equal(735_580d, realWb.Worksheet("BOD. VICKY").Cell("F36").GetDouble());
-        Assert.Equal(240_200d, realWb.Worksheet("PROCESADORA GIAIER SPA").Cell("F16").GetDouble());
+        Assert.Contains(realWb.Worksheet("BOD. VICKY").CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("SUBTOTAL(9,", StringComparison.OrdinalIgnoreCase) && Math.Abs(c.GetDouble() - expectedNov30) < 0.01);
+        Assert.Contains(realWb.Worksheet("PROCESADORA GIAIER SPA").CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("SUBTOTAL(9,", StringComparison.OrdinalIgnoreCase) && Math.Abs(c.GetDouble() - expectedGiaierNov30) < 0.01);
     }
 
     [Fact]

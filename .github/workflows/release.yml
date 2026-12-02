@@ -1,4 +1,4 @@
-name: Release — Build Inno Setup 7, Validate & Publish GitHub Release
+name: Release — Build WiX Toolset v5 MSI, Validate & Publish GitHub Release
 
 on:
   push:
@@ -51,59 +51,38 @@ jobs:
           $vuln | Write-Host
           if ($vuln -match ">\s+\S+\s+\d") { throw "Paquetes NuGet vulnerables detectados; publicación detenida." }
 
-      - name: Ensure Inno Setup 7 is Installed
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $candidates = @(
-            "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe",
-            "C:\Program Files\Inno Setup 7\ISCC.exe",
-            "C:\Program Files (x86)\Inno Setup 7\ISCC.exe"
-          )
-          $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-          if (-not $iscc) {
-            choco install innosetup -y --no-progress
-            $cmd = Get-Command "ISCC.exe" -ErrorAction SilentlyContinue
-            $extra = if ($cmd) { @($cmd.Source) } else { @() }
-            $all = $candidates + @("C:\Program Files (x86)\Inno Setup 6\ISCC.exe") + $extra
-            $iscc = $all | Where-Object { -not [string]::IsNullOrWhiteSpace($_) -and (Test-Path $_) } | Select-Object -First 1
-          }
-          if (-not $iscc) { throw "No se pudo localizar Inno Setup (ISCC.exe)." }
-          Write-Host "ISCC localizado: $iscc"
-
-      - name: Build Debug, Release, Tests, Portable ZIP, Installers & SHA-256
+      - name: Build Debug, Release, Tests, Portable ZIP, WiX MSI & SHA-256
         shell: pwsh
         run: .\scripts\Build-Release.ps1 -SkipAssetRebuild
 
-      - name: Silent Installer QA Validation (Install, Version Check & Clean Uninstall)
+      - name: Silent WiX MSI QA Validation (Install, Version Check & Clean Uninstall)
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           [xml]$props = Get-Content Directory.Build.props
           $appVer = $props.Project.PropertyGroup.Version.Trim()
-          $setupExe = "Instalador\GestionScrap_Setup_v${appVer}_x64_SelfContained.exe"
-          $qaDir = Join-Path $env:RUNNER_TEMP "qa_install_v${appVer}"
+          $setupMsi = (Resolve-Path "Instalador\GestionScrap_Setup_v${appVer}_x64_SelfContained.msi").Path
+          $qaLog = Join-Path $env:RUNNER_TEMP "msi_qa_v${appVer}.log"
 
-          $p1 = Start-Process -FilePath $setupExe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/DIR=`"$qaDir`"" -Wait -PassThru
-          if ($p1.ExitCode -ne 0) { throw "Fallo instalacion silenciosa (exit=$($p1.ExitCode))" }
+          $p1 = Start-Process "msiexec.exe" -ArgumentList "/i `"$setupMsi`" /qn /norestart /l*v `"$qaLog`"" -Wait -PassThru
+          if ($p1.ExitCode -ne 0) { throw "Fallo instalacion MSI silenciosa (exit=$($p1.ExitCode))" }
 
-          $installedExe = Join-Path $qaDir "GestionScrap.exe"
-          if (-not (Test-Path $installedExe)) { throw "Falta GestionScrap.exe en $qaDir" }
+          $installedExe = Join-Path $env:LOCALAPPDATA "Programs\GestionScrap\GestionScrap.exe"
+          if (-not (Test-Path $installedExe)) { throw "Falta GestionScrap.exe en $installedExe" }
           $fv = (Get-Item $installedExe).VersionInfo.FileVersion
           if ($fv -ne "$appVer.0") { throw "FileVersion esperada $appVer.0, obtenida $fv" }
 
-          $unins = Join-Path $qaDir "unins000.exe"
-          $p2 = Start-Process -FilePath $unins -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
-          if ($p2.ExitCode -ne 0) { throw "Fallo desinstalacion silenciosa (exit=$($p2.ExitCode))" }
-          if (Test-Path $installedExe) { throw "GestionScrap.exe no fue removido por desinstalador" }
-          Write-Host "QA Instalador OK: FileVersion=$fv instalado y desinstalado limpiamente."
+          $p2 = Start-Process "msiexec.exe" -ArgumentList "/x `"$setupMsi`" /qn /norestart" -Wait -PassThru
+          if ($p2.ExitCode -ne 0) { throw "Fallo desinstalacion MSI silenciosa (exit=$($p2.ExitCode))" }
+          if (Test-Path $installedExe) { throw "GestionScrap.exe no fue removido por desinstalador MSI" }
+          Write-Host "QA MSI OK: FileVersion=$fv instalado y desinstalado limpiamente."
 
       - name: Upload Distribution Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: GestionScrap-Release-${{ github.ref_name }}
           path: |
-            Instalador/GestionScrap_Setup_v*_x64_SelfContained.exe
+            Instalador/GestionScrap_Setup_v*_x64_SelfContained.msi
             Instalador/GestionScrap_Portable_v*_win-x64.zip
             Instalador/checksums_sha256.txt
           retention-days: 30
@@ -126,7 +105,7 @@ jobs:
             "v$appVer"
           }
 
-          $scSetup = "Instalador/GestionScrap_Setup_v${appVer}_x64_SelfContained.exe"
+          $scSetup = "Instalador/GestionScrap_Setup_v${appVer}_x64_SelfContained.msi"
           $portable = "Instalador/GestionScrap_Portable_v${appVer}_win-x64.zip"
           $checksum = "Instalador/checksums_sha256.txt"
           $releaseReadme = "docs/releases/README-${tagName}.md"
@@ -160,9 +139,9 @@ jobs:
             if ($hasAllCore -and $env:FORCE_REPUBLISH -ne 'true') {
               Write-Host "Release $tagName ya existe con todos los activos publicados y verificados; se preservan los hashes sellados."
             } else {
-              gh release edit $tagName --title "Gestión de Scrap $tagName (.NET 10)" --notes-file $notesPath
+              gh release edit $tagName --title "Gestión de Scrap $tagName (.NET 10 · WiX MSI)" --notes-file $notesPath
               gh release upload $tagName @files --clobber
             }
           } else {
-            gh release create $tagName @files --title "Gestión de Scrap $tagName (.NET 10)" --notes-file $notesPath --target $env:GITHUB_SHA
+            gh release create $tagName @files --title "Gestión de Scrap $tagName (.NET 10 · WiX MSI)" --notes-file $notesPath --target $env:GITHUB_SHA
           }

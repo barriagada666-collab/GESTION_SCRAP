@@ -1,0 +1,90 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="Gestión de Scrap"
+           Manufacturer="Cambiaso Hnos. S.A.C."
+           Version="$(var.AppVersion).0"
+           UpgradeCode="7B6E3A2F-4F1D-4D3C-9E51-8A4C2B7F9E10"
+           Scope="perUserOrMachine"
+           Language="3082">
+    <SummaryInformation Description="Instalador corporativo WiX Toolset Zero Dependencias (.NET 10 x64)"
+                        Manufacturer="Cambiaso Hnos. S.A.C." />
+
+    <MajorUpgrade DowngradeErrorMessage="Ya existe una versión más reciente de [ProductName] instalada." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="AppIcon.ico" SourceFile="..\assets\app_icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/barriagada666-collab/GESTION_SCRAP" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/barriagada666-collab/GESTION_SCRAP" />
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Ejecutar Gestión de Scrap al finalizar" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+
+    <WixVariable Id="WixUILicenseRtf" Value="..\InfoSoftware.rtf" />
+    <WixVariable Id="WixUIBannerBmp" Value="..\assets\wix_banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="..\assets\wix_dialog.bmp" />
+
+    <ui:WixUI Id="WixUI_InstallDir" />
+
+    <CustomAction Id="LaunchApplication"
+                  Execute="immediate"
+                  ExeCommand=""
+                  FileRef="MainExeFile"
+                  Return="asyncNoWait" />
+
+    <UI>
+      <Publish Dialog="ExitDialog"
+               Control="Finish"
+               Event="DoAction"
+               Value="LaunchApplication"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed" />
+    </UI>
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="GestionScrap">
+        <Component Id="MainExeComp" Guid="A1B2C3D4-5E6F-4789-ABCD-112233445566">
+          <File Id="MainExeFile" Source="$(var.SourcePublishDir)\GestionScrap.exe" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="Gestión de Scrap">
+        <Component Id="StartMenuShortcutComp" Guid="B2C3D4E5-6F70-489A-BCDE-223344556677">
+          <Shortcut Id="StartMenuAppShortcut"
+                    Name="Gestión de Scrap"
+                    Description="Sistema corporativo de gestión de scrap y pesajes (.NET 10)"
+                    Target="[INSTALLFOLDER]GestionScrap.exe"
+                    WorkingDirectory="INSTALLFOLDER"
+                    Icon="AppIcon.ico" />
+          <RemoveFolder Id="RemoveApplicationProgramsFolder"
+                        Directory="ApplicationProgramsFolder"
+                        On="uninstall" />
+          <RegistryValue Root="HKCU"
+                         Key="Software\Cambiaso Hnos. S.A.C.\GestionScrap"
+                         Name="StartMenuShortcut"
+                         Type="integer"
+                         Value="1"
+                         KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="DesktopFolder">
+      <Component Id="DesktopShortcutComp" Guid="C3D4E5F6-7081-49AB-CDEF-334455667788">
+        <Shortcut Id="DesktopAppShortcut"
+                  Name="Gestión de Scrap"
+                  Description="Sistema corporativo de gestión de scrap y pesajes (.NET 10)"
+                  Target="[INSTALLFOLDER]GestionScrap.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="AppIcon.ico" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\Cambiaso Hnos. S.A.C.\GestionScrap"
+                       Name="DesktopShortcut"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+  </Package>
+</Wix>

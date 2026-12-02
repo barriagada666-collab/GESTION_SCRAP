@@ -3,7 +3,7 @@ using System.Drawing.Imaging;
 using System.Drawing.Text;
 
 string outDir = args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "assets");
-string versionText = args.Length > 1 ? args[1] : "v5.1.0";
+string versionText = args.Length > 1 ? args[1] : "v5.2.0";
 
 Directory.CreateDirectory(outDir);
 
@@ -58,10 +58,8 @@ foreach (int s in sizes)
 }
 WriteIco(Path.Combine(outDir, "app_icon.ico"), sizes, pngFrames);
 
-SaveBmp24(RenderWizardBanner(164, 314, versionText, croppedEmblem), Path.Combine(outDir, "wizard_banner.bmp"));
-SaveBmp24(RenderWizardBanner(328, 628, versionText, croppedEmblem), Path.Combine(outDir, "wizard_banner_2x.bmp"));
-SaveBmp24(RenderWizardSmall(55, 58, croppedEmblem), Path.Combine(outDir, "wizard_small.bmp"));
-SaveBmp24(RenderWizardSmall(110, 116, croppedEmblem), Path.Combine(outDir, "wizard_small_2x.bmp"));
+SaveBmp24(RenderWixDialog(493, 312, versionText, croppedEmblem), Path.Combine(outDir, "wix_dialog.bmp"));
+SaveBmp24(RenderWixBanner(493, 58, croppedEmblem), Path.Combine(outDir, "wix_banner.bmp"));
 
 Console.WriteLine($"Assets corporativos Cambiaso {versionText} generados correctamente en: {outDir}");
 return 0;
@@ -99,85 +97,87 @@ static Bitmap RenderCorporateBadge(int size, Bitmap emblem)
     return bmp;
 }
 
-static Bitmap RenderWizardBanner(int width, int height, string ver, Bitmap emblem)
+static Bitmap RenderWixDialog(int width, int height, string ver, Bitmap emblem)
 {
-    float scale = width / 164f;
     Bitmap bmp = new(width, height, PixelFormat.Format24bppRgb);
     using Graphics g = Graphics.FromImage(bmp);
     g.SmoothingMode = SmoothingMode.AntiAlias;
     g.InterpolationMode = InterpolationMode.HighQualityBicubic;
     g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+    g.Clear(Color.White);
 
-    Rectangle full = new(0, 0, width, height);
-    using (LinearGradientBrush bg = new(full, Color.FromArgb(11, 60, 93), Color.FromArgb(10, 29, 48), 95f))
+    const float sidebarW = 164f;
+    RectangleF sideRect = new(0, 0, sidebarW, height);
+    using (LinearGradientBrush bg = new(sideRect, Color.FromArgb(11, 60, 93), Color.FromArgb(10, 29, 48), 95f))
     {
-        g.FillRectangle(bg, full);
+        g.FillRectangle(bg, sideRect);
     }
 
-    // Líneas decorativas estilo industrial petróleo + dorado
-    using (Pen gridPen = new(Color.FromArgb(26, 201, 164, 110), 1f * scale))
+    using (Pen gridPen = new(Color.FromArgb(26, 201, 164, 110), 1f))
     {
-        for (int i = -60; i < height + 80; i += 24)
+        for (int i = -40; i < height + 60; i += 24)
         {
-            g.DrawLine(gridPen, 0, i * scale, width, (i + 52) * scale);
+            g.DrawLine(gridPen, 0, i, sidebarW, i + 52);
         }
     }
 
     using (SolidBrush goldAccent = new(Color.FromArgb(201, 164, 110)))
     {
-        g.FillRectangle(goldAccent, 0, 0, 5f * scale, height);
+        g.FillRectangle(goldAccent, 0, 0, 5f, height);
+        g.FillRectangle(goldAccent, sidebarW - 2f, 0, 2f, height);
     }
 
-    float badgeSize = 92f * scale;
-    float bx = (width - badgeSize) / 2f;
-    float by = 38f * scale;
+    const float badgeSize = 90f;
+    float bx = (sidebarW - badgeSize) / 2f;
     using (Bitmap badge = RenderCorporateBadge((int)badgeSize, emblem))
     {
-        g.DrawImage(badge, bx, by, badgeSize, badgeSize);
+        g.DrawImage(badge, bx, 36f, badgeSize, badgeSize);
     }
 
-    using Font titleFont = new("Segoe UI", 11f * scale, FontStyle.Bold, GraphicsUnit.Point);
-    using Font subFont = new("Segoe UI", 8.2f * scale, FontStyle.Regular, GraphicsUnit.Point);
-    using Font brandFont = new("Segoe UI", 7.8f * scale, FontStyle.Bold, GraphicsUnit.Point);
-    using Font badgeFont = new("Segoe UI", 8.5f * scale, FontStyle.Bold, GraphicsUnit.Point);
+    using Font titleFont = new("Segoe UI", 11f, FontStyle.Bold, GraphicsUnit.Point);
+    using Font subFont = new("Segoe UI", 8.2f, FontStyle.Regular, GraphicsUnit.Point);
+    using Font brandFont = new("Segoe UI", 7.8f, FontStyle.Bold, GraphicsUnit.Point);
+    using Font badgeFont = new("Segoe UI", 8.5f, FontStyle.Bold, GraphicsUnit.Point);
     using SolidBrush whiteBrush = new(Color.White);
     using SolidBrush goldBrush = new(Color.FromArgb(201, 164, 110));
     using SolidBrush mutedBrush = new(Color.FromArgb(186, 210, 228));
     using StringFormat center = new() { Alignment = StringAlignment.Center };
 
-    g.DrawString("CAMBIASO HNOS.", brandFont, goldBrush, width / 2f, 142f * scale, center);
-    g.DrawString("Gestión de\nScrap y Pesajes", titleFont, whiteBrush, width / 2f, 160f * scale, center);
-    g.DrawString("Avance · Pesajes\nCRM · Informes", subFont, mutedBrush, width / 2f, 208f * scale, center);
+    g.DrawString("CAMBIASO HNOS.", brandFont, goldBrush, sidebarW / 2f, 138f, center);
+    g.DrawString("Gestión de\nScrap y Pesajes", titleFont, whiteBrush, sidebarW / 2f, 156f, center);
+    g.DrawString("Avance · Pesajes\nCRM · Informes", subFont, mutedBrush, sidebarW / 2f, 204f, center);
 
-    RectangleF pill = new(24f * scale, 260f * scale, width - 48f * scale, 24f * scale);
-    using (GraphicsPath pillPath = RoundedRect(pill, 11f * scale))
+    RectangleF pill = new(20f, 256f, sidebarW - 40f, 24f);
+    using (GraphicsPath pillPath = RoundedRect(pill, 11f))
     using (SolidBrush pillFill = new(Color.FromArgb(14, 116, 144)))
-    using (Pen pillBorder = new(Color.FromArgb(201, 164, 110), 1f * scale))
+    using (Pen pillBorder = new(Color.FromArgb(201, 164, 110), 1f))
     {
         g.FillPath(pillFill, pillPath);
         g.DrawPath(pillBorder, pillPath);
     }
 
-    g.DrawString($"{ver} · .NET 10", badgeFont, whiteBrush, width / 2f, 264f * scale, center);
+    g.DrawString($"{ver} · .NET 10", badgeFont, whiteBrush, sidebarW / 2f, 260f, center);
     return bmp;
 }
 
-static Bitmap RenderWizardSmall(int width, int height, Bitmap emblem)
+static Bitmap RenderWixBanner(int width, int height, Bitmap emblem)
 {
     Bitmap bmp = new(width, height, PixelFormat.Format24bppRgb);
     using Graphics g = Graphics.FromImage(bmp);
     g.SmoothingMode = SmoothingMode.AntiAlias;
     g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+    g.Clear(Color.White);
 
-    Rectangle full = new(0, 0, width, height);
-    using (LinearGradientBrush bg = new(full, Color.FromArgb(14, 72, 108), Color.FromArgb(11, 37, 58), 135f))
+    using (SolidBrush topBar = new(Color.FromArgb(11, 60, 93)))
+    using (SolidBrush goldLine = new(Color.FromArgb(201, 164, 110)))
     {
-        g.FillRectangle(bg, full);
+        g.FillRectangle(topBar, 0, 0, width, 4);
+        g.FillRectangle(goldLine, 0, height - 2, width, 2);
     }
 
-    int badgeSize = (int)(Math.Min(width, height) * 0.88f);
+    const int badgeSize = 44;
     using Bitmap badge = RenderCorporateBadge(badgeSize, emblem);
-    g.DrawImage(badge, (width - badgeSize) / 2f, (height - badgeSize) / 2f, badgeSize, badgeSize);
+    g.DrawImage(badge, width - badgeSize - 10, (height - badgeSize) / 2, badgeSize, badgeSize);
     return bmp;
 }
 

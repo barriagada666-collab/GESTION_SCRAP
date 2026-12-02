@@ -39,53 +39,52 @@ Write-Host "=== 4. Ejecutando pruebas automatizadas (Release) ==="
 dotnet test GestionScrap.sln -c Release --no-build --disable-build-servers --verbosity normal
 Assert-LastExitCode "dotnet test Release"
 
-Write-Host "=== 5. Publicando binarios win-x64 (SelfContained) ==="
+Write-Host "=== 5. Publicando binarios win-x64 SelfContained Single-File (Ultracompresión) ==="
 $pubRoot = Join-Path $root "publish"
 if (Test-Path $pubRoot) { Remove-Item $pubRoot -Recurse -Force }
-$pubSc = Join-Path $pubRoot "win-x64"
+$pubMsi = Join-Path $pubRoot "win-x64-msi"
+$pubPort = Join-Path $pubRoot "win-x64-portable"
 
-dotnet publish src\GestionScrap.Desktop\GestionScrap.Desktop.csproj -c Release -r win-x64 --self-contained true --no-restore -p:DebugType=none -p:DebugSymbols=false -o $pubSc
-Assert-LastExitCode "dotnet publish SelfContained"
+# Publicación 1 (SingleFile sin doble compresión): maximiza ratio LZX sólido dentro del MSI WiX (~39 MB)
+dotnet publish src\GestionScrap.Desktop\GestionScrap.Desktop.csproj -c Release -r win-x64 --self-contained true --no-restore -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=false -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -p:SatelliteResourceLanguages=es -p:DebugType=none -p:DebugSymbols=false -o $pubMsi
+Assert-LastExitCode "dotnet publish SelfContained MSI"
+if (-not (Test-Path (Join-Path $pubMsi "GestionScrap.exe"))) { throw "Falta GestionScrap.exe en $pubMsi" }
 
-if (-not (Test-Path (Join-Path $pubSc "GestionScrap.exe"))) { throw "Falta GestionScrap.exe en $pubSc" }
+# Publicación 2 (SingleFile comprimido nativo): paquete Portable en un solo ejecutable compacto
+dotnet publish src\GestionScrap.Desktop\GestionScrap.Desktop.csproj -c Release -r win-x64 --self-contained true --no-restore -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -p:SatelliteResourceLanguages=es -p:DebugType=none -p:DebugSymbols=false -o $pubPort
+Assert-LastExitCode "dotnet publish SelfContained Portable"
+if (-not (Test-Path (Join-Path $pubPort "GestionScrap.exe"))) { throw "Falta GestionScrap.exe en $pubPort" }
 
-# Limpiar símbolos y XML docs de los directorios publicados antes de empaquetar
-Get-ChildItem -Path $pubSc -Recurse -File -Include *.pdb,*.xml | Remove-Item -Force -ErrorAction SilentlyContinue
+Get-ChildItem -Path $pubRoot -Recurse -File -Include *.pdb,*.xml | Remove-Item -Force -ErrorAction SilentlyContinue
 
 $outDir = Join-Path $root "Instalador"
+if (Test-Path $outDir) { Remove-Item (Join-Path $outDir "*") -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
-# Empaquetar versión Portable ZIP (win-x64 SelfContained)
+# Empaquetar versión Portable ZIP (1 ejecutable autocontenido win-x64)
 $portableName = "GestionScrap_Portable_v${appVersion}_win-x64.zip"
 $portablePath = Join-Path $outDir $portableName
-if (Test-Path $portablePath) { Remove-Item $portablePath -Force }
 Write-Host "=== 6. Generando paquete portable $portableName ==="
-Compress-Archive -Path (Join-Path $pubSc "*") -DestinationPath $portablePath -CompressionLevel Optimal
+Compress-Archive -Path (Join-Path $pubPort "GestionScrap.exe") -DestinationPath $portablePath -CompressionLevel Optimal -Force
 
 $artifacts = New-Object System.Collections.Generic.List[string]
 $artifacts.Add($portablePath)
 
 if (-not $SkipInstaller) {
-    $isccCmd = Get-Command "ISCC.exe" -ErrorAction SilentlyContinue
-    $cmdPath = if ($isccCmd) { $isccCmd.Source } else { $null }
-    $candidates = @(
-        "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe",
-        "C:\Program Files\Inno Setup 7\ISCC.exe",
-        "C:\Program Files (x86)\Inno Setup 7\ISCC.exe",
-        "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
-        $cmdPath
-    ) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
-    $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-    if (-not $iscc) {
-        throw "No se encontró Inno Setup 7 (ISCC.exe)."
-    }
+    Write-Host "=== 7. Compilando instalador WiX Toolset v5 MSI (Zero Dependencias + LZX High) ==="
+    $wixProj = Join-Path $root "installer\GestionScrap.Installer\GestionScrap.Installer.wixproj"
+    $wixOut = Join-Path $root "publish\wix-out"
+    if (Test-Path $wixOut) { Remove-Item $wixOut -Recurse -Force }
 
-    Write-Host "=== 7. Compilando instalador Inno Setup 7 ($iscc) ==="
-    & $iscc /Qp (Join-Path $root "installer\GestionScrap.iss")
-    Assert-LastExitCode "ISCC selfcontained"
+    dotnet restore $wixProj
+    Assert-LastExitCode "dotnet restore WiX"
+    dotnet build $wixProj -c Release -p:AppVersion=$appVersion -p:SourcePublishDir=$pubMsi -o $wixOut --no-restore --disable-build-servers
+    Assert-LastExitCode "dotnet build WiX MSI"
 
-    $scSetup = Join-Path $outDir "GestionScrap_Setup_v${appVersion}_x64_SelfContained.exe"
-    if (-not (Test-Path $scSetup)) { throw "No se generó $scSetup" }
+    $builtMsi = Join-Path $wixOut "GestionScrap_Setup_v${appVersion}_x64_SelfContained.msi"
+    $scSetup = Join-Path $outDir "GestionScrap_Setup_v${appVersion}_x64_SelfContained.msi"
+    if (-not (Test-Path $builtMsi)) { throw "No se generó $builtMsi" }
+    Copy-Item $builtMsi $scSetup -Force
 
     $artifacts.Insert(0, $scSetup)
 }

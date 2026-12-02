@@ -29,7 +29,7 @@ public static class AppMetadata
             }
 
             Version? asmVer = typeof(AppMetadata).Assembly.GetName().Version;
-            return asmVer is not null ? $"{asmVer.Major}.{asmVer.Minor}.{asmVer.Build}" : "5.1.0";
+            return asmVer is not null ? $"{asmVer.Major}.{asmVer.Minor}.{asmVer.Build}" : "5.2.0";
         }
     }
 
