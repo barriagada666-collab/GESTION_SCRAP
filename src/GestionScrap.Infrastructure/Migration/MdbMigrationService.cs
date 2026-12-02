@@ -34,8 +34,7 @@ public sealed class MdbMigrationService(IScrapRepository repository) : IMdbMigra
         "PESAJE_PLACILLA"
     ];
 
-    public async Task<(int PesajesImported, int ClientesImported, int ProductosImported, IReadOnlyList<string> Warnings)>
-        ImportFromMdbAsync(string mdbPath, string usuario, CancellationToken ct = default)
+    public async Task<MdbExtractPackage> ExtractMdbPackageAsync(string mdbPath, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(mdbPath) || !File.Exists(mdbPath))
         {
@@ -63,18 +62,9 @@ public sealed class MdbMigrationService(IScrapRepository repository) : IMdbMigra
         CollectProductos(extracted, "PRODUCTO_GRUPOTHNO", productos);
         CollectProductos(extracted, "PRODUCTOS_CONS", productos);
 
-        if (productos.Count > 0)
-        {
-            await _repository.UpsertProductosAsync(productos.Values, usuario, ct).ConfigureAwait(false);
-        }
-
         Dictionary<string, Cliente> clientes = new(StringComparer.OrdinalIgnoreCase);
         CollectClientes(extracted, "CLIENTES", Planta.Santiago, clientes);
         CollectClientes(extracted, "CLIENTES_PLACILLA", Planta.Placilla, clientes);
-        if (clientes.Count > 0)
-        {
-            await _repository.UpsertClientesAsync(clientes.Values, usuario, ct).ConfigureAwait(false);
-        }
 
         IReadOnlyList<MaterialGroupNode> nodes = await _repository.GetMaterialNodesAsync(ct).ConfigureAwait(false);
         Dictionary<string, string> prodGroups = BusinessRules.BuildProductToRootGroupMap(nodes);
@@ -83,29 +73,43 @@ public sealed class MdbMigrationService(IScrapRepository repository) : IMdbMigra
             prodGroups.TryAdd(pr.Codigo, pr.Grupo);
         }
 
-        int totalLeidos = 0;
+        List<Pesaje> allPesajes = [];
+        AppendMappedPlantPesajes(extracted, "PESAJE_PLACILLA_2", Planta.Placilla, prodGroups, allPesajes);
+        AppendMappedPlantPesajes(extracted, "PESAJE_SANTIAGO", Planta.Santiago, prodGroups, allPesajes);
+        AppendMappedPlantPesajes(extracted, "PESAJE_TALCAHUANO", Planta.Talcahuano, prodGroups, allPesajes);
+
+        if (allPesajes.Count == 0 && extracted.ContainsKey("PESAJE_PLACILLA"))
+        {
+            AppendMappedPlantPesajes(extracted, "PESAJE_PLACILLA", Planta.Placilla, prodGroups, allPesajes);
+        }
+
+        string status = $"Extracción Access completada ({Path.GetFileName(mdbPath)}): {allPesajes.Count:N0} pesajes, {clientes.Count:N0} clientes y {productos.Count:N0} productos.";
+        return new MdbExtractPackage(allPesajes, [.. clientes.Values], [.. productos.Values], warnings, status);
+    }
+
+    public async Task<(int PesajesImported, int ClientesImported, int ProductosImported, IReadOnlyList<string> Warnings)>
+        ImportFromMdbAsync(string mdbPath, string usuario, CancellationToken ct = default)
+    {
+        MdbExtractPackage pkg = await ExtractMdbPackageAsync(mdbPath, ct).ConfigureAwait(false);
+
+        if (pkg.Productos.Count > 0)
+        {
+            await _repository.UpsertProductosAsync(pkg.Productos, usuario, ct).ConfigureAwait(false);
+        }
+
+        if (pkg.Clientes.Count > 0)
+        {
+            await _repository.UpsertClientesAsync(pkg.Clientes, usuario, ct).ConfigureAwait(false);
+        }
+
         int totalPesajes = 0;
         int totalDuplicados = 0;
-        long totalKilos = 0;
-
-        async Task MergePlantAsync(string table, Planta pl)
+        if (pkg.Pesajes.Count > 0)
         {
-            (int read, int imp, int dup, long kg) = await ImportPlantPesajesAsync(extracted, table, pl, prodGroups, usuario, ct).ConfigureAwait(false);
-            totalLeidos += read;
-            totalPesajes += imp;
-            totalDuplicados += dup;
-            totalKilos += kg;
+            (totalPesajes, _, totalDuplicados) = await _repository.ImportPesajesWithModeAsync(pkg.Pesajes, updateDifferences: false, usuario, ct).ConfigureAwait(false);
         }
 
-        await MergePlantAsync("PESAJE_PLACILLA_2", Planta.Placilla).ConfigureAwait(false);
-        await MergePlantAsync("PESAJE_SANTIAGO", Planta.Santiago).ConfigureAwait(false);
-        await MergePlantAsync("PESAJE_TALCAHUANO", Planta.Talcahuano).ConfigureAwait(false);
-
-        if (totalLeidos == 0 && extracted.ContainsKey("PESAJE_PLACILLA"))
-        {
-            await MergePlantAsync("PESAJE_PLACILLA", Planta.Placilla).ConfigureAwait(false);
-        }
-
+        long totalKilos = pkg.Pesajes.Sum(p => (long)p.PesoNeto);
         await _repository.AddImportHistoryAsync(new ImportacionHistorial
         {
             Usuario = usuario,
@@ -114,14 +118,14 @@ public sealed class MdbMigrationService(IScrapRepository repository) : IMdbMigra
             PlantaDestino = "Multi-Planta Access",
             DestinoDetalle = _repository.DatabasePath,
             RangoFiltro = "Todo el historial",
-            LeidosOrigen = totalLeidos,
+            LeidosOrigen = pkg.Pesajes.Count,
             ImportadosNuevos = totalPesajes,
             DuplicadosOmitidos = totalDuplicados,
-            ClientesSincronizados = clientes.Count,
-            ProductosSincronizados = productos.Count,
+            ClientesSincronizados = pkg.Clientes.Count,
+            ProductosSincronizados = pkg.Productos.Count,
             KilosImportados = totalKilos,
             Estado = totalPesajes > 0 ? "COMPLETADA" : "SIN NOVEDADES",
-            Observacion = warnings.Count > 0 ? string.Join(" | ", warnings.Take(2)) : "Migración Access completada"
+            Observacion = pkg.Warnings.Count > 0 ? string.Join(" | ", pkg.Warnings.Take(2)) : "Migración Access completada"
         }, ct).ConfigureAwait(false);
 
         await _repository.AddAuditLogAsync(new AuditLogEntry
@@ -129,26 +133,24 @@ public sealed class MdbMigrationService(IScrapRepository repository) : IMdbMigra
             Usuario = usuario,
             Accion = "MIGRACION_MDB",
             Entidad = "ACCESS",
-            Detalle = $"Migración desde '{Path.GetFileName(mdbPath)}': {totalPesajes} pesajes, {clientes.Count} clientes, {productos.Count} productos."
+            Detalle = $"Migración desde '{Path.GetFileName(mdbPath)}': {totalPesajes} pesajes, {pkg.Clientes.Count} clientes, {pkg.Productos.Count} productos."
         }, ct).ConfigureAwait(false);
 
-        return (totalPesajes, clientes.Count, productos.Count, warnings);
+        return (totalPesajes, pkg.Clientes.Count, pkg.Productos.Count, pkg.Warnings);
     }
 
-    private async Task<(int ReadCount, int ImportedCount, int DuplicatesCount, long Kilos)> ImportPlantPesajesAsync(
+    private static void AppendMappedPlantPesajes(
         Dictionary<string, List<Dictionary<string, object?>>> data,
         string tableName,
         Planta planta,
         Dictionary<string, string> groups,
-        string usuario,
-        CancellationToken ct)
+        List<Pesaje> target)
     {
         if (!data.TryGetValue(tableName, out List<Dictionary<string, object?>>? rows) || rows.Count == 0)
         {
-            return (0, 0, 0, 0);
+            return;
         }
 
-        List<Pesaje> list = new(rows.Count);
         foreach (Dictionary<string, object?> row in rows)
         {
             long folio = GetLong(row, "FOLIO");
@@ -177,7 +179,7 @@ public sealed class MdbMigrationService(IScrapRepository repository) : IMdbMigra
                 : BusinessRules.ClassifyProductoDefaultGroup(cod, nomProd);
 
             TipoPesaje tipo = TipoPesajeExtensions.FromLegacyValue(tipoStr);
-            list.Add(new Pesaje
+            target.Add(new Pesaje
             {
                 Folio = folio,
                 Planta = planta,
@@ -202,9 +204,6 @@ public sealed class MdbMigrationService(IScrapRepository repository) : IMdbMigra
                 EsTraslado = tipo != TipoPesaje.RecepcionCarga
             });
         }
-
-        (int imported, int duplicates) = await _repository.ImportPesajesAsync(list, planta, usuario, ct).ConfigureAwait(false);
-        return (list.Count, imported, duplicates, list.Sum(p => (long)p.PesoNeto));
     }
 
     private static void CollectProductos(

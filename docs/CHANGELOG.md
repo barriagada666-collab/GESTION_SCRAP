@@ -1,5 +1,16 @@
 # Historial de Cambios (Changelog) · Gestión de Scrap
 
+## [6.1.0] — 2026-12-02 — Importador con Análisis de Diferencias vs SQLite, Carga Incremental y Limpieza desde Cero (Firebird y Access)
+
+### Importador BD (`Ctrl+7`), Comparador y Limpieza Controlada
+- **Detección Previa de Diferencias vs SQLite ([ScrapApplicationService.cs](../src/GestionScrap.Application/Services/ScrapApplicationService.cs), [BusinessRules.cs](../src/GestionScrap.Application/Services/BusinessRules.cs)):** Ambos orígenes (**Firebird `WMDBSPC.GDB`/`PWAREHOUSE.FDB`** y **Access `.mdb`/`.accdb`**) comparan registros sin escribir en SQLite (`Ver Diferencias`), identificando **`NUEVO`**, **`DIFERENCIA`** (detalle campo-a-campo en bruto, tara, neto, producto, patente, RUT, cliente, fecha/hora y guía), **`IGUAL`** y registros huérfanos **`Solo en SQLite`**, junto a altas/cambios en clientes y productos.
+- **Carga Incremental Inteligente ([SqliteScrapRepository.cs](../src/GestionScrap.Infrastructure/Persistence/SqliteScrapRepository.cs)):** Inserta registros nuevos y, cuando se activa **`Actualizar diferencias (Incremental)`**, actualiza registros modificados mediante `ImportPesajesWithModeAsync` protegiendo intactos los pesajes con movimientos de inventario ERP activos o ajustes manuales autorizados.
+- **Limpiar e Importar desde Cero (`LimpiarTablasDialog` + `CleanDatabaseAsync`):** Valida y extrae primero desde Firebird/Access en memoria antes de tocar SQLite; solicita confirmación segura (`"ELIMINAR"`) y permiso **`MantenimientoBaseDatos`** para ejecutar alcances **`SoloPesajesPlantaActual`**, **`TodosLosPesajes`** o **`BaseOperacionalCompleta`** (preservando siempre `usuarios`, `role_profiles`, `tipos_pesaje_config`, `material_group_nodes` y `audit_log`).
+- **Paridad Completa Firebird + Access + Control ([ImportadorControl.cs](../src/GestionScrap.Desktop/Controls/ImportadorControl.cs), [MdbMigrationService.cs](../src/GestionScrap.Infrastructure/Migration/MdbMigrationService.cs)):** Extracto independiente en memoria `ExtractMdbPackageAsync`, grilla de diferencias coloreada y exportable también en Access `.mdb`/`.accdb`, filtro `Solo nuevos y diferencias` y botón directo **`Limpiar SQLite...`** en la subpestaña Control.
+- **Calidad y Empaquetado `v6.1.0`:** Suite ampliada a **`41/41` pruebas `xUnit` exitosas** (nueva cobertura E2E de diferencias, incrementalidad, protección ERP y limpieza segura en Firebird/Access + auditoría STA en `ImportadorControl` a `1280x760`/`1180x720`), `0` errores, `0` advertencias, MSI `WiX Toolset v5.0.2` (`LZX High`, `41.758.720` bytes / `39,82 MiB`) y Portable ZIP (`49.190.144` bytes / `46,91 MiB`).
+
+---
+
 ## [6.0.0] — 2026-12-02 — Auditoría Integral de Negocio, Velocidad UI, SQLite v4 y Empaquetado Zero Dependencias Optimizado
 
 ### Lógica de Negocio, Cálculos, Validaciones y Seguridad

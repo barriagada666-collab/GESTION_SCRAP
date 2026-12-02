@@ -264,9 +264,12 @@ public sealed class BusinessRulesAndSecurityTests
         public Task SwapMaterialNodeOrderAsync(long nodeId, bool moveUp, string usuario, CancellationToken ct = default) => Task.CompletedTask;
         public Task DeleteMaterialNodeAsync(long nodeId, bool deleteSubtree, string usuario, CancellationToken ct = default) => Task.CompletedTask;
         public Task<(int Imported, int Duplicates)> ImportPesajesAsync(IEnumerable<Pesaje> pesajes, Planta planta, string usuario, CancellationToken ct = default) => Task.FromResult((0, 0));
+        public Task<(int Imported, int Updated, int Duplicates)> ImportPesajesWithModeAsync(IEnumerable<Pesaje> pesajes, bool updateDifferences, string usuario, CancellationToken ct = default) => Task.FromResult((0, 0, 0));
         public Task UpsertClientesAsync(IEnumerable<Cliente> clientes, string usuario, CancellationToken ct = default) => Task.CompletedTask;
         public Task UpsertProductosAsync(IEnumerable<Producto> productos, string usuario, CancellationToken ct = default) => Task.CompletedTask;
         public Task<int> PurgeAllPesajesAsync(string usuario, CancellationToken ct = default) => Task.FromResult(0);
+        public Task<SqliteCleanResult> CleanDatabaseAsync(SqliteCleanScope scope, Planta? planta, string usuario, CancellationToken ct = default) =>
+            Task.FromResult(new SqliteCleanResult(scope, planta, 0, 0, 0, 0, 0, 0, 0, 0));
         public Task<IReadOnlyList<AuditLogEntry>> GetAuditLogsAsync(int limit = 500, string? accion = null, string? usuario = null, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<AuditLogEntry>>([]);
         public Task AddAuditLogAsync(AuditLogEntry entry, CancellationToken ct = default) => Task.CompletedTask;
         public Task<IReadOnlyList<ImportacionHistorial>> GetImportHistoryAsync(int limit = 200, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<ImportacionHistorial>>([]);

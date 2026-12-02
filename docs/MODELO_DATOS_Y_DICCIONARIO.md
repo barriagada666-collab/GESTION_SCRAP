@@ -1,4 +1,4 @@
-# Modelo de Datos, Diccionario de Campos y Reglas de Pesaje · Gestión de Scrap v6.0.0
+# Modelo de Datos, Diccionario de Campos y Reglas de Pesaje · Gestión de Scrap v6.1.0
 
 ## 1. Modelo Entidad-Relación (SQLite WAL · Esquema `v4`)
 

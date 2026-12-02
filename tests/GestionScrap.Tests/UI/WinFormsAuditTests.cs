@@ -339,6 +339,11 @@ public sealed class WinFormsAuditTests
                     {
                         tab.Size = new Size(1280, 760);
                         AssertAllButtonsAndLayoutValid(tab, tab.GetType().Name);
+                        if (tab is ImportadorControl)
+                        {
+                            tab.Size = new Size(1180, 720);
+                            AssertAllButtonsAndLayoutValid(tab, $"{tab.GetType().Name}_MinSize");
+                        }
                     }
                 }
 
@@ -354,6 +359,7 @@ public sealed class WinFormsAuditTests
                     new CambiarPasswordDialog(auth),
                     new ConfiguracionDbDialog(store, settings, app),
                     new LimpiarTablasDialog(app),
+                    new LimpiarTablasDialog(app, Planta.Placilla, true, true, "Origen validado para limpieza previa."),
                     new MaterialNodeEditorDialog(NodoGrupoTipo.CarpetaGrupo, null, "Raíz Principal", prods),
                     new MaterialNodeEditorDialog(NodoGrupoTipo.ProductoAsignado, nodes[0].Id, nodes[0].Nombre, prods),
                     new MoverNodoDialog(nodes[^1], nodes),

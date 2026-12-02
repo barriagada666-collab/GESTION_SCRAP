@@ -110,6 +110,25 @@ public sealed record FirebirdExtractPackage(
     bool UsedSimulatedFallback,
     string StatusMessage);
 
+public sealed record MdbExtractPackage(
+    IReadOnlyList<Pesaje> Pesajes,
+    IReadOnlyList<Cliente> Clientes,
+    IReadOnlyList<Producto> Productos,
+    IReadOnlyList<string> Warnings,
+    string StatusMessage);
+
+public sealed record SqliteCleanResult(
+    SqliteCleanScope Scope,
+    Planta? Planta,
+    int PesajesDeleted,
+    int ClientesDeleted,
+    int ProductosDeleted,
+    int VehiculosDeleted,
+    int OperacionesDeleted,
+    int MovimientosDeleted,
+    int DocumentosDeleted,
+    int HistorialImportDeleted);
+
 /// <summary>
 /// Carga útil flexible para exportar análisis personalizados, resúmenes o selecciones específicas de filas.
 /// </summary>

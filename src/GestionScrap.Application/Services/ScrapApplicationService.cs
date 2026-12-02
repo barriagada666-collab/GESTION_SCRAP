@@ -654,7 +654,138 @@ public sealed class ScrapApplicationService(
         bool excluirCeroKg,
         CancellationToken ct = default)
     {
+        ImportExecutionResultDto r = await ImportFirebirdPackageCoreAsync(
+            planta, package, sourceEndpoint, rangoFiltro, excluirCeroKg, SqliteCleanScope.Ninguno, false, null, ct).ConfigureAwait(false);
+        return (r.ImportedPesajes, r.DuplicatesSkipped, r.ClientesSynced, r.ProductosSynced);
+    }
+
+    public async Task<FirebirdDiffPreviewDto> AnalyzeFirebirdDiffAsync(
+        FirebirdPlantaEndpoint endpoint,
+        DateOnly? desde,
+        DateOnly? hasta,
+        bool allowFallbackDemo,
+        bool excluirCeroKg,
+        CancellationToken ct = default)
+    {
         _auth.EnsurePermission(PermisoSistema.ImportarDatos);
+        if (desde.HasValue && hasta.HasValue)
+        {
+            ValidateDateRange(desde.Value, hasta.Value);
+        }
+
+        FirebirdExtractPackage package = await _firebird.QueryRemotePackageAsync(endpoint, desde, hasta, allowFallbackDemo, ct).ConfigureAwait(false);
+        return await AnalyzeFirebirdPackageDiffAsync(package, endpoint, desde, hasta, excluirCeroKg, ct).ConfigureAwait(false);
+    }
+
+    public async Task<FirebirdDiffPreviewDto> AnalyzeFirebirdPackageDiffAsync(
+        FirebirdExtractPackage package,
+        FirebirdPlantaEndpoint endpoint,
+        DateOnly? desde,
+        DateOnly? hasta,
+        bool excluirCeroKg,
+        CancellationToken ct = default)
+    {
+        _auth.EnsurePermission(PermisoSistema.ImportarDatos);
+        IReadOnlyList<MaterialGroupNode> nodes = await _repository.GetMaterialNodesAsync(ct).ConfigureAwait(false);
+        Dictionary<string, string> groups = BusinessRules.BuildProductToRootGroupMap(nodes);
+
+        IEnumerable<FirebirdRemotePesaje> filteredRaw = FilterFirebirdPesajes(package.Pesajes, excluirCeroKg);
+        List<Pesaje> mapped = [];
+        Dictionary<(Planta, long, TimeOnly), string> rawTipos = [];
+
+        foreach (FirebirdRemotePesaje raw in filteredRaw)
+        {
+            Pesaje p = BusinessRules.MapRemoteToPesaje(raw, endpoint.Planta, groups);
+            mapped.Add(p);
+            rawTipos.TryAdd(BusinessRules.BuildPesajeImportKey(p), raw.TipoPesajeRaw);
+        }
+
+        string origen = $"{endpoint.ServidorIp}:{endpoint.Puerto} · {endpoint.RutaArchivo} ({endpoint.Planta.ToShortTitle()})";
+        ImportDiffAnalysisDto analysis = await BuildImportDiffAnalysisAsync(
+            mapped,
+            package.Clientes,
+            package.Productos,
+            [endpoint.Planta],
+            desde,
+            hasta,
+            origen,
+            [package.StatusMessage],
+            rawTipos,
+            ct).ConfigureAwait(false);
+
+        return new FirebirdDiffPreviewDto(package, analysis);
+    }
+
+    public Task<ImportExecutionResultDto> ImportFirebirdWithOptionsAsync(
+        Planta planta,
+        FirebirdExtractPackage? preExtractedPackage,
+        FirebirdPlantaEndpoint endpoint,
+        DateOnly? desde,
+        DateOnly? hasta,
+        bool allowFallbackDemo,
+        bool excluirCeroKg,
+        SqliteCleanScope cleanScope,
+        bool updateDifferences,
+        string? cleanConfirmationPhrase = null,
+        CancellationToken ct = default) =>
+        ImportFirebirdWithOptionsCoreAsync(
+            planta, preExtractedPackage, endpoint, desde, hasta, allowFallbackDemo,
+            excluirCeroKg, cleanScope, updateDifferences, cleanConfirmationPhrase, ct);
+
+    private async Task<ImportExecutionResultDto> ImportFirebirdWithOptionsCoreAsync(
+        Planta planta,
+        FirebirdExtractPackage? preExtractedPackage,
+        FirebirdPlantaEndpoint endpoint,
+        DateOnly? desde,
+        DateOnly? hasta,
+        bool allowFallbackDemo,
+        bool excluirCeroKg,
+        SqliteCleanScope cleanScope,
+        bool updateDifferences,
+        string? cleanConfirmationPhrase,
+        CancellationToken ct)
+    {
+        _auth.EnsurePermission(PermisoSistema.ImportarDatos);
+        if (cleanScope != SqliteCleanScope.Ninguno)
+        {
+            _auth.EnsurePermission(PermisoSistema.MantenimientoBaseDatos);
+            ValidateCleanConfirmation(cleanConfirmationPhrase);
+        }
+
+        if (desde.HasValue && hasta.HasValue)
+        {
+            ValidateDateRange(desde.Value, hasta.Value);
+        }
+
+        // Extraer y validar origen ANTES de limpiar SQLite para no dejar la BD vacía si falla la red
+        FirebirdExtractPackage package = preExtractedPackage
+            ?? await _firebird.QueryRemotePackageAsync(endpoint, desde, hasta, allowFallbackDemo, ct).ConfigureAwait(false);
+
+        string rango = desde.HasValue && hasta.HasValue ? $"{desde.Value:dd/MM/yyyy} - {hasta.Value:dd/MM/yyyy}" : "Todo el historial";
+        return await ImportFirebirdPackageCoreAsync(
+            planta, package, endpoint, rango, excluirCeroKg, cleanScope, updateDifferences, cleanConfirmationPhrase, ct).ConfigureAwait(false);
+    }
+
+    private async Task<ImportExecutionResultDto> ImportFirebirdPackageCoreAsync(
+        Planta planta,
+        FirebirdExtractPackage package,
+        FirebirdPlantaEndpoint? sourceEndpoint,
+        string rangoFiltro,
+        bool excluirCeroKg,
+        SqliteCleanScope cleanScope,
+        bool updateDifferences,
+        string? cleanConfirmationPhrase,
+        CancellationToken ct)
+    {
+        _auth.EnsurePermission(PermisoSistema.ImportarDatos);
+
+        SqliteCleanResult? cleanRes = null;
+        if (cleanScope != SqliteCleanScope.Ninguno)
+        {
+            _auth.EnsurePermission(PermisoSistema.MantenimientoBaseDatos);
+            ValidateCleanConfirmation(cleanConfirmationPhrase);
+            cleanRes = await _repository.CleanDatabaseAsync(cleanScope, planta, Actor, ct).ConfigureAwait(false);
+        }
 
         if (package.Clientes.Count > 0)
         {
@@ -669,17 +800,20 @@ public sealed class ScrapApplicationService(
         IReadOnlyList<MaterialGroupNode> nodes = await _repository.GetMaterialNodesAsync(ct).ConfigureAwait(false);
         Dictionary<string, string> groups = BusinessRules.BuildProductToRootGroupMap(nodes);
 
-        IEnumerable<FirebirdRemotePesaje> rawList = excluirCeroKg
-            ? package.Pesajes.Where(r => (r.PesoNeto > 0 ? r.PesoNeto : Math.Max(0, r.PesoBruto - r.PesoTara)) > 0)
-            : package.Pesajes;
-
+        IEnumerable<FirebirdRemotePesaje> rawList = FilterFirebirdPesajes(package.Pesajes, excluirCeroKg);
         List<Pesaje> mapped = [.. rawList.Select(r => BusinessRules.MapRemoteToPesaje(r, planta, groups))];
-        (int imported, int duplicates) = await _repository.ImportPesajesAsync(mapped, planta, Actor, ct).ConfigureAwait(false);
+
+        bool effectiveUpdate = updateDifferences && cleanScope == SqliteCleanScope.Ninguno;
+        (int imported, int updated, int duplicates) = await _repository.ImportPesajesWithModeAsync(mapped, effectiveUpdate, Actor, ct).ConfigureAwait(false);
 
         long kilosTotal = mapped.Sum(p => (long)p.PesoNeto);
         string origenStr = sourceEndpoint is not null
             ? $"{sourceEndpoint.ServidorIp}:{sourceEndpoint.Puerto} · {sourceEndpoint.RutaArchivo}"
             : $"Firebird ({planta.ToShortTitle()})";
+
+        string modeTag = cleanRes is not null
+            ? $"[DESDE CERO: {cleanRes.Scope.ToDisplayName()}] "
+            : effectiveUpdate ? "[INCREMENTAL + ACT. DIFERENCIAS] " : "[INCREMENTAL] ";
 
         await _repository.AddImportHistoryAsync(new ImportacionHistorial
         {
@@ -695,11 +829,15 @@ public sealed class ScrapApplicationService(
             ClientesSincronizados = package.Clientes.Count,
             ProductosSincronizados = package.Productos.Count,
             KilosImportados = kilosTotal,
-            Estado = imported > 0 ? "COMPLETADA" : "SIN NOVEDADES",
-            Observacion = package.StatusMessage
+            Estado = (imported + updated) > 0 ? "COMPLETADA" : "SIN NOVEDADES",
+            Observacion = $"{modeTag}Act={updated} | {package.StatusMessage}"
         }, ct).ConfigureAwait(false);
 
-        return (imported, duplicates, package.Clientes.Count, package.Productos.Count);
+        string summary = BuildExecutionSummaryText(
+            origenStr, $"SQLite [{planta.ToShortTitle()}]",
+            imported, updated, duplicates, package.Clientes.Count, package.Productos.Count, cleanRes);
+
+        return new ImportExecutionResultDto(imported, updated, duplicates, package.Clientes.Count, package.Productos.Count, kilosTotal, cleanRes, summary);
     }
 
     public async Task<(FirebirdExtractPackage Package, int ImportedPesajes, int Duplicates, int ClientesUpserted, int ProductosUpserted)>
@@ -719,8 +857,133 @@ public sealed class ScrapApplicationService(
 
         FirebirdExtractPackage package = await _firebird.QueryRemotePackageAsync(endpoint, desde, hasta, allowFallbackDemo, ct).ConfigureAwait(false);
         string rango = desde.HasValue && hasta.HasValue ? $"{desde.Value:dd/MM/yyyy} - {hasta.Value:dd/MM/yyyy}" : "Todo el historial";
-        var res = await ImportFirebirdPackageAsync(endpoint.Planta, package, endpoint, rango, excluirCeroKg, ct).ConfigureAwait(false);
-        return (package, res.ImportedPesajes, res.Duplicates, res.ClientesUpserted, res.ProductosUpserted);
+        ImportExecutionResultDto res = await ImportFirebirdPackageCoreAsync(
+            endpoint.Planta, package, endpoint, rango, excluirCeroKg, SqliteCleanScope.Ninguno, false, null, ct).ConfigureAwait(false);
+        return (package, res.ImportedPesajes, res.DuplicatesSkipped, res.ClientesSynced, res.ProductosSynced);
+    }
+
+    public async Task<AccessDiffPreviewDto> AnalyzeAccessMdbDiffAsync(
+        string mdbPath,
+        bool excluirCeroKg,
+        CancellationToken ct = default)
+    {
+        _auth.EnsurePermission(PermisoSistema.ImportarDatos);
+        MdbExtractPackage pkg = await _mdbMigration.ExtractMdbPackageAsync(mdbPath, ct).ConfigureAwait(false);
+        return await AnalyzeAccessPackageDiffAsync(pkg, mdbPath, excluirCeroKg, ct).ConfigureAwait(false);
+    }
+
+    public async Task<AccessDiffPreviewDto> AnalyzeAccessPackageDiffAsync(
+        MdbExtractPackage pkg,
+        string mdbPath,
+        bool excluirCeroKg,
+        CancellationToken ct = default)
+    {
+        _auth.EnsurePermission(PermisoSistema.ImportarDatos);
+        List<Pesaje> filtered = FilterDomainPesajes(pkg.Pesajes, excluirCeroKg);
+        Planta[] scopedPlants = filtered.Count > 0
+            ? [.. filtered.Select(p => p.Planta).Distinct()]
+            : [Planta.Placilla, Planta.Santiago, Planta.Talcahuano];
+
+        ImportDiffAnalysisDto analysis = await BuildImportDiffAnalysisAsync(
+            filtered,
+            pkg.Clientes,
+            pkg.Productos,
+            scopedPlants,
+            null,
+            null,
+            mdbPath,
+            pkg.Warnings,
+            null,
+            ct).ConfigureAwait(false);
+
+        return new AccessDiffPreviewDto(pkg, analysis);
+    }
+
+    public async Task<ImportExecutionResultDto> ImportAccessMdbWithOptionsAsync(
+        string mdbPath,
+        MdbExtractPackage? preExtractedPackage,
+        bool excluirCeroKg,
+        SqliteCleanScope cleanScope,
+        bool updateDifferences,
+        string? cleanConfirmationPhrase = null,
+        CancellationToken ct = default)
+    {
+        _auth.EnsurePermission(PermisoSistema.ImportarDatos);
+        if (cleanScope != SqliteCleanScope.Ninguno)
+        {
+            _auth.EnsurePermission(PermisoSistema.MantenimientoBaseDatos);
+            ValidateCleanConfirmation(cleanConfirmationPhrase);
+        }
+
+        // Extraer origen MDB ANTES de limpiar SQLite
+        MdbExtractPackage pkg = preExtractedPackage
+            ?? await _mdbMigration.ExtractMdbPackageAsync(mdbPath, ct).ConfigureAwait(false);
+
+        List<Pesaje> filteredPesajes = FilterDomainPesajes(pkg.Pesajes, excluirCeroKg);
+
+        SqliteCleanResult? cleanRes = null;
+        if (cleanScope != SqliteCleanScope.Ninguno)
+        {
+            SqliteCleanScope effectiveScope = cleanScope == SqliteCleanScope.SoloPesajesPlantaActual
+                ? SqliteCleanScope.TodosLosPesajes
+                : cleanScope;
+            cleanRes = await _repository.CleanDatabaseAsync(effectiveScope, null, Actor, ct).ConfigureAwait(false);
+        }
+
+        if (pkg.Productos.Count > 0)
+        {
+            await _repository.UpsertProductosAsync(pkg.Productos, Actor, ct).ConfigureAwait(false);
+        }
+
+        if (pkg.Clientes.Count > 0)
+        {
+            await _repository.UpsertClientesAsync(pkg.Clientes, Actor, ct).ConfigureAwait(false);
+        }
+
+        bool effectiveUpdate = updateDifferences && cleanScope == SqliteCleanScope.Ninguno;
+        int imported = 0, updated = 0, duplicates = 0;
+        if (filteredPesajes.Count > 0)
+        {
+            (imported, updated, duplicates) = await _repository.ImportPesajesWithModeAsync(filteredPesajes, effectiveUpdate, Actor, ct).ConfigureAwait(false);
+        }
+
+        long kilosTotal = filteredPesajes.Sum(p => (long)p.PesoNeto);
+        string modeTag = cleanRes is not null
+            ? $"[DESDE CERO: {cleanRes.Scope.ToDisplayName()}] "
+            : effectiveUpdate ? "[INCREMENTAL + ACT. DIFERENCIAS] " : "[INCREMENTAL] ";
+        string baseObs = pkg.Warnings.Count > 0 ? string.Join(" | ", pkg.Warnings.Take(2)) : "Migración Access completada";
+
+        await _repository.AddImportHistoryAsync(new ImportacionHistorial
+        {
+            Usuario = Actor,
+            TipoOrigen = "Access MDB",
+            OrigenDetalle = mdbPath,
+            PlantaDestino = "Multi-Planta Access",
+            DestinoDetalle = _repository.DatabasePath,
+            RangoFiltro = "Todo el historial",
+            LeidosOrigen = filteredPesajes.Count,
+            ImportadosNuevos = imported,
+            DuplicadosOmitidos = duplicates,
+            ClientesSincronizados = pkg.Clientes.Count,
+            ProductosSincronizados = pkg.Productos.Count,
+            KilosImportados = kilosTotal,
+            Estado = (imported + updated) > 0 ? "COMPLETADA" : "SIN NOVEDADES",
+            Observacion = $"{modeTag}Act={updated} | {baseObs}"
+        }, ct).ConfigureAwait(false);
+
+        await _repository.AddAuditLogAsync(new AuditLogEntry
+        {
+            Usuario = Actor,
+            Accion = "MIGRACION_MDB",
+            Entidad = "ACCESS",
+            Detalle = $"{modeTag}Migración desde '{Path.GetFileName(mdbPath)}': {imported} nuevos, {updated} actualizados, {duplicates} omitidos, {pkg.Clientes.Count} clientes, {pkg.Productos.Count} productos."
+        }, ct).ConfigureAwait(false);
+
+        string summary = BuildExecutionSummaryText(
+            mdbPath, "SQLite (Multi-Planta Access)",
+            imported, updated, duplicates, pkg.Clientes.Count, pkg.Productos.Count, cleanRes);
+
+        return new ImportExecutionResultDto(imported, updated, duplicates, pkg.Clientes.Count, pkg.Productos.Count, kilosTotal, cleanRes, summary);
     }
 
     public async Task<(int PesajesImported, int ClientesImported, int ProductosImported, IReadOnlyList<string> Warnings)>
@@ -728,6 +991,235 @@ public sealed class ScrapApplicationService(
     {
         _auth.EnsurePermission(PermisoSistema.ImportarDatos);
         return await _mdbMigration.ImportFromMdbAsync(mdbPath, Actor, ct).ConfigureAwait(false);
+    }
+
+    private async Task<ImportDiffAnalysisDto> BuildImportDiffAnalysisAsync(
+        List<Pesaje> incomingPesajes,
+        IReadOnlyList<Cliente> sourceClientes,
+        IReadOnlyList<Producto> sourceProductos,
+        IReadOnlyCollection<Planta> scopedPlants,
+        DateOnly? desde,
+        DateOnly? hasta,
+        string origenDescripcion,
+        IReadOnlyList<string> warnings,
+        Dictionary<(Planta, long, TimeOnly), string>? rawTipoByKey,
+        CancellationToken ct)
+    {
+        List<Pesaje> existingPesajes = [];
+        foreach (Planta pl in scopedPlants.Distinct())
+        {
+            IReadOnlyList<Pesaje> plRows = await _repository.GetPesajesAsync(pl, desde, hasta, ct).ConfigureAwait(false);
+            existingPesajes.AddRange(plRows);
+        }
+
+        IReadOnlyList<Cliente> existingClientes = await _repository.GetClientesAsync(null, ct).ConfigureAwait(false);
+        IReadOnlyList<Producto> existingProductos = await _repository.GetProductosAsync(ct).ConfigureAwait(false);
+
+        Dictionary<(Planta, long, TimeOnly), Pesaje> existingMap = [];
+        foreach (Pesaje ex in existingPesajes)
+        {
+            existingMap.TryAdd(BusinessRules.BuildPesajeImportKey(ex), ex);
+        }
+
+        Dictionary<string, Cliente> existingClientesMap = new(StringComparer.OrdinalIgnoreCase);
+        foreach (Cliente c in existingClientes)
+        {
+            string key = string.IsNullOrWhiteSpace(c.RutClave) ? c.Rut.Trim() : c.RutClave;
+            if (!string.IsNullOrWhiteSpace(key))
+            {
+                existingClientesMap.TryAdd(key, c);
+            }
+        }
+
+        Dictionary<string, Producto> existingProductosMap = new(StringComparer.OrdinalIgnoreCase);
+        foreach (Producto pr in existingProductos)
+        {
+            if (!string.IsNullOrWhiteSpace(pr.Codigo))
+            {
+                existingProductosMap.TryAdd(pr.Codigo.Trim().ToUpperInvariant(), pr);
+            }
+        }
+
+        int cliNuevos = 0, cliMod = 0;
+        foreach (Cliente c in sourceClientes)
+        {
+            string key = string.IsNullOrWhiteSpace(c.RutClave) ? c.Rut.Trim() : c.RutClave;
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                continue;
+            }
+
+            if (!existingClientesMap.TryGetValue(key, out Cliente? exCli))
+            {
+                cliNuevos++;
+            }
+            else if (BusinessRules.HasClienteImportDifference(c, exCli))
+            {
+                cliMod++;
+            }
+        }
+
+        int prodNuevos = 0, prodMod = 0;
+        foreach (Producto p in sourceProductos)
+        {
+            string key = p.Codigo.Trim().ToUpperInvariant();
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                continue;
+            }
+
+            if (!existingProductosMap.TryGetValue(key, out Producto? exProd))
+            {
+                prodNuevos++;
+            }
+            else if (BusinessRules.HasProductoImportDifference(p, exProd))
+            {
+                prodMod++;
+            }
+        }
+
+        HashSet<(Planta, long, TimeOnly)> matchedKeys = [];
+        List<ImportDiffRowDto> diffRows = new(incomingPesajes.Count);
+        int nuevos = 0, diferencias = 0, iguales = 0;
+        long kilosOrigen = 0, kilosNuevos = 0, kilosDelta = 0;
+
+        foreach (Pesaje inc in incomingPesajes)
+        {
+            kilosOrigen += inc.PesoNeto;
+            (Planta, long, TimeOnly) key = BusinessRules.BuildPesajeImportKey(inc);
+            matchedKeys.Add(key);
+
+            ImportDiffKind kind;
+            string estado;
+            string detalle;
+
+            if (!existingMap.TryGetValue(key, out Pesaje? ex))
+            {
+                kind = ImportDiffKind.Nuevo;
+                estado = kind.ToDisplayName();
+                detalle = "Registro nuevo (no existe en SQLite)";
+                nuevos++;
+                kilosNuevos += inc.PesoNeto;
+            }
+            else
+            {
+                IReadOnlyList<string> changes = BusinessRules.DescribePesajeImportDifferences(inc, ex);
+                if (changes.Count > 0)
+                {
+                    kind = ImportDiffKind.Diferencia;
+                    estado = kind.ToDisplayName();
+                    detalle = string.Join(" | ", changes);
+                    diferencias++;
+                    kilosDelta += (inc.PesoNeto - ex.PesoNeto);
+                }
+                else
+                {
+                    kind = ImportDiffKind.Igual;
+                    estado = kind.ToDisplayName();
+                    detalle = "Sin diferencias respecto a SQLite";
+                    iguales++;
+                }
+            }
+
+            string tipoRaw = rawTipoByKey is not null && rawTipoByKey.TryGetValue(key, out string? rawVal)
+                ? rawVal
+                : ((int)inc.TipoPesaje).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+            diffRows.Add(new ImportDiffRowDto(
+                kind,
+                estado,
+                inc.Planta,
+                inc.Planta.ToShortTitle(),
+                inc.Folio,
+                tipoRaw,
+                inc.Patente,
+                inc.PesoBruto,
+                inc.PesoTara,
+                inc.PesoNeto,
+                inc.CodProducto,
+                inc.NomProducto,
+                inc.RutCliente,
+                inc.NomCliente,
+                inc.Origen,
+                inc.Destino,
+                inc.Chofer,
+                inc.FechaIngreso,
+                inc.HoraIngreso,
+                detalle));
+        }
+
+        int soloEnSqlite = existingPesajes.Count(ex => !matchedKeys.Contains(BusinessRules.BuildPesajeImportKey(ex)));
+
+        List<ImportDiffRowDto> orderedRows = [.. diffRows
+            .OrderBy(r => r.DiffKind == ImportDiffKind.Diferencia ? 0 : r.DiffKind == ImportDiffKind.Nuevo ? 1 : 2)
+            .ThenByDescending(r => r.FechaIngreso)
+            .ThenByDescending(r => r.Folio)];
+
+        bool hasDiff = nuevos > 0 || diferencias > 0 || soloEnSqlite > 0 || cliNuevos > 0 || cliMod > 0 || prodNuevos > 0 || prodMod > 0;
+        return new ImportDiffAnalysisDto(
+            origenDescripcion,
+            incomingPesajes.Count,
+            nuevos,
+            diferencias,
+            iguales,
+            soloEnSqlite,
+            existingPesajes.Count,
+            cliNuevos,
+            cliMod,
+            prodNuevos,
+            prodMod,
+            kilosOrigen,
+            kilosNuevos,
+            kilosDelta,
+            hasDiff,
+            orderedRows,
+            warnings);
+    }
+
+    private static IEnumerable<FirebirdRemotePesaje> FilterFirebirdPesajes(IEnumerable<FirebirdRemotePesaje> source, bool excluirCeroKg) =>
+        excluirCeroKg
+            ? source.Where(r => (r.PesoNeto > 0 ? r.PesoNeto : Math.Max(0, r.PesoBruto - r.PesoTara)) > 0)
+            : source;
+
+    private static List<Pesaje> FilterDomainPesajes(IEnumerable<Pesaje> source, bool excluirCeroKg) =>
+        excluirCeroKg
+            ? [.. source.Where(p => p.PesoNeto > 0 || p.PesoBruto > p.PesoTara)]
+            : [.. source];
+
+    private static string BuildExecutionSummaryText(
+        string origen,
+        string destino,
+        int imported,
+        int updated,
+        int duplicates,
+        int clientes,
+        int productos,
+        SqliteCleanResult? cleanRes)
+    {
+        System.Globalization.CultureInfo esCl = System.Globalization.CultureInfo.GetCultureInfo("es-CL");
+        List<string> lines =
+        [
+            "Sincronización completada:",
+            string.Empty,
+            $"• Origen: {origen}",
+            $"• Destino: {destino}"
+        ];
+
+        if (cleanRes is not null)
+        {
+            lines.Add(string.Create(esCl, $"• Limpieza previa ({cleanRes.Scope.ToDisplayName()}): {cleanRes.PesajesDeleted:N0} pesajes y {cleanRes.ClientesDeleted:N0} clientes depurados"));
+        }
+
+        lines.Add(string.Create(esCl, $"• Pesajes nuevos importados: {imported:N0}"));
+        if (updated > 0)
+        {
+            lines.Add(string.Create(esCl, $"• Pesajes actualizados por diferencia: {updated:N0}"));
+        }
+
+        lines.Add(string.Create(esCl, $"• Omitidos / sin cambio: {duplicates:N0}"));
+        lines.Add(string.Create(esCl, $"• Clientes sincronizados: {clientes:N0}"));
+        lines.Add(string.Create(esCl, $"• Productos sincronizados: {productos:N0}"));
+        return string.Join(Environment.NewLine, lines);
     }
 
     public async Task<IReadOnlyList<ImportacionHistorial>> GetImportHistoryAsync(int limit = 200, CancellationToken ct = default)
@@ -879,14 +1371,27 @@ public sealed class ScrapApplicationService(
 
     public async Task<int> PurgeAllPesajesAsync(string confirmationPhrase, CancellationToken ct = default)
     {
-        _auth.EnsurePermission(PermisoSistema.MantenimientoBaseDatos);
+        SqliteCleanResult res = await CleanSqliteDatabaseAsync(SqliteCleanScope.TodosLosPesajes, null, confirmationPhrase, ct).ConfigureAwait(false);
+        return res.PesajesDeleted;
+    }
 
+    public async Task<SqliteCleanResult> CleanSqliteDatabaseAsync(
+        SqliteCleanScope scope,
+        Planta? planta,
+        string confirmationPhrase,
+        CancellationToken ct = default)
+    {
+        _auth.EnsurePermission(PermisoSistema.MantenimientoBaseDatos);
+        ValidateCleanConfirmation(confirmationPhrase);
+        return await _repository.CleanDatabaseAsync(scope, planta, Actor, ct).ConfigureAwait(false);
+    }
+
+    private static void ValidateCleanConfirmation(string? confirmationPhrase)
+    {
         if (!string.Equals(confirmationPhrase?.Trim(), "ELIMINAR", StringComparison.Ordinal))
         {
-            throw new ArgumentException("Debe escribir exactamente la palabra ELIMINAR para confirmar la purga.");
+            throw new ArgumentException("Debe escribir exactamente la palabra ELIMINAR para confirmar la limpieza de SQLite.");
         }
-
-        return await _repository.PurgeAllPesajesAsync(Actor, ct).ConfigureAwait(false);
     }
 
     public IExcelExportService ExcelExporter

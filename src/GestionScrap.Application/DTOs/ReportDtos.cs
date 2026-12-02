@@ -254,3 +254,62 @@ public sealed record InformeResumenYAvanceBundleDto(
     InformeResumenDto Resumen,
     AvanceRecepcionScrapDto Avance,
     IReadOnlyList<MaterialGroupNode> MaterialNodes);
+
+public sealed record ImportDiffRowDto(
+    ImportDiffKind DiffKind,
+    string Estado,
+    Planta Planta,
+    string PlantaNombre,
+    long Folio,
+    string TipoPesajeRaw,
+    string Patente,
+    int PesoBruto,
+    int PesoTara,
+    int PesoNeto,
+    string CodProducto,
+    string NomProducto,
+    string RutCliente,
+    string NomCliente,
+    string Origen,
+    string Destino,
+    string Chofer,
+    DateOnly FechaIngreso,
+    TimeOnly HoraIngreso,
+    string DetalleDiferencia);
+
+public sealed record ImportDiffAnalysisDto(
+    string OrigenDescripcion,
+    int TotalOrigenPesajes,
+    int NuevosPesajes,
+    int DiferenciasPesajes,
+    int IgualesPesajes,
+    int SoloEnSqlitePesajes,
+    int SqliteActualEnAlcance,
+    int ClientesNuevos,
+    int ClientesModificados,
+    int ProductosNuevos,
+    int ProductosModificados,
+    long KilosOrigen,
+    long KilosNuevos,
+    long KilosDiferenciaDelta,
+    bool HasDifferences,
+    IReadOnlyList<ImportDiffRowDto> Rows,
+    IReadOnlyList<string> Warnings);
+
+public sealed record FirebirdDiffPreviewDto(
+    FirebirdExtractPackage Package,
+    ImportDiffAnalysisDto Analysis);
+
+public sealed record AccessDiffPreviewDto(
+    MdbExtractPackage Package,
+    ImportDiffAnalysisDto Analysis);
+
+public sealed record ImportExecutionResultDto(
+    int ImportedPesajes,
+    int UpdatedPesajes,
+    int DuplicatesSkipped,
+    int ClientesSynced,
+    int ProductosSynced,
+    long KilosProcesados,
+    SqliteCleanResult? CleanResult,
+    string SummaryMessage);

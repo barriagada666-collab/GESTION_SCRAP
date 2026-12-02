@@ -1,4 +1,3 @@
-using System.Globalization;
 using GestionScrap.Application.DTOs;
 using GestionScrap.Application.Services;
 using GestionScrap.Desktop.Forms.Dialogs;
@@ -11,8 +10,9 @@ using GestionScrap.Infrastructure.Configuration;
 namespace GestionScrap.Desktop.Controls;
 
 /// <summary>
-/// Módulo Importador simplificado con flujo claro Origen -> Destino, previsualización e historial
-/// persistente de cada sincronización (Firebird WMDBSPC.GDB / PWAREHOUSE.FDB y Access .mdb).
+/// Módulo Importador unificado (Firebird WMDBSPC.GDB / PWAREHOUSE.FDB y Microsoft Access .mdb/.accdb)
+/// con detección de diferencias vs SQLite, carga incremental o reinicio completo limpio desde cero,
+/// más tablero de control Origen -> Destino.
 /// </summary>
 public sealed class ImportadorControl : ScrapTabControlBase
 {
@@ -24,27 +24,39 @@ public sealed class ImportadorControl : ScrapTabControlBase
 
     private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
 
-    // SubTab 1: Importador Simple Firebird (Origen -> Destino)
-    private readonly ComboBox _cmbPlanta = new() { Width = 140 };
+    // SubTab 1: Importador Firebird (Origen -> Destino)
+    private readonly ComboBox _cmbPlanta = new() { Width = 135 };
     private readonly Label _lblFlowOrigin = new();
     private readonly Label _lblFlowDest = new();
     private readonly CheckBox _chkTodoHistorial = new();
     private readonly CheckBox _chkOmitirCeros = new();
+    private readonly CheckBox _chkActualizarDiferenciasFb = new();
+    private readonly CheckBox _chkSoloDiferenciasFb = new();
     private readonly DateTimePicker _dtpDesde = new();
     private readonly DateTimePicker _dtpHasta = new();
     private readonly Button _btnTestTcp;
     private readonly Button _btnConfig;
     private readonly Button _btnVistaPrevia;
     private readonly Button _btnImportarDirecto;
+    private readonly Button _btnLimpiarEImportarFb;
     private readonly Button _btnExportarVista;
     private readonly Label _lblResumenExtract = new();
     private readonly DoubleBufferedDataGridView _dgv = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
 
-    // SubTab 2: Access MDB
-    private readonly TextBox _txtMdbPath = new();
+    // SubTab 2: Importador Access MDB (mismas funciones de diferencias, incremental y desde cero)
+    private readonly Label _lblMdbOrigin = new();
     private readonly Label _lblMdbDestino = new();
+    private readonly TextBox _txtMdbPath = new();
+    private readonly CheckBox _chkMdbOmitirCeros = new();
+    private readonly CheckBox _chkMdbActualizarDif = new();
+    private readonly CheckBox _chkMdbSoloDif = new();
     private readonly Button _btnBrowseMdb;
     private readonly Button _btnMigrateMdb;
+    private readonly Button _btnLimpiarEImportarMdb;
+    private readonly Button _btnVerDifMdb;
+    private readonly Button _btnExportarMdb;
+    private readonly Label _lblMdbResumenExtract = new();
+    private readonly DoubleBufferedDataGridView _dgvMdb = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
     private readonly TextBox _txtMdbLog = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
 
     // SubTab 3: Control e Historial Detallado (Desde -> Hacia)
@@ -59,9 +71,11 @@ public sealed class ImportadorControl : ScrapTabControlBase
     private readonly TextBox _txtFiltroHist = new() { Width = 220 };
     private readonly Button _btnRefreshHist;
     private readonly Button _btnExportHist;
+    private readonly Button _btnLimpiarSqlite;
     private readonly DoubleBufferedDataGridView _dgvHistory = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
 
-    private FirebirdExtractPackage? _currentPackage;
+    private FirebirdDiffPreviewDto? _currentFbPreview;
+    private AccessDiffPreviewDto? _currentMdbPreview;
     private IReadOnlyList<ImportacionHistorial> _allHistory = [];
 
     public ImportadorControl(
@@ -84,53 +98,19 @@ public sealed class ImportadorControl : ScrapTabControlBase
         _tabs.Font = AppTheme.FontBodyBold;
 
         // =========================================================================
-        // 1. IMPORTACIÓN SIMPLE FIREBIRD (ORIGEN -> DESTINO)
+        // 1. IMPORTACIÓN FIREBIRD (DIFERENCIAS · INCREMENTAL · DESDE CERO)
         // =========================================================================
         TabPage tpFirebird = new("Importar Firebird (WMDBSPC.GDB)") { BackColor = AppTheme.CanvasLight, Padding = new Padding(8) };
-
-        Panel flowCard = new()
-        {
-            Dock = DockStyle.Top,
-            Height = 60,
-            BackColor = AppTheme.HeaderDark,
-            Padding = new Padding(12, 8, 12, 8),
-            Margin = new Padding(0, 0, 0, 6)
-        };
-        TableLayoutPanel flowGrid = new() { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1 };
-        flowGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48F));
-        flowGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 42F));
-        flowGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52F));
-
-        _lblFlowOrigin.Dock = DockStyle.Fill;
-        _lblFlowOrigin.Font = AppTheme.FontMono;
-        _lblFlowOrigin.ForeColor = AppTheme.AccentGold;
-        _lblFlowOrigin.AutoEllipsis = true;
-        _lblFlowOrigin.TextAlign = ContentAlignment.MiddleLeft;
-
-        Label lblArrow = new()
-        {
-            Text = "➔",
-            Font = AppTheme.FontLoginTitle,
-            ForeColor = Color.FromArgb(103, 232, 249),
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleCenter
-        };
-
-        _lblFlowDest.Dock = DockStyle.Fill;
-        _lblFlowDest.Font = AppTheme.FontMono;
-        _lblFlowDest.ForeColor = Color.FromArgb(167, 243, 208);
-        _lblFlowDest.AutoEllipsis = true;
-        _lblFlowDest.TextAlign = ContentAlignment.MiddleLeft;
-
-        flowGrid.Controls.Add(_lblFlowOrigin, 0, 0);
-        flowGrid.Controls.Add(lblArrow, 1, 0);
-        flowGrid.Controls.Add(_lblFlowDest, 2, 0);
-        flowCard.Controls.Add(flowGrid);
+        Panel flowCardFb = BuildFlowBannerCard(_lblFlowOrigin, _lblFlowDest);
 
         UiHelpers.PopulatePlantaCombo(_cmbPlanta, includeTalcahuano: true);
         UiHelpers.SelectPlanta(_cmbPlanta, Planta.Santiago);
         _cmbPlanta.Margin = new Padding(0, 3, 6, 3);
-        _cmbPlanta.SelectedIndexChanged += (_, _) => UpdateEndpointBanner();
+        _cmbPlanta.SelectedIndexChanged += (_, _) =>
+        {
+            _currentFbPreview = null;
+            UpdateEndpointBanner();
+        };
 
         _dtpDesde.Value = new DateTime(2024, 1, 1);
         _dtpHasta.Value = DateTime.Today;
@@ -138,137 +118,196 @@ public sealed class ImportadorControl : ScrapTabControlBase
         AppTheme.ApplyDatePickerStyle(_dtpHasta);
         _dtpDesde.Margin = new Padding(0, 3, 6, 3);
         _dtpHasta.Margin = new Padding(0, 3, 6, 3);
+        _dtpDesde.ValueChanged += (_, _) => _currentFbPreview = null;
+        _dtpHasta.ValueChanged += (_, _) => _currentFbPreview = null;
 
-        _chkTodoHistorial.Text = "Importar todo (sin rango)";
-        _chkTodoHistorial.Checked = true;
-        _chkTodoHistorial.Font = AppTheme.FontBodyBold;
-        _chkTodoHistorial.AutoSize = true;
-        _chkTodoHistorial.Margin = new Padding(8, 7, 8, 3);
+        ConfigureOptionCheckBox(_chkTodoHistorial, "Importar todo", true, isBold: true);
         _chkTodoHistorial.CheckedChanged += (_, _) =>
         {
             _dtpDesde.Enabled = !_chkTodoHistorial.Checked;
             _dtpHasta.Enabled = !_chkTodoHistorial.Checked;
+            _currentFbPreview = null;
         };
         _dtpDesde.Enabled = false;
         _dtpHasta.Enabled = false;
 
-        _chkOmitirCeros.Text = "Omitir 0 Kg";
-        _chkOmitirCeros.Checked = false;
-        _chkOmitirCeros.Font = AppTheme.FontBody;
-        _chkOmitirCeros.AutoSize = true;
-        _chkOmitirCeros.Margin = new Padding(6, 7, 6, 3);
+        ConfigureOptionCheckBox(_chkOmitirCeros, "Omitir 0 Kg", false);
+        _chkOmitirCeros.CheckedChanged += (_, _) => _currentFbPreview = null;
 
+        ConfigureOptionCheckBox(_chkActualizarDiferenciasFb, "Actualizar diferencias (Incremental)", false);
+        ConfigureOptionCheckBox(_chkSoloDiferenciasFb, "Solo nuevos y diferencias", false);
+        _chkSoloDiferenciasFb.CheckedChanged += (_, _) => BindDiffGridRows(_dgv, _currentFbPreview?.Analysis, _chkSoloDiferenciasFb.Checked);
+
+        _btnImportarDirecto = AppTheme.CreateButton("Importar Incremental", IconKind.Import, ButtonVariant.Success,
+            async (_, _) => await ImportarFirebirdAsync(cleanFirst: false),
+            "Sincronización incremental: agrega solo registros nuevos (y actualiza diferencias si está marcado)", Tip, 0, 32);
+        _btnLimpiarEImportarFb = AppTheme.CreateButton("Limpiar e Importar", IconKind.Refresh, ButtonVariant.Danger,
+            async (_, _) => await ImportarFirebirdAsync(cleanFirst: true),
+            "Extrae desde Firebird, limpia SQLite según el alcance elegido e importa limpio desde cero", Tip, 0, 32);
+        _btnVistaPrevia = AppTheme.CreateButton("Ver Diferencias", IconKind.Search, ButtonVariant.Primary,
+            async (_, _) => await AnalizarDiferenciasFirebirdAsync(),
+            "Compara Firebird contra SQLite para detectar registros nuevos, cambios y sobrantes sin modificar la BD", Tip, 0, 32);
         _btnTestTcp = AppTheme.CreateButton("Probar Conexión", IconKind.Check, ButtonVariant.Secondary,
-            async (_, _) => await TestTcpAsync(), "Verifica conectividad TCP 3050, tablas y pesajes reales en origen", Tip, 0, 32);
+            async (_, _) => await TestTcpAsync(),
+            "Verifica conectividad TCP 3050, tablas y pesajes reales en origen", Tip, 0, 32);
         _btnConfig = AppTheme.CreateButton("Configurar Red", IconKind.Settings, ButtonVariant.Secondary,
-            (_, _) => OpenConfigDialog(), "Configura servidores Firebird, rutas .GDB/.FDB y credenciales", Tip, 0, 32);
-        _btnVistaPrevia = AppTheme.CreateButton("Vista Previa", IconKind.Search, ButtonVariant.Primary,
-            async (_, _) => await BuscarRemotoAsync(), "Consulta previa opcional de los registros antes de guardar", Tip, 0, 32);
-        _btnImportarDirecto = AppTheme.CreateButton("Importar Directo", IconKind.Import, ButtonVariant.Success,
-            async (_, _) => await ImportarDirectoAsync(), "Sincronización simple en 1 clic: extrae del origen e importa al SQLite destino", Tip, 0, 32);
+            (_, _) => OpenConfigDialog(),
+            "Configura servidores Firebird, rutas .GDB/.FDB y credenciales", Tip, 0, 32);
         _btnExportarVista = AppTheme.CreateButton("Exportar Vista", IconKind.Excel, ButtonVariant.Gold,
-            (_, _) => ExportarVistaPrevia(), "Exporta la vista previa o solo las filas seleccionadas a Excel", Tip, 0, 32);
+            (_, _) => ExportarVistaDiferencias(_dgv, "Diferencias Firebird vs SQLite", _lblFlowOrigin.Text, "Diferencias_Firebird"),
+            "Exporta la vista de diferencias o solo las filas seleccionadas a Excel", Tip, 0, 32);
 
-        FlowLayoutPanel r1 = UiHelpers.CreateFilterRow(
-            UiHelpers.CreateFilterLabel("Origen / Planta:", 0),
+        FlowLayoutPanel fbRow1 = UiHelpers.CreateFilterRow(
+            UiHelpers.CreateFilterLabel("Planta:", 0),
             _cmbPlanta,
             _chkTodoHistorial,
             UiHelpers.CreateFilterLabel("Desde:"),
             _dtpDesde,
             UiHelpers.CreateFilterLabel("Hasta:"),
             _dtpHasta,
-            _chkOmitirCeros);
+            _chkOmitirCeros,
+            _chkActualizarDiferenciasFb,
+            _chkSoloDiferenciasFb);
 
-        FlowLayoutPanel r2 = UiHelpers.CreateFilterRow(
-            _btnImportarDirecto, _btnVistaPrevia, _btnTestTcp, _btnConfig, _btnExportarVista);
+        FlowLayoutPanel fbRow2 = UiHelpers.CreateFilterRow(
+            _btnImportarDirecto, _btnLimpiarEImportarFb, _btnVistaPrevia, _btnTestTcp, _btnConfig, _btnExportarVista);
 
-        Panel topCard = UiHelpers.BuildAutoFilterCard(r1, r2);
+        Panel topCardFb = UiHelpers.BuildAutoFilterCard(fbRow1, fbRow2);
 
-        Panel gridCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(10), BorderStyle = BorderStyle.FixedSingle };
-        _lblResumenExtract.Text = "Use 'Importar Directo' para sincronizar en 1 paso desde WMDBSPC.GDB hacia su SQLite local, o 'Vista Previa' para inspeccionar primero.";
+        Panel gridCardFb = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(10), BorderStyle = BorderStyle.FixedSingle };
+        _lblResumenExtract.Text = "Use 'Ver Diferencias' para comparar contra SQLite, 'Importar Incremental' para sumar cambios, o 'Limpiar e Importar' para reiniciar desde cero.";
         _lblResumenExtract.Font = AppTheme.FontSection;
         _lblResumenExtract.ForeColor = AppTheme.SidebarDark;
         _lblResumenExtract.AutoEllipsis = true;
         _lblResumenExtract.Dock = DockStyle.Top;
         _lblResumenExtract.Height = 30;
+        _lblResumenExtract.UseMnemonic = false;
 
-        _dgv.Columns.AddRange(
-        [
-            UiHelpers.AddNumberCol("Folio", nameof(FirebirdRemotePesaje.Folio), "N0", 52),
-            UiHelpers.AddTextCol("Tipo", nameof(FirebirdRemotePesaje.TipoPesajeRaw), 40),
-            UiHelpers.AddTextCol("Patente", nameof(FirebirdRemotePesaje.Patente), 65),
-            UiHelpers.AddNumberCol("Bruto", nameof(FirebirdRemotePesaje.PesoBruto), "N0", 56),
-            UiHelpers.AddNumberCol("Tara", nameof(FirebirdRemotePesaje.PesoTara), "N0", 56),
-            UiHelpers.AddNumberCol("Neto Kg", nameof(FirebirdRemotePesaje.PesoNeto), "N0", 60),
-            UiHelpers.AddTextCol("Cód", nameof(FirebirdRemotePesaje.CodProducto), 60),
-            UiHelpers.AddTextCol("Producto", nameof(FirebirdRemotePesaje.NomProducto), 120),
-            UiHelpers.AddTextCol("RUT", nameof(FirebirdRemotePesaje.RutCliente), 72),
-            UiHelpers.AddTextCol("Proveedor / Cliente", nameof(FirebirdRemotePesaje.NomCliente), 125),
-            UiHelpers.AddTextCol("Origen", nameof(FirebirdRemotePesaje.Origen), 75),
-            UiHelpers.AddTextCol("Destino", nameof(FirebirdRemotePesaje.Destino), 75),
-            UiHelpers.AddTextCol("Chofer", nameof(FirebirdRemotePesaje.Chofer), 80),
-            UiHelpers.AddDateCol("Ingreso", nameof(FirebirdRemotePesaje.FechaIngreso), 68)
-        ]);
+        ConfigureDiffGridColumns(_dgv, includePlantaColumn: false);
+        AttachDiffGridFormatting(_dgv);
 
-        gridCard.Controls.Add(_dgv);
-        gridCard.Controls.Add(_lblResumenExtract);
-        tpFirebird.Controls.Add(gridCard);
-        tpFirebird.Controls.Add(topCard);
-        tpFirebird.Controls.Add(flowCard);
+        gridCardFb.Controls.Add(_dgv);
+        gridCardFb.Controls.Add(_lblResumenExtract);
+        tpFirebird.Controls.Add(gridCardFb);
+        tpFirebird.Controls.Add(topCardFb);
+        tpFirebird.Controls.Add(flowCardFb);
 
         // =========================================================================
-        // 2. ACCESS MDB
+        // 2. IMPORTACIÓN ACCESS MDB (DIFERENCIAS · INCREMENTAL · DESDE CERO)
         // =========================================================================
         TabPage tpMdb = new("Importar Access (.mdb / .accdb)") { BackColor = AppTheme.CanvasLight, Padding = new Padding(8) };
-        Panel cardMdb = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(16), BorderStyle = BorderStyle.FixedSingle };
-        Label lblMdbTitle = new() { Text = "Migración Simple desde Microsoft Access (BD_SCRAP.mdb)", Font = AppTheme.FontSection, ForeColor = AppTheme.SidebarDark, Dock = DockStyle.Top, Height = 28 };
-        _lblMdbDestino.Text = $"Destino local SQLite: {settings.SqliteDatabasePath}";
-        _lblMdbDestino.Font = AppTheme.FontSubtitle;
-        _lblMdbDestino.ForeColor = AppTheme.AccentBlue;
-        _lblMdbDestino.Dock = DockStyle.Top;
-        _lblMdbDestino.Height = 24;
+        Panel flowCardMdb = BuildFlowBannerCard(_lblMdbOrigin, _lblMdbDestino);
 
-        TableLayoutPanel mdbRow = new()
+        _txtMdbPath.Dock = DockStyle.Fill;
+        _txtMdbPath.Margin = new Padding(0, 5, 10, 0);
+        _txtMdbPath.Text = settings.LastMdbPath;
+        _txtMdbPath.TextChanged += (_, _) =>
+        {
+            _currentMdbPreview = null;
+            UpdateEndpointBanner();
+        };
+        AppTheme.ApplyInputStyle(_txtMdbPath);
+
+        _btnBrowseMdb = AppTheme.CreateButton("Examinar .MDB", IconKind.Document, ButtonVariant.Secondary,
+            (_, _) => BrowseMdb(), "Seleccionar archivo BD_SCRAP.mdb o .accdb", Tip, 0, 32);
+
+        TableLayoutPanel mdbFileRow = new()
         {
             Dock = DockStyle.Top,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 3,
             RowCount = 1,
-            Padding = new Padding(0, 8, 0, 10)
+            Padding = new Padding(0, 0, 0, 4)
         };
-        mdbRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        mdbRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        mdbRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        mdbRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        mdbFileRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        mdbFileRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        mdbFileRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        mdbFileRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        Label lblMdbPathLbl = UiHelpers.CreateFilterLabel("Archivo Access:", 0);
+        lblMdbPathLbl.Margin = new Padding(0, 8, 8, 4);
+        mdbFileRow.Controls.Add(lblMdbPathLbl, 0, 0);
+        mdbFileRow.Controls.Add(_txtMdbPath, 1, 0);
+        mdbFileRow.Controls.Add(_btnBrowseMdb, 2, 0);
 
-        _txtMdbPath.Dock = DockStyle.Fill;
-        _txtMdbPath.Margin = new Padding(0, 5, 10, 0);
-        _txtMdbPath.Text = settings.LastMdbPath;
-        AppTheme.ApplyInputStyle(_txtMdbPath);
+        ConfigureOptionCheckBox(_chkMdbOmitirCeros, "Omitir 0 Kg", false);
+        _chkMdbOmitirCeros.CheckedChanged += (_, _) => _currentMdbPreview = null;
+        ConfigureOptionCheckBox(_chkMdbActualizarDif, "Actualizar diferencias (Incremental)", false);
+        ConfigureOptionCheckBox(_chkMdbSoloDif, "Solo nuevos y diferencias", false);
+        _chkMdbSoloDif.CheckedChanged += (_, _) => BindDiffGridRows(_dgvMdb, _currentMdbPreview?.Analysis, _chkMdbSoloDif.Checked);
 
-        _btnBrowseMdb = AppTheme.CreateButton("Examinar .MDB", IconKind.Document, ButtonVariant.Secondary,
-            (_, _) => BrowseMdb(), "Seleccionar archivo BD_SCRAP.mdb o .accdb", Tip, 0, 34);
-        _btnBrowseMdb.Margin = new Padding(0, 0, 8, 0);
+        _btnMigrateMdb = AppTheme.CreateButton("Importar Incremental", IconKind.Import, ButtonVariant.Success,
+            async (_, _) => await ImportarMdbAsync(cleanFirst: false),
+            "Migra desde Access agregando nuevos registros (y actualizando diferencias si está marcado)", Tip, 0, 32);
+        _btnLimpiarEImportarMdb = AppTheme.CreateButton("Limpiar e Importar", IconKind.Refresh, ButtonVariant.Danger,
+            async (_, _) => await ImportarMdbAsync(cleanFirst: true),
+            "Extrae el archivo Access, limpia SQLite según el alcance seleccionado e importa todo desde cero", Tip, 0, 32);
+        _btnVerDifMdb = AppTheme.CreateButton("Ver Diferencias", IconKind.Search, ButtonVariant.Primary,
+            async (_, _) => await AnalizarDiferenciasMdbAsync(),
+            "Compara el archivo Access contra SQLite sin modificar datos para detectar nuevos, cambios y sobrantes", Tip, 0, 32);
+        _btnExportarMdb = AppTheme.CreateButton("Exportar Vista", IconKind.Excel, ButtonVariant.Gold,
+            (_, _) => ExportarVistaDiferencias(_dgvMdb, "Diferencias Access MDB vs SQLite", _lblMdbOrigin.Text, "Diferencias_Access_MDB"),
+            "Exporta la vista de diferencias de Access o solo las filas seleccionadas a Excel", Tip, 0, 32);
 
-        _btnMigrateMdb = AppTheme.CreateButton("Importar Access", IconKind.Import, ButtonVariant.Success,
-            async (_, _) => await RunMdbMigrationAsync(), "Ejecutar migración desde archivo Access y registrar en historial", Tip, 0, 34);
-        _btnMigrateMdb.Margin = new Padding(0, 0, 0, 0);
+        FlowLayoutPanel mdbOptsRow = UiHelpers.CreateFilterRow(_chkMdbOmitirCeros, _chkMdbActualizarDif, _chkMdbSoloDif);
+        FlowLayoutPanel mdbActionsRow = UiHelpers.CreateFilterRow(_btnMigrateMdb, _btnLimpiarEImportarMdb, _btnVerDifMdb, _btnExportarMdb);
 
-        mdbRow.Controls.Add(_txtMdbPath, 0, 0);
-        mdbRow.Controls.Add(_btnBrowseMdb, 1, 0);
-        mdbRow.Controls.Add(_btnMigrateMdb, 2, 0);
+        Panel mdbActionsCard = UiHelpers.BuildAutoFilterCard(mdbOptsRow, mdbActionsRow);
+        Panel mdbTopContainer = new()
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(0, 0, 0, 4)
+        };
+        mdbTopContainer.Controls.Add(mdbActionsCard);
+        mdbTopContainer.Controls.Add(mdbFileRow);
 
+        SplitContainer mdbSplit = new()
+        {
+            Dock = DockStyle.Fill,
+            Orientation = Orientation.Horizontal,
+            SplitterWidth = 6,
+            BackColor = AppTheme.CanvasLight
+        };
+        UiHelpers.ConfigureSplitter(mdbSplit, 0.68, 150, 88);
+
+        Panel mdbGridCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(10), BorderStyle = BorderStyle.FixedSingle };
+        _lblMdbResumenExtract.Text = "Seleccione un archivo .mdb/.accdb y use 'Ver Diferencias', 'Importar Incremental' o 'Limpiar e Importar' desde cero.";
+        _lblMdbResumenExtract.Font = AppTheme.FontSection;
+        _lblMdbResumenExtract.ForeColor = AppTheme.SidebarDark;
+        _lblMdbResumenExtract.AutoEllipsis = true;
+        _lblMdbResumenExtract.Dock = DockStyle.Top;
+        _lblMdbResumenExtract.Height = 30;
+        _lblMdbResumenExtract.UseMnemonic = false;
+
+        ConfigureDiffGridColumns(_dgvMdb, includePlantaColumn: true);
+        AttachDiffGridFormatting(_dgvMdb);
+
+        mdbGridCard.Controls.Add(_dgvMdb);
+        mdbGridCard.Controls.Add(_lblMdbResumenExtract);
+        mdbSplit.Panel1.Controls.Add(mdbGridCard);
+
+        Panel mdbLogCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Label lblMdbLogTitle = new()
+        {
+            Text = "Bitácora de Extracción y Migración Access",
+            Font = AppTheme.FontSmallBold,
+            ForeColor = AppTheme.TextSecondary,
+            Dock = DockStyle.Top,
+            Height = 20
+        };
         _txtMdbLog.Dock = DockStyle.Fill;
         _txtMdbLog.Font = AppTheme.FontMono;
         _txtMdbLog.BackColor = AppTheme.HeaderDark;
         _txtMdbLog.ForeColor = Color.FromArgb(226, 232, 240);
+        mdbLogCard.Controls.Add(_txtMdbLog);
+        mdbLogCard.Controls.Add(lblMdbLogTitle);
+        mdbSplit.Panel2.Controls.Add(mdbLogCard);
 
-        cardMdb.Controls.Add(_txtMdbLog);
-        cardMdb.Controls.Add(mdbRow);
-        cardMdb.Controls.Add(_lblMdbDestino);
-        cardMdb.Controls.Add(lblMdbTitle);
-        tpMdb.Controls.Add(cardMdb);
+        tpMdb.Controls.Add(mdbSplit);
+        tpMdb.Controls.Add(mdbTopContainer);
+        tpMdb.Controls.Add(flowCardMdb);
 
         // =========================================================================
         // 3. CONTROL E HISTORIAL DE IMPORTACIONES (DESDE -> HACIA)
@@ -291,12 +330,16 @@ public sealed class ImportadorControl : ScrapTabControlBase
             async (_, _) => await RefreshHistoryAndStatsAsync(), "Recargar historial Origen -> Destino y estadísticas SQLite", Tip, 0, 32);
         _btnExportHist = AppTheme.CreateButton("Exportar Control", IconKind.Excel, ButtonVariant.Success,
             (_, _) => ExportarControlHistorial(), "Exporta historial completo o filas seleccionadas de importaciones", Tip, 0, 32);
+        _btnLimpiarSqlite = AppTheme.CreateButton("Limpiar SQLite...", IconKind.Trash, ButtonVariant.Danger,
+            async (_, _) => await OpenStandaloneCleanDialogAsync(),
+            "Limpiar pesajes o reiniciar toda la base operacional SQLite desde cero (requiere permiso de mantenimiento)", Tip, 0, 32);
 
         FlowLayoutPanel histFlow = UiHelpers.CreateFilterRow(
             UiHelpers.CreateFilterLabel("Buscar:", 0),
             _txtFiltroHist,
             _btnRefreshHist,
-            _btnExportHist);
+            _btnExportHist,
+            _btnLimpiarSqlite);
         Panel histToolbar = UiHelpers.BuildAutoFilterCard(histFlow);
 
         Panel histGridCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
@@ -328,10 +371,168 @@ public sealed class ImportadorControl : ScrapTabControlBase
         RefreshPermissions();
     }
 
+    private static Panel BuildFlowBannerCard(Label lblOrigin, Label lblDest)
+    {
+        Panel card = new()
+        {
+            Dock = DockStyle.Top,
+            Height = 56,
+            BackColor = AppTheme.HeaderDark,
+            Padding = new Padding(12, 6, 12, 6),
+            Margin = new Padding(0, 0, 0, 6)
+        };
+        TableLayoutPanel grid = new() { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1 };
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48F));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 42F));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52F));
+
+        lblOrigin.Dock = DockStyle.Fill;
+        lblOrigin.Font = AppTheme.FontMono;
+        lblOrigin.ForeColor = AppTheme.AccentGold;
+        lblOrigin.AutoEllipsis = true;
+        lblOrigin.TextAlign = ContentAlignment.MiddleLeft;
+        lblOrigin.UseMnemonic = false;
+
+        Label lblArrow = new()
+        {
+            Text = "➔",
+            Font = AppTheme.FontLoginTitle,
+            ForeColor = Color.FromArgb(103, 232, 249),
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleCenter
+        };
+
+        lblDest.Dock = DockStyle.Fill;
+        lblDest.Font = AppTheme.FontMono;
+        lblDest.ForeColor = Color.FromArgb(167, 243, 208);
+        lblDest.AutoEllipsis = true;
+        lblDest.TextAlign = ContentAlignment.MiddleLeft;
+        lblDest.UseMnemonic = false;
+
+        grid.Controls.Add(lblOrigin, 0, 0);
+        grid.Controls.Add(lblArrow, 1, 0);
+        grid.Controls.Add(lblDest, 2, 0);
+        card.Controls.Add(grid);
+        return card;
+    }
+
+    private static void ConfigureOptionCheckBox(CheckBox chk, string text, bool initialChecked, bool isBold = false)
+    {
+        chk.Text = text;
+        chk.Checked = initialChecked;
+        chk.Font = isBold ? AppTheme.FontBodyBold : AppTheme.FontBody;
+        chk.AutoSize = true;
+        chk.UseMnemonic = false;
+        chk.Margin = new Padding(6, 7, 8, 3);
+    }
+
+    private static void ConfigureDiffGridColumns(DoubleBufferedDataGridView grid, bool includePlantaColumn)
+    {
+        List<DataGridViewColumn> cols =
+        [
+            UiHelpers.AddTextCol("Estado", nameof(ImportDiffRowDto.Estado), 76)
+        ];
+
+        if (includePlantaColumn)
+        {
+            cols.Add(UiHelpers.AddTextCol("Planta", nameof(ImportDiffRowDto.PlantaNombre), 68));
+        }
+
+        cols.AddRange(
+        [
+            UiHelpers.AddNumberCol("Folio", nameof(ImportDiffRowDto.Folio), "N0", 54),
+            UiHelpers.AddTextCol("Tipo", nameof(ImportDiffRowDto.TipoPesajeRaw), 40),
+            UiHelpers.AddTextCol("Patente", nameof(ImportDiffRowDto.Patente), 65),
+            UiHelpers.AddNumberCol("Bruto", nameof(ImportDiffRowDto.PesoBruto), "N0", 56),
+            UiHelpers.AddNumberCol("Tara", nameof(ImportDiffRowDto.PesoTara), "N0", 56),
+            UiHelpers.AddNumberCol("Neto Kg", nameof(ImportDiffRowDto.PesoNeto), "N0", 60),
+            UiHelpers.AddTextCol("Cód", nameof(ImportDiffRowDto.CodProducto), 58),
+            UiHelpers.AddTextCol("Producto", nameof(ImportDiffRowDto.NomProducto), 115),
+            UiHelpers.AddTextCol("RUT", nameof(ImportDiffRowDto.RutCliente), 72),
+            UiHelpers.AddTextCol("Proveedor / Cliente", nameof(ImportDiffRowDto.NomCliente), 120),
+            UiHelpers.AddTextCol("Diferencia Detectada (SQLite vs Origen)", nameof(ImportDiffRowDto.DetalleDiferencia), 175),
+            UiHelpers.AddDateCol("Ingreso", nameof(ImportDiffRowDto.FechaIngreso), 68)
+        ]);
+
+        grid.Columns.AddRange([.. cols]);
+    }
+
+    private static void AttachDiffGridFormatting(DoubleBufferedDataGridView grid)
+    {
+        grid.CellFormatting += (_, e) =>
+        {
+            if (e.RowIndex < 0 || e.RowIndex >= grid.Rows.Count || e.CellStyle is null)
+            {
+                return;
+            }
+
+            if (grid.Rows[e.RowIndex].DataBoundItem is not ImportDiffRowDto row)
+            {
+                return;
+            }
+
+            string colName = grid.Columns[e.ColumnIndex].DataPropertyName;
+            if (colName == nameof(ImportDiffRowDto.Estado))
+            {
+                e.CellStyle.Font = AppTheme.FontSmallBold;
+                (Color bg, Color fg) = row.DiffKind switch
+                {
+                    ImportDiffKind.Nuevo => (Color.FromArgb(220, 252, 231), Color.FromArgb(22, 101, 52)),
+                    ImportDiffKind.Diferencia => (Color.FromArgb(254, 243, 199), Color.FromArgb(146, 64, 14)),
+                    _ => (Color.FromArgb(241, 245, 249), AppTheme.TextSecondary)
+                };
+                e.CellStyle.BackColor = bg;
+                e.CellStyle.ForeColor = fg;
+            }
+            else if (colName == nameof(ImportDiffRowDto.DetalleDiferencia) && row.DiffKind == ImportDiffKind.Diferencia)
+            {
+                e.CellStyle.Font = AppTheme.FontSmallBold;
+                e.CellStyle.ForeColor = Color.FromArgb(180, 83, 9);
+            }
+        };
+    }
+
+    private static void BindDiffGridRows(DoubleBufferedDataGridView grid, ImportDiffAnalysisDto? analysis, bool onlyNewAndDiffs)
+    {
+        if (analysis is null)
+        {
+            grid.DataSource = null;
+            return;
+        }
+
+        List<ImportDiffRowDto> list = onlyNewAndDiffs
+            ? [.. analysis.Rows.Where(r => r.DiffKind != ImportDiffKind.Igual)]
+            : [.. analysis.Rows];
+        grid.DataSource = null;
+        grid.DataSource = list;
+    }
+
+    private static string FormatDiffSummary(string prefix, ImportDiffAnalysisDto a) =>
+        string.Create(
+            UiHelpers.EsCl,
+            $"{prefix}: {a.TotalOrigenPesajes:N0} en origen ({a.KilosOrigen:N0} Kg) | +{a.NuevosPesajes:N0} Nuevos · {a.DiferenciasPesajes:N0} Con diferencia · {a.IgualesPesajes:N0} Iguales · {a.SoloEnSqlitePesajes:N0} Solo en SQLite | Clientes +{a.ClientesNuevos:N0}/Δ{a.ClientesModificados:N0} · Prod +{a.ProductosNuevos:N0}/Δ{a.ProductosModificados:N0}");
+
     public override async Task ActivateAsync(CancellationToken ct = default)
     {
         UpdateEndpointBanner();
         await RefreshHistoryAndStatsAsync(ct);
+    }
+
+    public override void FocusSearch()
+    {
+        if (_tabs.SelectedIndex == 2)
+        {
+            _txtFiltroHist.Focus();
+            _txtFiltroHist.SelectAll();
+        }
+        else if (_tabs.SelectedIndex == 1)
+        {
+            _txtMdbPath.Focus();
+        }
+        else
+        {
+            _cmbPlanta.Focus();
+        }
     }
 
     private FirebirdPlantaEndpoint GetCurrentEndpoint()
@@ -353,22 +554,34 @@ public sealed class ImportadorControl : ScrapTabControlBase
         _lblFlowOrigin.Text = $"DESDE: Firebird ({ep.ServidorIp}:{ep.Puerto}) · {ep.RutaArchivo}";
         string dest = string.IsNullOrWhiteSpace(_settings.SqliteDatabasePath) ? "Base Local SQLite (WAL)" : _settings.SqliteDatabasePath;
         _lblFlowDest.Text = $"HACIA: SQLite [{ep.Planta.ToShortTitle()}] · {dest}";
-        _lblMdbDestino.Text = $"Destino local SQLite: {dest}";
+
+        string mdbSrc = string.IsNullOrWhiteSpace(_txtMdbPath.Text) ? "(Seleccione archivo .mdb / .accdb)" : _txtMdbPath.Text.Trim();
+        _lblMdbOrigin.Text = $"DESDE: Access · {mdbSrc}";
+        _lblMdbDestino.Text = $"HACIA: SQLite (Multi-Planta) · {dest}";
     }
 
     public override void RefreshPermissions()
     {
         bool canImp = _auth.HasPermission(PermisoSistema.ImportarDatos);
         bool canExport = _auth.HasPermission(PermisoSistema.ExportarExcel);
+        bool canMaint = _auth.HasPermission(PermisoSistema.MantenimientoBaseDatos);
+
         _btnTestTcp.Enabled = canImp;
         _btnVistaPrevia.Enabled = canImp;
         _btnImportarDirecto.Enabled = canImp;
+        _btnLimpiarEImportarFb.Enabled = canImp && canMaint;
+        _btnExportarVista.Enabled = canExport;
+
         _btnBrowseMdb.Enabled = canImp;
         _btnMigrateMdb.Enabled = canImp;
+        _btnLimpiarEImportarMdb.Enabled = canImp && canMaint;
+        _btnVerDifMdb.Enabled = canImp;
+        _btnExportarMdb.Enabled = canExport;
+
         _btnRefreshHist.Enabled = canImp;
         _btnExportHist.Enabled = canImp && canExport;
-        _btnExportarVista.Enabled = canExport;
-        _btnConfig.Enabled = canImp || _auth.HasPermission(PermisoSistema.MantenimientoBaseDatos);
+        _btnLimpiarSqlite.Enabled = canMaint;
+        _btnConfig.Enabled = canImp || canMaint;
     }
 
     private async Task TestTcpAsync()
@@ -390,10 +603,11 @@ public sealed class ImportadorControl : ScrapTabControlBase
     {
         using ConfiguracionDbDialog dlg = new(_settingsStore, _settings, _app);
         dlg.ShowDialog(this);
+        _currentFbPreview = null;
         UpdateEndpointBanner();
     }
 
-    private async Task BuscarRemotoAsync()
+    private async Task AnalizarDiferenciasFirebirdAsync()
     {
         await UiHelpers.RunSafeAsync(this, async () =>
         {
@@ -401,24 +615,16 @@ public sealed class ImportadorControl : ScrapTabControlBase
             DateOnly? desde = _chkTodoHistorial.Checked ? null : DateOnly.FromDateTime(_dtpDesde.Value);
             DateOnly? hasta = _chkTodoHistorial.Checked ? null : DateOnly.FromDateTime(_dtpHasta.Value);
 
-            _currentPackage = await _app.QueryFirebirdPackageAsync(ep, desde, hasta, ep.UsarModoLocalSiFallaRed);
-            IEnumerable<FirebirdRemotePesaje> preview = _chkOmitirCeros.Checked
-                ? _currentPackage.Pesajes.Where(p => p.PesoNeto > 0 || p.PesoBruto > p.PesoTara)
-                : _currentPackage.Pesajes;
+            _currentFbPreview = await _app.AnalyzeFirebirdDiffAsync(ep, desde, hasta, ep.UsarModoLocalSiFallaRed, _chkOmitirCeros.Checked);
+            BindDiffGridRows(_dgv, _currentFbPreview.Analysis, _chkSoloDiferenciasFb.Checked);
 
-            List<FirebirdRemotePesaje> previewList = [.. preview];
-            _dgv.DataSource = null;
-            _dgv.DataSource = previewList;
-
-            long kilos = previewList.Sum(r => (long)r.PesoNeto);
-            _lblResumenExtract.Text = string.Create(
-                UiHelpers.EsCl,
-                $"{ep.Planta.ToShortTitle()}: {previewList.Count:N0} pesajes en vista previa ({kilos:N0} Kg), {_currentPackage.Clientes.Count:N0} clientes y {_currentPackage.Productos.Count:N0} productos.");
-            NotifyStatus(_currentPackage.StatusMessage);
-        }, NotifyStatus, "Consultando Firebird WMDBSPC...");
+            string summary = FormatDiffSummary(ep.Planta.ToShortTitle(), _currentFbPreview.Analysis);
+            _lblResumenExtract.Text = summary;
+            NotifyStatus(summary);
+        }, NotifyStatus, "Comparando Firebird vs SQLite...");
     }
 
-    private async Task ImportarDirectoAsync()
+    private async Task ImportarFirebirdAsync(bool cleanFirst)
     {
         await UiHelpers.RunSafeAsync(this, async () =>
         {
@@ -426,105 +632,55 @@ public sealed class ImportadorControl : ScrapTabControlBase
             DateOnly? desde = _chkTodoHistorial.Checked ? null : DateOnly.FromDateTime(_dtpDesde.Value);
             DateOnly? hasta = _chkTodoHistorial.Checked ? null : DateOnly.FromDateTime(_dtpHasta.Value);
 
-            FirebirdExtractPackage pkg;
-            int impCount, dupCount, cliCount, prodCount;
+            FirebirdDiffPreviewDto preview = _currentFbPreview
+                ?? await _app.AnalyzeFirebirdDiffAsync(ep, desde, hasta, ep.UsarModoLocalSiFallaRed, _chkOmitirCeros.Checked);
+            _currentFbPreview = preview;
+            BindDiffGridRows(_dgv, preview.Analysis, _chkSoloDiferenciasFb.Checked);
+            _lblResumenExtract.Text = FormatDiffSummary(ep.Planta.ToShortTitle(), preview.Analysis);
 
-            if (_currentPackage is not null && _currentPackage.Pesajes.Count > 0)
+            SqliteCleanScope cleanScope = SqliteCleanScope.Ninguno;
+            string? confirmPhrase = null;
+            if (cleanFirst)
             {
-                pkg = _currentPackage;
-                string rango = desde.HasValue && hasta.HasValue ? $"{desde.Value:dd/MM/yyyy} - {hasta.Value:dd/MM/yyyy}" : "Todo el historial";
-                var res = await _app.ImportFirebirdPackageAsync(ep.Planta, pkg, ep, rango, _chkOmitirCeros.Checked);
-                impCount = res.ImportedPesajes;
-                dupCount = res.Duplicates;
-                cliCount = res.ClientesUpserted;
-                prodCount = res.ProductosUpserted;
-            }
-            else
-            {
-                var res = await _app.ImportDirectFromFirebirdAsync(ep, desde, hasta, ep.UsarModoLocalSiFallaRed, _chkOmitirCeros.Checked);
-                pkg = res.Package;
-                _currentPackage = pkg;
-                impCount = res.ImportedPesajes;
-                dupCount = res.Duplicates;
-                cliCount = res.ClientesUpserted;
-                prodCount = res.ProductosUpserted;
+                string banner = string.Create(
+                    UiHelpers.EsCl,
+                    $"Origen Firebird {ep.Planta.ToShortTitle()} validado con {preview.Package.Pesajes.Count:N0} pesajes ({preview.Analysis.KilosOrigen:N0} Kg), {preview.Package.Clientes.Count:N0} clientes y {preview.Package.Productos.Count:N0} productos listos para importar desde cero.");
+                using LimpiarTablasDialog dlg = new(_app, ep.Planta, showPlantaOption: true, isPreImportClean: true, importSummaryBanner: banner);
+                if (dlg.ShowDialog(this) != DialogResult.OK)
+                {
+                    NotifyStatus("Importación con limpieza previa cancelada por el usuario.");
+                    return;
+                }
 
-                _dgv.DataSource = null;
-                _dgv.DataSource = pkg.Pesajes;
+                cleanScope = dlg.SelectedScope;
+                confirmPhrase = dlg.ConfirmationText;
             }
 
-            string summary = $"Sincronización completada:\n\n" +
-                             $"• Origen: {ep.ServidorIp}:{ep.Puerto} · {ep.RutaArchivo}\n" +
-                             $"• Destino: SQLite [{ep.Planta.ToShortTitle()}]\n" +
-                             $"• Pesajes nuevos importados: {impCount.ToString("N0", UiHelpers.EsCl)}\n" +
-                             $"• Duplicados omitidos: {dupCount.ToString("N0", UiHelpers.EsCl)}\n" +
-                             $"• Clientes sincronizados: {cliCount.ToString("N0", UiHelpers.EsCl)}\n" +
-                             $"• Productos sincronizados: {prodCount.ToString("N0", UiHelpers.EsCl)}";
+            ImportExecutionResultDto res = await _app.ImportFirebirdWithOptionsAsync(
+                ep.Planta,
+                preview.Package,
+                ep,
+                desde,
+                hasta,
+                ep.UsarModoLocalSiFallaRed,
+                _chkOmitirCeros.Checked,
+                cleanScope,
+                _chkActualizarDiferenciasFb.Checked,
+                confirmPhrase);
 
             await RefreshHistoryAndStatsCoreAsync(CancellationToken.None);
-            NotifyStatus($"Importados {impCount:N0} pesajes nuevos desde {ep.Planta.ToShortTitle()}.");
-            MessageBox.Show(this, summary, "Importación Completada", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            _currentFbPreview = await _app.AnalyzeFirebirdPackageDiffAsync(preview.Package, ep, desde, hasta, _chkOmitirCeros.Checked);
+            BindDiffGridRows(_dgv, _currentFbPreview.Analysis, _chkSoloDiferenciasFb.Checked);
+            _lblResumenExtract.Text = FormatDiffSummary(ep.Planta.ToShortTitle(), _currentFbPreview.Analysis);
 
-            if ((impCount > 0 || cliCount > 0) && _onDataChanged is not null)
+            NotifyStatus($"Firebird {ep.Planta.ToShortTitle()}: +{res.ImportedPesajes:N0} nuevos, {res.UpdatedPesajes:N0} actualizados.");
+            MessageBox.Show(this, res.SummaryMessage, "Importación Completada", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+            if ((res.ImportedPesajes > 0 || res.UpdatedPesajes > 0 || res.ClientesSynced > 0 || res.CleanResult is not null) && _onDataChanged is not null)
             {
                 await _onDataChanged();
             }
-
-            _currentPackage = null;
-        }, NotifyStatus, "Sincronizando origen Firebird hacia SQLite...");
-    }
-
-    private void ExportarVistaPrevia()
-    {
-        if (_dgv.DataSource is not IEnumerable<FirebirdRemotePesaje> bound)
-        {
-            MessageBox.Show(this, "Consulte una vista previa antes de exportar.", "Sin Datos", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
-        }
-
-        List<FirebirdRemotePesaje> selected = [.. _dgv.SelectedRows.Cast<DataGridViewRow>().Select(r => r.DataBoundItem as FirebirdRemotePesaje).OfType<FirebirdRemotePesaje>()];
-        List<FirebirdRemotePesaje> all = [.. bound];
-        if (all.Count == 0)
-        {
-            MessageBox.Show(this, "No hay registros en vista previa para exportar.", "Sin Datos", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
-        }
-
-        List<FirebirdRemotePesaje> target = selected.Count > 1 ? selected : all;
-        string? path = UiHelpers.PromptSaveExcelPath(this, $"VistaPrevia_Firebird_{DateTime.Now:yyyyMMdd_HHmm}.xlsx");
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return;
-        }
-
-        try
-        {
-            FirebirdPlantaEndpoint ep = GetCurrentEndpoint();
-            string saved = _app.ExcelExporter.ExportReportePersonalizado(
-                path,
-                new ReportePersonalizadoPayload(
-                    $"Vista Previa Firebird · {ep.Planta.ToShortTitle()}",
-                    $"Origen: {ep.ServidorIp}:{ep.Puerto} · {ep.RutaArchivo}",
-                    [
-                        ("Origen", $"{ep.ServidorIp}:{ep.Puerto}", ep.RutaArchivo),
-                        ("Registros Exportados", $"{target.Count:N0}", selected.Count > 1 ? "Selección de filas" : "Vista completa"),
-                        ("Kilos Netos", $"{target.Sum(x => (long)x.PesoNeto):N0} Kg", string.Empty)
-                    ],
-                    [
-                        new ExportTableSection(
-                            "Vista Previa",
-                            "Pesajes Leídos desde Firebird",
-                            ["Folio", "Tipo", "Patente", "Bruto", "Tara", "Neto Kg", "Código", "Producto", "RUT", "Cliente", "Origen", "Destino", "Chofer", "Ingreso"],
-                            [.. target.Select(r => new object?[] { r.Folio, r.TipoPesajeRaw, r.Patente, r.PesoBruto, r.PesoTara, r.PesoNeto, r.CodProducto, r.NomProducto, r.RutCliente, r.NomCliente, r.Origen, r.Destino, r.Chofer, r.FechaIngreso })])
-                    ]));
-
-            NotifyStatus($"Vista previa exportada: {saved}");
-            MessageBox.Show(this, $"Excel generado correctamente:\n{saved}", "Exportación Exitosa", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(this, ex.Message, "Error al Exportar", MessageBoxButtons.OK, MessageBoxIcon.Error);
-        }
+        }, NotifyStatus, cleanFirst ? "Limpiando SQLite e importando desde Firebird..." : "Sincronizando origen Firebird hacia SQLite...");
     }
 
     private void BrowseMdb()
@@ -540,7 +696,7 @@ public sealed class ImportadorControl : ScrapTabControlBase
         }
     }
 
-    private async Task RunMdbMigrationAsync()
+    private async Task AnalizarDiferenciasMdbAsync()
     {
         string path = _txtMdbPath.Text.Trim();
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
@@ -554,31 +710,175 @@ public sealed class ImportadorControl : ScrapTabControlBase
             _settings.LastMdbPath = path;
             _settingsStore.Save(_settings);
 
-            _txtMdbLog.Text = $"[{DateTime.Now:HH:mm:ss}] Origen Access: {path}{Environment.NewLine}" +
-                              $"[{DateTime.Now:HH:mm:ss}] Destino SQLite: {_settings.SqliteDatabasePath}{Environment.NewLine}";
-            var res = await _app.ImportFromAccessMdbAsync(path);
+            _currentMdbPreview = await _app.AnalyzeAccessMdbDiffAsync(path, _chkMdbOmitirCeros.Checked);
+            BindDiffGridRows(_dgvMdb, _currentMdbPreview.Analysis, _chkMdbSoloDif.Checked);
 
-            _txtMdbLog.AppendText(string.Create(
-                CultureInfo.CurrentCulture,
-                $"[{DateTime.Now:HH:mm:ss}] Migración Access completada:{Environment.NewLine}" +
-                $"  • Pesajes importados : {res.PesajesImported:N0}{Environment.NewLine}" +
-                $"  • Clientes           : {res.ClientesImported:N0}{Environment.NewLine}" +
-                $"  • Productos          : {res.ProductosImported:N0}{Environment.NewLine}"));
+            string summary = FormatDiffSummary(Path.GetFileName(path), _currentMdbPreview.Analysis);
+            _lblMdbResumenExtract.Text = summary;
+            AppendMdbLogHeader(path, _currentMdbPreview.Package);
+            _txtMdbLog.AppendText($"[{DateTime.Now:HH:mm:ss}] Análisis de diferencias: {summary}{Environment.NewLine}");
+            NotifyStatus(summary);
+        }, NotifyStatus, "Analizando diferencias entre Access MDB y SQLite...");
+    }
 
-            foreach (string w in res.Warnings)
+    private async Task ImportarMdbAsync(bool cleanFirst)
+    {
+        string path = _txtMdbPath.Text.Trim();
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            MessageBox.Show(this, "Seleccione un archivo .mdb / .accdb existente.", "Archivo Inválido", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        await UiHelpers.RunSafeAsync(this, async () =>
+        {
+            _settings.LastMdbPath = path;
+            _settingsStore.Save(_settings);
+
+            AccessDiffPreviewDto preview = _currentMdbPreview ?? await _app.AnalyzeAccessMdbDiffAsync(path, _chkMdbOmitirCeros.Checked);
+            _currentMdbPreview = preview;
+            BindDiffGridRows(_dgvMdb, preview.Analysis, _chkMdbSoloDif.Checked);
+            _lblMdbResumenExtract.Text = FormatDiffSummary(Path.GetFileName(path), preview.Analysis);
+            AppendMdbLogHeader(path, preview.Package);
+
+            SqliteCleanScope cleanScope = SqliteCleanScope.Ninguno;
+            string? confirmPhrase = null;
+            if (cleanFirst)
             {
-                _txtMdbLog.AppendText($"  [AVISO] {w}{Environment.NewLine}");
+                string banner = string.Create(
+                    UiHelpers.EsCl,
+                    $"Origen Access ({Path.GetFileName(path)}) validado con {preview.Analysis.TotalOrigenPesajes:N0} pesajes ({preview.Analysis.KilosOrigen:N0} Kg), {preview.Package.Clientes.Count:N0} clientes y {preview.Package.Productos.Count:N0} productos listos para importar desde cero.");
+                using LimpiarTablasDialog dlg = new(_app, null, showPlantaOption: false, isPreImportClean: true, importSummaryBanner: banner);
+                if (dlg.ShowDialog(this) != DialogResult.OK)
+                {
+                    NotifyStatus("Importación Access desde cero cancelada por el usuario.");
+                    return;
+                }
+
+                cleanScope = dlg.SelectedScope;
+                confirmPhrase = dlg.ConfirmationText;
             }
 
+            ImportExecutionResultDto res = await _app.ImportAccessMdbWithOptionsAsync(
+                path,
+                preview.Package,
+                _chkMdbOmitirCeros.Checked,
+                cleanScope,
+                _chkMdbActualizarDif.Checked,
+                confirmPhrase);
+
+            _txtMdbLog.AppendText(res.SummaryMessage.Replace("\r\n", "\n").Replace("\n", Environment.NewLine) + Environment.NewLine);
             await RefreshHistoryAndStatsCoreAsync(CancellationToken.None);
 
-            if (_onDataChanged is not null)
+            _currentMdbPreview = await _app.AnalyzeAccessPackageDiffAsync(preview.Package, path, _chkMdbOmitirCeros.Checked);
+            BindDiffGridRows(_dgvMdb, _currentMdbPreview.Analysis, _chkMdbSoloDif.Checked);
+            _lblMdbResumenExtract.Text = FormatDiffSummary(Path.GetFileName(path), _currentMdbPreview.Analysis);
+
+            MessageBox.Show(this, res.SummaryMessage, "Importación Access Completada", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+            if ((res.ImportedPesajes > 0 || res.UpdatedPesajes > 0 || res.ClientesSynced > 0 || res.CleanResult is not null) && _onDataChanged is not null)
             {
                 await _onDataChanged();
             }
 
-            NotifyStatus($"Access MDB migrado: {res.PesajesImported} pesajes, {res.ClientesImported} clientes.");
-        }, NotifyStatus, "Ejecutando migración Access MDB...");
+            NotifyStatus($"Access MDB: +{res.ImportedPesajes:N0} nuevos, {res.UpdatedPesajes:N0} actualizados.");
+        }, NotifyStatus, cleanFirst ? "Limpiando SQLite e importando desde Access..." : "Ejecutando importación incremental desde Access...");
+    }
+
+    private void AppendMdbLogHeader(string path, MdbExtractPackage pkg)
+    {
+        _txtMdbLog.Text = $"[{DateTime.Now:HH:mm:ss}] Origen Access: {path}{Environment.NewLine}" +
+                          $"[{DateTime.Now:HH:mm:ss}] Destino SQLite: {_settings.SqliteDatabasePath}{Environment.NewLine}" +
+                          $"[{DateTime.Now:HH:mm:ss}] {pkg.StatusMessage}{Environment.NewLine}";
+        foreach (string w in pkg.Warnings)
+        {
+            _txtMdbLog.AppendText($"  [AVISO] {w}{Environment.NewLine}");
+        }
+    }
+
+    private async Task OpenStandaloneCleanDialogAsync()
+    {
+        Planta selectedPlanta = UiHelpers.GetSelectedPlanta(_cmbPlanta);
+        using LimpiarTablasDialog dlg = new(_app, selectedPlanta, showPlantaOption: true, isPreImportClean: false);
+        if (dlg.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        _currentFbPreview = null;
+        _currentMdbPreview = null;
+        _dgv.DataSource = null;
+        _dgvMdb.DataSource = null;
+        await RefreshHistoryAndStatsAsync();
+
+        if (_onDataChanged is not null)
+        {
+            await _onDataChanged();
+        }
+
+        SqliteCleanResult? r = dlg.CleanResult;
+        string msg = r is null
+            ? $"Limpieza completada: {dlg.PurgedCount:N0} pesajes eliminados."
+            : string.Create(UiHelpers.EsCl, $"Limpieza SQLite ({r.Scope.ToDisplayName()}) completada: {r.PesajesDeleted:N0} pesajes, {r.ClientesDeleted:N0} clientes y {r.ProductosDeleted:N0} productos eliminados.");
+        NotifyStatus(msg);
+        MessageBox.Show(this, msg, "Limpieza SQLite Completada", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    private void ExportarVistaDiferencias(DoubleBufferedDataGridView grid, string reportTitle, string subtitleOrigin, string filePrefix)
+    {
+        if (grid.DataSource is not IEnumerable<ImportDiffRowDto> bound)
+        {
+            MessageBox.Show(this, "Consulte primero 'Ver Diferencias' antes de exportar.", "Sin Datos", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        List<ImportDiffRowDto> selected = [.. grid.SelectedRows.Cast<DataGridViewRow>().Select(r => r.DataBoundItem as ImportDiffRowDto).OfType<ImportDiffRowDto>()];
+        List<ImportDiffRowDto> all = [.. bound];
+        if (all.Count == 0)
+        {
+            MessageBox.Show(this, "No hay registros en la vista para exportar.", "Sin Datos", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        List<ImportDiffRowDto> target = selected.Count > 1 ? selected : all;
+        string? path = UiHelpers.PromptSaveExcelPath(this, $"{filePrefix}_{DateTime.Now:yyyyMMdd_HHmm}.xlsx");
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        try
+        {
+            string saved = _app.ExcelExporter.ExportReportePersonalizado(
+                path,
+                new ReportePersonalizadoPayload(
+                    reportTitle,
+                    subtitleOrigin,
+                    [
+                        ("Registros Exportados", target.Count.ToString("N0", UiHelpers.EsCl), selected.Count > 1 ? "Selección de filas" : "Vista completa"),
+                        ("Nuevos", target.Count(x => x.DiffKind == ImportDiffKind.Nuevo).ToString("N0", UiHelpers.EsCl), string.Empty),
+                        ("Con Diferencia", target.Count(x => x.DiffKind == ImportDiffKind.Diferencia).ToString("N0", UiHelpers.EsCl), string.Empty),
+                        ("Kilos Netos", $"{target.Sum(x => (long)x.PesoNeto).ToString("N0", UiHelpers.EsCl)} Kg", string.Empty)
+                    ],
+                    [
+                        new ExportTableSection(
+                            "Diferencias",
+                            "Comparativa Origen vs SQLite",
+                            ["Estado", "Planta", "Folio", "Tipo", "Patente", "Bruto", "Tara", "Neto Kg", "Código", "Producto", "RUT", "Entidad", "Diferencia Detectada", "Ingreso"],
+                            [.. target.Select(r => new object?[]
+                            {
+                                r.Estado, r.PlantaNombre, r.Folio, r.TipoPesajeRaw, r.Patente, r.PesoBruto, r.PesoTara,
+                                r.PesoNeto, r.CodProducto, r.NomProducto, r.RutCliente, r.NomCliente, r.DetalleDiferencia, r.FechaIngreso
+                            })])
+                    ]));
+
+            NotifyStatus($"Vista de diferencias exportada: {saved}");
+            MessageBox.Show(this, $"Excel generado correctamente:\n{saved}", "Exportación Exitosa", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Error al Exportar", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 
     private async Task RefreshHistoryAndStatsAsync(CancellationToken ct = default)

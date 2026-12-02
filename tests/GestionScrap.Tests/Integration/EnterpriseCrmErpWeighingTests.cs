@@ -2,6 +2,7 @@ using GestionScrap.Application.DTOs;
 using GestionScrap.Application.Services;
 using GestionScrap.Domain.Entities;
 using GestionScrap.Domain.Enums;
+using GestionScrap.Domain.Interfaces;
 using GestionScrap.Domain.ValueObjects;
 using GestionScrap.Infrastructure.Export;
 using GestionScrap.Infrastructure.Firebird;
@@ -584,5 +585,308 @@ public sealed class EnterpriseCrmErpWeighingTests : IDisposable
             CantidadEsperadaKg = op.CantidadEsperadaKg,
             Estado = EstadoOperacion.Anulada
         }));
+    }
+
+    [Fact]
+    public async Task Importer_FirebirdAndAccess_DetectDifferences_UpdateIncremental_CleanFromScratch_AndProtectErpAndFailures()
+    {
+        string dbPath = Path.Combine(_tempDir, "clean_and_diff_import.db");
+        using SqliteScrapRepository repo = new(dbPath);
+        await repo.InitializeAsync();
+        SecuritySessionService auth = new(repo);
+
+        string validDv = RutChileno.ComputeDv("76218764");
+        string validRut = $"76218764-{validDv}";
+
+        FirebirdExtractPackage fbPackage = new(
+            [
+                new FirebirdRemotePesaje
+                {
+                    Folio = 100,
+                    TipoPesajeRaw = "1",
+                    Patente = "AB-CD-12",
+                    PesoBruto = 15500,
+                    PesoTara = 5000,
+                    PesoNeto = 10500,
+                    CodProducto = "5302000004",
+                    NomProducto = "SCRAP STRETCH TRANSPARENTE",
+                    RutCliente = validRut,
+                    NomCliente = "PROVEEDOR ACTUALIZADO",
+                    FechaIngreso = new DateOnly(2026, 11, 20),
+                    HoraIngreso = new TimeOnly(9, 0, 0),
+                    FechaSalida = new DateOnly(2026, 11, 20),
+                    HoraSalida = new TimeOnly(9, 15, 0)
+                },
+                new FirebirdRemotePesaje
+                {
+                    Folio = 200,
+                    TipoPesajeRaw = "1",
+                    Patente = "EF-GH-34",
+                    PesoBruto = 14000,
+                    PesoTara = 4000,
+                    PesoNeto = 10000,
+                    CodProducto = "5302000004",
+                    NomProducto = "SCRAP STRETCH TRANSPARENTE",
+                    RutCliente = validRut,
+                    NomCliente = "PROVEEDOR ACTUALIZADO",
+                    FechaIngreso = new DateOnly(2026, 11, 21),
+                    HoraIngreso = new TimeOnly(10, 0, 0),
+                    FechaSalida = new DateOnly(2026, 11, 21),
+                    HoraSalida = new TimeOnly(10, 15, 0)
+                },
+                new FirebirdRemotePesaje
+                {
+                    Folio = 888,
+                    TipoPesajeRaw = "1",
+                    Patente = "ZZ-ZZ-99",
+                    PesoBruto = 20000,
+                    PesoTara = 5000,
+                    PesoNeto = 15000,
+                    CodProducto = "5302000004",
+                    NomProducto = "SCRAP STRETCH TRANSPARENTE",
+                    RutCliente = validRut,
+                    NomCliente = "PROVEEDOR ACTUALIZADO",
+                    FechaIngreso = new DateOnly(2026, 11, 22),
+                    HoraIngreso = new TimeOnly(11, 0, 0),
+                    FechaSalida = new DateOnly(2026, 11, 22),
+                    HoraSalida = new TimeOnly(11, 15, 0)
+                }
+            ],
+            [
+                new Cliente { Rut = "76218764", Digito = validDv, Nombre = "PROVEEDOR ACTUALIZADO", RazonSocial = "PROVEEDOR ACTUALIZADO", Ciudad = "VALPARAISO", EsProveedor = true, EsCliente = true }
+            ],
+            [
+                new Producto { Codigo = "5302000004", Descripcion = "SCRAP STRETCH TRANSPARENTE", Grupo = "STRETCH", UnidadMedida = "KG" }
+            ],
+            UsedSimulatedFallback: false,
+            StatusMessage: "OK");
+
+        MdbExtractPackage mdbPackage = new(
+            [
+                new Pesaje
+                {
+                    Folio = 100,
+                    Planta = Planta.Placilla,
+                    TipoPesaje = TipoPesaje.RecepcionCarga,
+                    Patente = "AB-CD-12",
+                    PesoBruto = 16000,
+                    PesoTara = 5000,
+                    PesoNeto = 11000,
+                    CodProducto = "5302000004",
+                    NomProducto = "SCRAP STRETCH TRANSPARENTE",
+                    RutCliente = validRut,
+                    NomCliente = "PROVEEDOR MDB",
+                    FechaIngreso = new DateOnly(2026, 11, 20),
+                    HoraIngreso = new TimeOnly(9, 0, 0),
+                    FechaSalida = new DateOnly(2026, 11, 20),
+                    HoraSalida = new TimeOnly(9, 15, 0)
+                },
+                new Pesaje
+                {
+                    Folio = 700,
+                    Planta = Planta.Santiago,
+                    TipoPesaje = TipoPesaje.RecepcionCarga,
+                    Patente = "MN-OP-56",
+                    PesoBruto = 13000,
+                    PesoTara = 4000,
+                    PesoNeto = 9000,
+                    CodProducto = "5302000004",
+                    NomProducto = "SCRAP STRETCH TRANSPARENTE",
+                    RutCliente = validRut,
+                    NomCliente = "PROVEEDOR MDB",
+                    FechaIngreso = new DateOnly(2026, 11, 23),
+                    HoraIngreso = new TimeOnly(12, 0, 0),
+                    FechaSalida = new DateOnly(2026, 11, 23),
+                    HoraSalida = new TimeOnly(12, 15, 0)
+                }
+            ],
+            [
+                new Cliente { Rut = "76218764", Digito = validDv, Nombre = "PROVEEDOR MDB", RazonSocial = "PROVEEDOR MDB", Ciudad = "SANTIAGO", EsProveedor = true, EsCliente = true }
+            ],
+            [
+                new Producto { Codigo = "5302000004", Descripcion = "SCRAP STRETCH TRANSPARENTE", Grupo = "STRETCH", UnidadMedida = "KG" }
+            ],
+            [],
+            "MDB OK");
+
+        FakeFirebirdSyncService fakeFb = new(new FirebirdExtractPackage([], [], [], false, "Pending"));
+        FakeMdbMigrationService fakeMdb = new(mdbPackage);
+        ScrapApplicationService scrap = new(repo, auth, fakeFb, new ClosedXmlExcelExportService(), fakeMdb);
+        EnterpriseApplicationService enterprise = new(repo, repo, auth, new ClosedXmlExcelExportService());
+
+        Assert.True((await auth.LoginAsync("barriagada", "Cambias0")).Success);
+
+        // Sembrar SQLite inicial: folio 100 modificado, folio 999 huérfano Placilla, folio 500 Santiago, y pesaje respaldado por inventario ERP
+        await repo.ImportPesajesAsync(
+            [
+                new Pesaje { Folio = 100, Planta = Planta.Placilla, TipoPesaje = TipoPesaje.RecepcionCarga, Patente = "AB-CD-12", PesoBruto = 15000, PesoTara = 5000, PesoNeto = 10000, CodProducto = "5302000004", NomProducto = "SCRAP STRETCH TRANSPARENTE", RutCliente = validRut, NomCliente = "PROVEEDOR OLD", FechaIngreso = new DateOnly(2026, 11, 20), HoraIngreso = new TimeOnly(9, 0, 0), FechaSalida = new DateOnly(2026, 11, 20), HoraSalida = new TimeOnly(9, 15, 0) },
+                new Pesaje { Folio = 999, Planta = Planta.Placilla, TipoPesaje = TipoPesaje.RecepcionCarga, Patente = "XY-ZA-01", PesoBruto = 8000, PesoTara = 3000, PesoNeto = 5000, CodProducto = "5302000004", NomProducto = "SCRAP STRETCH TRANSPARENTE", RutCliente = validRut, NomCliente = "HUERFANO", FechaIngreso = new DateOnly(2026, 11, 19), HoraIngreso = new TimeOnly(8, 0, 0), FechaSalida = new DateOnly(2026, 11, 19), HoraSalida = new TimeOnly(8, 15, 0) }
+            ],
+            Planta.Placilla,
+            "barriagada");
+        await repo.ImportPesajesAsync(
+            [
+                new Pesaje { Folio = 500, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.RecepcionCarga, Patente = "ST-GO-50", PesoBruto = 9000, PesoTara = 3000, PesoNeto = 6000, CodProducto = "5302000004", NomProducto = "SCRAP STRETCH TRANSPARENTE", RutCliente = validRut, NomCliente = "SANTIAGO KEEP", FechaIngreso = new DateOnly(2026, 11, 18), HoraIngreso = new TimeOnly(8, 0, 0), FechaSalida = new DateOnly(2026, 11, 18), HoraSalida = new TimeOnly(8, 15, 0) }
+            ],
+            Planta.Santiago,
+            "barriagada");
+        await enterprise.SaveEntidadComercialAsync(new Cliente { Rut = "76218764", Digito = validDv, RazonSocial = "PROVEEDOR OLD", EsProveedor = true, EsCliente = true });
+        await enterprise.SaveVehiculoAsync(new Vehiculo { PatenteOriginal = "ZZ-ZZ-99" });
+        Pesaje erpCreated = await enterprise.RegistrarPesajeCompletoAsync(new PesajeRegistroRequestDto
+        {
+            Planta = Planta.Placilla,
+            TipoPesaje = TipoPesaje.RecepcionCarga,
+            Patente = "ZZ-ZZ-99",
+            CodProducto = "5302000004",
+            RutEntidad = validRut,
+            PesoBruto = 12000,
+            PesoTara = 5000
+        });
+        fakeFb.Package = new FirebirdExtractPackage(
+            [
+                fbPackage.Pesajes[0],
+                fbPackage.Pesajes[1],
+                new FirebirdRemotePesaje
+                {
+                    Folio = erpCreated.Folio,
+                    TipoPesajeRaw = "1",
+                    Patente = "ZZ-ZZ-99",
+                    PesoBruto = 20000,
+                    PesoTara = 5000,
+                    PesoNeto = 15000,
+                    CodProducto = "5302000004",
+                    NomProducto = "SCRAP STRETCH TRANSPARENTE",
+                    RutCliente = validRut,
+                    NomCliente = "PROVEEDOR ACTUALIZADO",
+                    FechaIngreso = erpCreated.FechaIngreso,
+                    HoraIngreso = erpCreated.HoraIngreso,
+                    FechaSalida = erpCreated.FechaSalida,
+                    HoraSalida = erpCreated.HoraSalida
+                }
+            ],
+            fbPackage.Clientes,
+            fbPackage.Productos,
+            false,
+            "OK");
+
+        FirebirdPlantaEndpoint ep = new() { Planta = Planta.Placilla, ServidorIp = "127.0.0.1", RutaArchivo = @"C:\BD\WMDBSPC.GDB" };
+
+        // 1. Detectar diferencias Firebird vs SQLite sin modificar BD
+        FirebirdDiffPreviewDto diffPreview = await scrap.AnalyzeFirebirdDiffAsync(ep, null, null, false, false);
+        Assert.Equal(3, diffPreview.Analysis.TotalOrigenPesajes);
+        Assert.Equal(1, diffPreview.Analysis.NuevosPesajes);        // folio 200
+        Assert.Equal(2, diffPreview.Analysis.DiferenciasPesajes);  // folio 100 (10.000 -> 10.500) y erpCreated (7.000 -> 15.000)
+        Assert.Equal(1, diffPreview.Analysis.SoloEnSqlitePesajes); // folio 999
+        Assert.Contains(diffPreview.Analysis.Rows, r => r.Folio == 100 && r.DiffKind == ImportDiffKind.Diferencia && r.DetalleDiferencia.Contains("10.500", StringComparison.Ordinal));
+
+        // 2. Importar incremental SIN actualizar diferencias
+        ImportExecutionResultDto incNoUpd = await scrap.ImportFirebirdWithOptionsAsync(
+            Planta.Placilla, diffPreview.Package, ep, null, null, false, false, SqliteCleanScope.Ninguno, updateDifferences: false);
+        Assert.Equal(1, incNoUpd.ImportedPesajes);
+        Assert.Equal(0, incNoUpd.UpdatedPesajes);
+        Assert.Equal(2, incNoUpd.DuplicatesSkipped);
+
+        // 3. Importar incremental CON actualizar diferencias: actualiza folio 100 pero protege erpCreated respaldado por inventario
+        ImportExecutionResultDto incWithUpd = await scrap.ImportFirebirdWithOptionsAsync(
+            Planta.Placilla, diffPreview.Package, ep, null, null, false, false, SqliteCleanScope.Ninguno, updateDifferences: true);
+        Assert.Equal(0, incWithUpd.ImportedPesajes);
+        Assert.Equal(1, incWithUpd.UpdatedPesajes);
+        IReadOnlyList<Pesaje> placillaAfterUpd = await repo.GetPesajesAsync(Planta.Placilla);
+        Assert.Equal(10500, placillaAfterUpd.Single(p => p.Folio == 100).PesoNeto);
+        Assert.Equal(7000, placillaAfterUpd.Single(p => p.Folio == erpCreated.Folio).PesoNeto);
+        Assert.Equal(7000, (await enterprise.GetExistenciasInventarioAsync()).Single(x => x.CodProducto == "5302000004").StockActualKg);
+
+        // 4. Operador sin MantenimientoBaseDatos no puede limpiar e importar desde cero; confirmación inválida también falla
+        await scrap.SaveUsuarioAsync(new Usuario { NombreUsuario = "op_imp", NombreCompleto = "Operador Importador", PerfilId = 4, Activo = true }, "Operador2026");
+        auth.Logout();
+        Assert.True((await auth.LoginAsync("op_imp", "Operador2026")).Success);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            scrap.ImportFirebirdWithOptionsAsync(Planta.Placilla, diffPreview.Package, ep, null, null, false, false, SqliteCleanScope.SoloPesajesPlantaActual, false, "ELIMINAR"));
+
+        auth.Logout();
+        Assert.True((await auth.LoginAsync("barriagada", "Cambias0")).Success);
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            scrap.ImportFirebirdWithOptionsAsync(Planta.Placilla, diffPreview.Package, ep, null, null, false, false, SqliteCleanScope.SoloPesajesPlantaActual, false, "MAL"));
+
+        // 5. Si falla la extracción remota ANTES de limpiar, SQLite NO se limpia
+        fakeFb.ShouldThrow = true;
+        await Assert.ThrowsAsync<IOException>(() =>
+            scrap.ImportFirebirdWithOptionsAsync(Planta.Placilla, null, ep, null, null, false, false, SqliteCleanScope.BaseOperacionalCompleta, false, "ELIMINAR"));
+        Assert.NotEmpty(await repo.GetPesajesAsync(Planta.Placilla));
+        fakeFb.ShouldThrow = false;
+
+        // 6. Limpiar solo Placilla e importar desde cero desde Firebird: elimina huérfano 999 pero conserva Santiago folio 500
+        ImportExecutionResultDto cleanPlantRes = await scrap.ImportFirebirdWithOptionsAsync(
+            Planta.Placilla, null, ep, null, null, false, false, SqliteCleanScope.SoloPesajesPlantaActual, false, "ELIMINAR");
+        Assert.NotNull(cleanPlantRes.CleanResult);
+        Assert.Equal(4, cleanPlantRes.CleanResult!.PesajesDeleted); // folios 100, 200, 888, 999
+        Assert.Equal(3, cleanPlantRes.ImportedPesajes);
+        Assert.DoesNotContain(await repo.GetPesajesAsync(Planta.Placilla), p => p.Folio == 999);
+        Assert.Single(await repo.GetPesajesAsync(Planta.Santiago));
+
+        // 7. Access MDB: Ver Diferencias + Importación Incremental + Limpieza Completa desde Cero preservando usuarios/árbol
+        string fakeMdbPath = Path.Combine(_tempDir, "BD_SCRAP.mdb");
+        File.WriteAllText(fakeMdbPath, "dummy-mdb");
+        AccessDiffPreviewDto mdbDiff = await scrap.AnalyzeAccessMdbDiffAsync(fakeMdbPath, false);
+        Assert.Equal(2, mdbDiff.Analysis.TotalOrigenPesajes);
+        Assert.Equal(1, mdbDiff.Analysis.NuevosPesajes);       // Santiago folio 700
+        Assert.Equal(1, mdbDiff.Analysis.DiferenciasPesajes); // Placilla folio 100 (10.500 -> 11.000)
+
+        fakeMdb.ShouldThrow = true;
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            scrap.ImportAccessMdbWithOptionsAsync(fakeMdbPath, null, false, SqliteCleanScope.BaseOperacionalCompleta, false, "ELIMINAR"));
+        Assert.NotEmpty(await repo.GetPesajesAsync(Planta.Santiago));
+        fakeMdb.ShouldThrow = false;
+
+        ImportExecutionResultDto mdbCleanRes = await scrap.ImportAccessMdbWithOptionsAsync(
+            fakeMdbPath, null, false, SqliteCleanScope.BaseOperacionalCompleta, false, "ELIMINAR");
+        Assert.NotNull(mdbCleanRes.CleanResult);
+        Assert.Equal(2, mdbCleanRes.ImportedPesajes);
+        Assert.Equal(2, (await repo.GetPesajesAsync()).Count);
+        Assert.Single(await repo.GetClientesAsync());
+        Assert.Equal("PROVEEDOR MDB", (await repo.GetClientesAsync())[0].RazonSocial);
+        // Usuarios, perfiles y árbol de materiales se preservan intactos tras limpieza operacional completa
+        Assert.True((await repo.GetUsuariosAsync()).Count >= 2);
+        Assert.NotEmpty(await repo.GetMaterialNodesAsync());
+    }
+
+    private sealed class FakeFirebirdSyncService(FirebirdExtractPackage package) : IFirebirdSyncService
+    {
+        public FirebirdExtractPackage Package { get; set; } = package;
+        public bool ShouldThrow { get; set; }
+
+        public Task<(bool Success, int PingMs, int TablesCount, long PesajesCount, string DateBounds, string Message)> TestConnectionAsync(
+            FirebirdPlantaEndpoint endpoint, CancellationToken ct = default) =>
+            Task.FromResult((true, 5, 10, (long)Package.Pesajes.Count, "OK", "OK"));
+
+        public Task<FirebirdExtractPackage> QueryRemotePackageAsync(
+            FirebirdPlantaEndpoint endpoint, DateOnly? desde, DateOnly? hasta, bool allowFallbackDemo, CancellationToken ct = default)
+        {
+            if (ShouldThrow)
+            {
+                throw new IOException("Falla simulada de conexión Firebird");
+            }
+
+            return Task.FromResult(Package);
+        }
+    }
+
+    private sealed class FakeMdbMigrationService(MdbExtractPackage package) : IMdbMigrationService
+    {
+        public bool ShouldThrow { get; set; }
+
+        public Task<MdbExtractPackage> ExtractMdbPackageAsync(string mdbPath, CancellationToken ct = default)
+        {
+            if (ShouldThrow)
+            {
+                throw new InvalidOperationException("Falla simulada de lectura OLEDB");
+            }
+
+            return Task.FromResult(package);
+        }
+
+        public Task<(int PesajesImported, int ClientesImported, int ProductosImported, IReadOnlyList<string> Warnings)> ImportFromMdbAsync(
+            string mdbPath, string usuario, CancellationToken ct = default) =>
+            Task.FromResult((package.Pesajes.Count, package.Clientes.Count, package.Productos.Count, package.Warnings));
     }
 }

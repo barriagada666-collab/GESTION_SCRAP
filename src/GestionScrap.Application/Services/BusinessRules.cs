@@ -1292,4 +1292,121 @@ public static class BusinessRules
         string rutKey = RutChileno.NormalizeBody(rutCliente);
         return !string.IsNullOrEmpty(rutKey) ? $"R:{rutKey}" : $"N:{displayName.ToUpperInvariant()}";
     }
+
+    public static (Planta Planta, long Folio, TimeOnly Hora) BuildPesajeImportKey(Pesaje pesaje) =>
+        (pesaje.Planta, pesaje.Folio, pesaje.Planta == Planta.Talcahuano ? pesaje.HoraIngreso : TimeOnly.MinValue);
+
+    public static IReadOnlyList<string> DescribePesajeImportDifferences(Pesaje incoming, Pesaje existing)
+    {
+        CultureInfo esCl = CultureInfo.GetCultureInfo("es-CL");
+        List<string> diffs = [];
+
+        if (incoming.TipoPesaje != existing.TipoPesaje)
+        {
+            diffs.Add($"Tipo: {existing.TipoPesaje.ToDisplayName()} → {incoming.TipoPesaje.ToDisplayName()}");
+        }
+
+        if (incoming.PesoBruto != existing.PesoBruto)
+        {
+            diffs.Add(string.Create(esCl, $"Bruto: {existing.PesoBruto:N0} → {incoming.PesoBruto:N0} Kg"));
+        }
+
+        if (incoming.PesoTara != existing.PesoTara)
+        {
+            diffs.Add(string.Create(esCl, $"Tara: {existing.PesoTara:N0} → {incoming.PesoTara:N0} Kg"));
+        }
+
+        if (incoming.PesoNeto != existing.PesoNeto)
+        {
+            diffs.Add(string.Create(esCl, $"Neto: {existing.PesoNeto:N0} → {incoming.PesoNeto:N0} Kg"));
+        }
+
+        if (!string.Equals(incoming.CodProducto.Trim(), existing.CodProducto.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            diffs.Add($"Producto: {existing.CodProducto} → {incoming.CodProducto}");
+        }
+
+        string inPat = PatenteChilena.Normalize(incoming.Patente);
+        string exPat = PatenteChilena.Normalize(existing.Patente);
+        if (!string.Equals(inPat, exPat, StringComparison.OrdinalIgnoreCase))
+        {
+            diffs.Add($"Patente: {existing.Patente} → {incoming.Patente}");
+        }
+
+        string inRut = RutChileno.NormalizeBody(incoming.RutCliente);
+        string exRut = RutChileno.NormalizeBody(existing.RutCliente);
+        bool rutDiff = (!string.IsNullOrEmpty(inRut) || !string.IsNullOrEmpty(exRut))
+            ? !string.Equals(inRut, exRut, StringComparison.OrdinalIgnoreCase)
+            : !string.Equals(incoming.RutCliente.Trim(), existing.RutCliente.Trim(), StringComparison.OrdinalIgnoreCase);
+        if (rutDiff)
+        {
+            diffs.Add($"RUT: {existing.RutCliente} → {incoming.RutCliente}");
+        }
+
+        if (!string.Equals(incoming.NomCliente.Trim(), existing.NomCliente.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            diffs.Add($"Entidad: {existing.NomCliente} → {incoming.NomCliente}");
+        }
+
+        if (incoming.FechaIngreso != existing.FechaIngreso)
+        {
+            diffs.Add($"Fecha: {existing.FechaIngreso:dd/MM/yyyy} → {incoming.FechaIngreso:dd/MM/yyyy}");
+        }
+
+        if (incoming.Planta != Planta.Talcahuano && incoming.HoraIngreso != existing.HoraIngreso)
+        {
+            diffs.Add($"Hora: {existing.HoraIngreso:HH:mm:ss} → {incoming.HoraIngreso:HH:mm:ss}");
+        }
+
+        if (!string.Equals(incoming.GuiaDespacho.Trim(), existing.GuiaDespacho.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            diffs.Add($"Guía: {existing.GuiaDespacho} → {incoming.GuiaDespacho}");
+        }
+
+        return diffs;
+    }
+
+    public static bool HasClienteImportDifference(Cliente incoming, Cliente existing)
+    {
+        if (!string.Equals(incoming.Nombre.Trim(), existing.Nombre.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!string.Equals(incoming.RazonSocial.Trim(), existing.RazonSocial.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(incoming.Ciudad) &&
+            !string.Equals(incoming.Ciudad.Trim(), existing.Ciudad.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(incoming.Giro) &&
+            !string.Equals(incoming.Giro.Trim(), existing.Giro.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    public static bool HasProductoImportDifference(Producto incoming, Producto existing)
+    {
+        if (!string.Equals(incoming.Descripcion.Trim(), existing.Descripcion.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(incoming.Grupo) &&
+            !incoming.Grupo.Equals("GENERAL", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(incoming.Grupo.Trim(), existing.Grupo.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return false;
+    }
 }

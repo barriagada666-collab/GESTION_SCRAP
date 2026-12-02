@@ -106,6 +106,27 @@ public enum TipoMovimientoInventario
     ReversoAnulacion = 7
 }
 
+/// <summary>
+/// Alcance de limpieza previa sobre la base SQLite al ejecutar reinicios o importaciones desde cero.
+/// </summary>
+public enum SqliteCleanScope
+{
+    Ninguno = 0,
+    SoloPesajesPlantaActual = 1,
+    TodosLosPesajes = 2,
+    BaseOperacionalCompleta = 3
+}
+
+/// <summary>
+/// Resultado de comparación entre un registro de origen externo y la base SQLite actual.
+/// </summary>
+public enum ImportDiffKind
+{
+    Igual = 0,
+    Nuevo = 1,
+    Diferencia = 2
+}
+
 public static class EnterpriseEnumExtensions
 {
     public static string ToDisplayName(this RolEntidadComercial rol) => rol switch
@@ -155,5 +176,20 @@ public static class EnterpriseEnumExtensions
         TipoMovimientoInventario.AjusteNegativo => "Ajuste (-)",
         TipoMovimientoInventario.ReversoAnulacion => "Reverso por Anulación",
         _ => "Entrada"
+    };
+
+    public static string ToDisplayName(this SqliteCleanScope scope) => scope switch
+    {
+        SqliteCleanScope.SoloPesajesPlantaActual => "Solo pesajes de la planta seleccionada",
+        SqliteCleanScope.TodosLosPesajes => "Todos los pesajes de todas las plantas",
+        SqliteCleanScope.BaseOperacionalCompleta => "Base operacional completa desde cero",
+        _ => "Sin limpieza (Incremental)"
+    };
+
+    public static string ToDisplayName(this ImportDiffKind kind) => kind switch
+    {
+        ImportDiffKind.Nuevo => "NUEVO",
+        ImportDiffKind.Diferencia => "DIFERENCIA",
+        _ => "IGUAL"
     };
 }

@@ -809,71 +809,149 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
         string usuario,
         CancellationToken ct = default)
     {
+        (int imported, _, int duplicates) = await ImportPesajesCoreAsync(pesajes, planta, updateDifferences: false, usuario, ct).ConfigureAwait(false);
+        return (imported, duplicates);
+    }
+
+    public Task<(int Imported, int Updated, int Duplicates)> ImportPesajesWithModeAsync(
+        IEnumerable<Pesaje> pesajes,
+        bool updateDifferences,
+        string usuario,
+        CancellationToken ct = default) =>
+        ImportPesajesCoreAsync(pesajes, null, updateDifferences, usuario, ct);
+
+    private async Task<(int Imported, int Updated, int Duplicates)> ImportPesajesCoreAsync(
+        IEnumerable<Pesaje> pesajes,
+        Planta? scopedPlanta,
+        bool updateDifferences,
+        string usuario,
+        CancellationToken ct)
+    {
         await InitializeAsync(ct).ConfigureAwait(false);
 
-        HashSet<long> existingFolios = [];
-        HashSet<(long Folio, TimeOnly Hora)> existingThno = [];
+        List<Pesaje> incomingList = pesajes as List<Pesaje> ?? [.. pesajes];
+        if (incomingList.Count == 0)
+        {
+            return (0, 0, 0);
+        }
+
+        HashSet<Planta> plants = scopedPlanta.HasValue
+            ? [scopedPlanta.Value]
+            : [.. incomingList.Select(p => p.Planta)];
+
+        HashSet<(Planta Planta, long Folio, TimeOnly Hora)> existingKeys = [];
+        Dictionary<(Planta Planta, long Folio, TimeOnly Hora), (Pesaje Row, bool HasInventoryMovement)> existingRows = [];
 
         await using SqliteConnection conn = await OpenConnectionAsync(ct).ConfigureAwait(false);
 
-        // Proyección liviana indexada (evita hidratar las 26 columnas de decenas de miles de registros)
-        await using (SqliteCommand keysCmd = conn.CreateCommand())
+        foreach (Planta pl in plants)
         {
-            keysCmd.CommandText = "SELECT folio, hora_ingreso FROM pesajes WHERE planta = @planta";
-            keysCmd.Parameters.AddWithValue("@planta", (int)planta);
-            await using SqliteDataReader rd = await keysCmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
-            while (await rd.ReadAsync(ct).ConfigureAwait(false))
+            await using SqliteCommand keysCmd = conn.CreateCommand();
+            if (!updateDifferences)
             {
-                long folio = rd.GetInt64(0);
-                if (planta == Planta.Talcahuano)
+                // Proyección liviana indexada (evita hidratar las 43 columnas cuando solo se omiten duplicados)
+                keysCmd.CommandText = "SELECT folio, hora_ingreso FROM pesajes WHERE planta = @planta";
+                keysCmd.Parameters.AddWithValue("@planta", (int)pl);
+                await using SqliteDataReader rd = await keysCmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                while (await rd.ReadAsync(ct).ConfigureAwait(false))
                 {
-                    TimeOnly hora = TimeOnly.ParseExact(rd.GetString(1), "HH:mm:ss", CultureInfo.InvariantCulture);
-                    existingThno.Add((folio, hora));
+                    long folio = rd.GetInt64(0);
+                    TimeOnly hora = pl == Planta.Talcahuano
+                        ? TimeOnly.ParseExact(rd.GetString(1), "HH:mm:ss", CultureInfo.InvariantCulture)
+                        : TimeOnly.MinValue;
+                    existingKeys.Add((pl, folio, hora));
                 }
-                else
+            }
+            else
+            {
+                keysCmd.CommandText = """
+                    SELECT id, folio, planta, tipo_pesaje, patente, acoplado, peso_bruto, peso_tara, peso_neto,
+                           cod_producto, nom_producto, rut_cliente, nom_cliente, origen, destino, guia_despacho,
+                           chofer, transportista, fecha_ingreso, hora_ingreso, fecha_salida, hora_salida,
+                           observacion, grupo_material, es_traslado, ciudad_cliente,
+                           folio_codigo, unidad_medida, bascula, operador, estado_pesaje, tipo_pesaje_config_id,
+                           operacion_id, vehiculo_id, primera_medicion_kg, primera_medicion_utc,
+                           segunda_medicion_kg, segunda_medicion_utc, peso_esperado_kg,
+                           ajuste_manual_autorizado, motivo_ajuste_anulacion, modificado_por, modificado_en_utc,
+                           EXISTS(SELECT 1 FROM inventario_movimientos im WHERE im.pesaje_id = pesajes.id AND im.anulado = 0) AS has_inv
+                    FROM pesajes
+                    WHERE planta = @planta
+                    """;
+                keysCmd.Parameters.AddWithValue("@planta", (int)pl);
+                await using SqliteDataReader rd = await keysCmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                while (await rd.ReadAsync(ct).ConfigureAwait(false))
                 {
-                    existingFolios.Add(folio);
+                    Pesaje row = MapPesajeRow(rd);
+                    bool hasInv = rd.GetInt32(43) == 1;
+                    (Planta, long, TimeOnly) key = BusinessRules.BuildPesajeImportKey(row);
+                    existingRows.TryAdd(key, (row, hasInv));
                 }
             }
         }
 
         int imported = 0;
+        int updated = 0;
         int duplicates = 0;
+        string nowUtc = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
 
         await using SqliteTransaction tx = conn.BeginTransaction();
         await using SqliteCommand insertCmd = CreateInsertPesajeCommand(conn, tx);
+        await using SqliteCommand? updateCmd = updateDifferences ? CreateUpdateImportedPesajeCommand(conn, tx) : null;
 
-        foreach (Pesaje p in pesajes)
+        foreach (Pesaje p in incomingList)
         {
-            bool isDup = planta == Planta.Talcahuano
-                ? existingThno.Contains((p.Folio, p.HoraIngreso))
-                : existingFolios.Contains(p.Folio);
-
-            if (isDup)
+            (Planta, long, TimeOnly) key = BusinessRules.BuildPesajeImportKey(p);
+            if (!updateDifferences)
             {
-                duplicates++;
-                continue;
+                if (!existingKeys.Add(key))
+                {
+                    duplicates++;
+                    continue;
+                }
+
+                BindInsertPesajeParameters(insertCmd, p);
+                await insertCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                imported++;
             }
-
-            if (planta == Planta.Talcahuano)
+            else if (existingRows.TryGetValue(key, out (Pesaje Row, bool HasInventoryMovement) existing))
             {
-                existingThno.Add((p.Folio, p.HoraIngreso));
+                if (existing.Row.Id > 0
+                    && existing.Row.Estado == EstadoPesaje.Confirmado
+                    && !existing.Row.AjusteManualAutorizado
+                    && !existing.HasInventoryMovement
+                    && BusinessRules.DescribePesajeImportDifferences(p, existing.Row).Count > 0)
+                {
+                    BindUpdateImportedPesajeParameters(updateCmd!, existing.Row.Id, p, usuario, nowUtc);
+                    await updateCmd!.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                    existingRows[key] = (p, false);
+                    updated++;
+                }
+                else
+                {
+                    duplicates++;
+                }
             }
             else
             {
-                existingFolios.Add(p.Folio);
+                BindInsertPesajeParameters(insertCmd, p);
+                await insertCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                existingRows[key] = (p, false);
+                imported++;
             }
-
-            BindInsertPesajeParameters(insertCmd, p);
-            await insertCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-            imported++;
         }
 
-        await AddAuditTxAsync(conn, tx, usuario, "IMPORTACION_PESAJES", planta.ToDisplayName(),
-            planta.ToString(), $"Importados {imported} pesajes ({duplicates} duplicados omitidos).", ct).ConfigureAwait(false);
+        string entidad = scopedPlanta.HasValue
+            ? scopedPlanta.Value.ToDisplayName()
+            : string.Join(", ", plants.Select(p => p.ToDisplayName()));
+        string regId = scopedPlanta.HasValue ? scopedPlanta.Value.ToString() : "MULTI_PLANTA";
+        string detalle = updated > 0
+            ? $"Importados {imported} pesajes nuevos, {updated} actualizados por diferencia ({duplicates} omitidos)."
+            : $"Importados {imported} pesajes ({duplicates} duplicados omitidos).";
+
+        await AddAuditTxAsync(conn, tx, usuario, "IMPORTACION_PESAJES", entidad, regId, detalle, ct).ConfigureAwait(false);
         await tx.CommitAsync(ct).ConfigureAwait(false);
 
-        return (imported, duplicates);
+        return (imported, updated, duplicates);
     }
 
     public async Task UpsertClientesAsync(IEnumerable<Cliente> clientes, string usuario, CancellationToken ct = default)
@@ -993,38 +1071,104 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
 
     public async Task<int> PurgeAllPesajesAsync(string usuario, CancellationToken ct = default)
     {
+        SqliteCleanResult res = await CleanDatabaseAsync(SqliteCleanScope.TodosLosPesajes, null, usuario, ct).ConfigureAwait(false);
+        return res.PesajesDeleted;
+    }
+
+    public async Task<SqliteCleanResult> CleanDatabaseAsync(
+        SqliteCleanScope scope,
+        Planta? planta,
+        string usuario,
+        CancellationToken ct = default)
+    {
+        if (scope == SqliteCleanScope.Ninguno)
+        {
+            return new SqliteCleanResult(scope, planta, 0, 0, 0, 0, 0, 0, 0, 0);
+        }
+
+        if (scope == SqliteCleanScope.SoloPesajesPlantaActual && !planta.HasValue)
+        {
+            throw new ArgumentException("Debe especificar la planta para limpiar solo los pesajes de dicha planta.", nameof(planta));
+        }
+
         await InitializeAsync(ct).ConfigureAwait(false);
         await using SqliteConnection conn = await OpenConnectionAsync(ct).ConfigureAwait(false);
         await using SqliteTransaction tx = conn.BeginTransaction();
 
-        await using (SqliteCommand clearInv = conn.CreateCommand())
+        static async Task<int> ExecDeleteAsync(SqliteConnection c, SqliteTransaction t, string sql, CancellationToken token, params (string Name, object Value)[] parameters)
         {
-            clearInv.Transaction = tx;
-            clearInv.CommandText = "DELETE FROM inventario_movimientos WHERE pesaje_id IS NOT NULL";
-            await clearInv.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            await using SqliteCommand cmd = c.CreateCommand();
+            cmd.Transaction = t;
+            cmd.CommandText = sql;
+            foreach ((string name, object val) in parameters)
+            {
+                cmd.Parameters.AddWithValue(name, val);
+            }
+
+            return await cmd.ExecuteNonQueryAsync(token).ConfigureAwait(false);
         }
 
-        await using SqliteCommand cmd = conn.CreateCommand();
-        cmd.Transaction = tx;
-        cmd.CommandText = "DELETE FROM pesajes";
-        int totalDeleted = await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        int pesajesDel = 0, clientesDel = 0, productosDel = 0, vehiculosDel = 0, opsDel = 0, movDel = 0, docsDel = 0, histDel = 0;
 
-        await using (SqliteCommand resetOps = conn.CreateCommand())
+        switch (scope)
         {
-            resetOps.Transaction = tx;
-            resetOps.CommandText = """
-                UPDATE operaciones_comerciales
-                SET cantidad_real_kg = 0,
-                    estado = CASE WHEN estado IN (2, 3) THEN 1 ELSE estado END
-                """;
-            await resetOps.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            case SqliteCleanScope.SoloPesajesPlantaActual:
+            {
+                int plInt = (int)planta!.Value;
+                movDel = await ExecDeleteAsync(conn, tx, "DELETE FROM inventario_movimientos WHERE pesaje_id IN (SELECT id FROM pesajes WHERE planta = @pl)", ct, ("@pl", plInt)).ConfigureAwait(false);
+                await ExecDeleteAsync(conn, tx, "UPDATE entidades_documentos SET pesaje_id = NULL WHERE pesaje_id IN (SELECT id FROM pesajes WHERE planta = @pl)", ct, ("@pl", plInt)).ConfigureAwait(false);
+                pesajesDel = await ExecDeleteAsync(conn, tx, "DELETE FROM pesajes WHERE planta = @pl", ct, ("@pl", plInt)).ConfigureAwait(false);
+                await ExecDeleteAsync(conn, tx, """
+                    UPDATE operaciones_comerciales
+                    SET cantidad_real_kg = COALESCE((SELECT SUM(p.peso_neto) FROM pesajes p WHERE p.operacion_id = operaciones_comerciales.id AND p.estado_pesaje = 2), 0),
+                        estado = CASE
+                            WHEN estado IN (2, 3) AND NOT EXISTS(SELECT 1 FROM pesajes p WHERE p.operacion_id = operaciones_comerciales.id AND p.estado_pesaje = 2) THEN 1
+                            ELSE estado
+                        END
+                    """, ct).ConfigureAwait(false);
+
+                await AddAuditTxAsync(conn, tx, usuario, "LIMPIEZA_SQLITE_PLANTA", planta.Value.ToDisplayName(),
+                    pesajesDel.ToString(CultureInfo.InvariantCulture),
+                    $"Limpieza previa de planta {planta.Value.ToShortTitle()}: {pesajesDel} pesajes y {movDel} movimientos eliminados.", ct).ConfigureAwait(false);
+                break;
+            }
+            case SqliteCleanScope.TodosLosPesajes:
+            {
+                movDel = await ExecDeleteAsync(conn, tx, "DELETE FROM inventario_movimientos WHERE pesaje_id IS NOT NULL", ct).ConfigureAwait(false);
+                await ExecDeleteAsync(conn, tx, "UPDATE entidades_documentos SET pesaje_id = NULL WHERE pesaje_id IS NOT NULL", ct).ConfigureAwait(false);
+                pesajesDel = await ExecDeleteAsync(conn, tx, "DELETE FROM pesajes", ct).ConfigureAwait(false);
+                await ExecDeleteAsync(conn, tx, """
+                    UPDATE operaciones_comerciales
+                    SET cantidad_real_kg = 0,
+                        estado = CASE WHEN estado IN (2, 3) THEN 1 ELSE estado END
+                    """, ct).ConfigureAwait(false);
+
+                await AddAuditTxAsync(conn, tx, usuario, "PURGA_TABLAS", "SISTEMA",
+                    pesajesDel.ToString(CultureInfo.InvariantCulture),
+                    $"Purga confirmada ejecutada ({pesajesDel} pesajes y {movDel} movimientos eliminados).", ct).ConfigureAwait(false);
+                break;
+            }
+            case SqliteCleanScope.BaseOperacionalCompleta:
+            {
+                // Orden seguro por FKs; preserva role_profiles, usuarios, tipos_pesaje_config, material_group_nodes y audit_log
+                docsDel = await ExecDeleteAsync(conn, tx, "DELETE FROM entidades_documentos", ct).ConfigureAwait(false);
+                movDel = await ExecDeleteAsync(conn, tx, "DELETE FROM inventario_movimientos", ct).ConfigureAwait(false);
+                pesajesDel = await ExecDeleteAsync(conn, tx, "DELETE FROM pesajes", ct).ConfigureAwait(false);
+                opsDel = await ExecDeleteAsync(conn, tx, "DELETE FROM operaciones_comerciales", ct).ConfigureAwait(false);
+                vehiculosDel = await ExecDeleteAsync(conn, tx, "DELETE FROM vehiculos", ct).ConfigureAwait(false);
+                histDel = await ExecDeleteAsync(conn, tx, "DELETE FROM import_history", ct).ConfigureAwait(false);
+                clientesDel = await ExecDeleteAsync(conn, tx, "DELETE FROM clientes", ct).ConfigureAwait(false);
+                productosDel = await ExecDeleteAsync(conn, tx, "DELETE FROM productos", ct).ConfigureAwait(false);
+
+                await AddAuditTxAsync(conn, tx, usuario, "LIMPIEZA_SQLITE_COMPLETA", "SISTEMA",
+                    pesajesDel.ToString(CultureInfo.InvariantCulture),
+                    $"Reinicio completo operacional SQLite: {pesajesDel} pesajes, {clientesDel} clientes, {productosDel} productos, {vehiculosDel} vehículos, {opsDel} órdenes, {movDel} movimientos, {docsDel} documentos, {histDel} historiales de importación.", ct).ConfigureAwait(false);
+                break;
+            }
         }
 
-        await AddAuditTxAsync(conn, tx, usuario, "PURGA_TABLAS", "SISTEMA",
-            totalDeleted.ToString(CultureInfo.InvariantCulture),
-            $"Purga confirmada ejecutada ({totalDeleted} pesajes eliminados).", ct).ConfigureAwait(false);
         await tx.CommitAsync(ct).ConfigureAwait(false);
-        return totalDeleted;
+        return new SqliteCleanResult(scope, planta, pesajesDel, clientesDel, productosDel, vehiculosDel, opsDel, movDel, docsDel, histDel);
     }
 
     public async Task<IReadOnlyList<AuditLogEntry>> GetAuditLogsAsync(
@@ -1691,6 +1835,57 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
             """;
         cmd.Parameters.Add("@folio", SqliteType.Integer);
         cmd.Parameters.Add("@pl", SqliteType.Integer);
+        AddCommonPesajeParameters(cmd);
+        cmd.Parameters.Add("@es", SqliteType.Integer);
+        cmd.Prepare();
+        return cmd;
+    }
+
+    private static SqliteCommand CreateUpdateImportedPesajeCommand(SqliteConnection conn, SqliteTransaction tx)
+    {
+        SqliteCommand cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            UPDATE pesajes
+            SET tipo_pesaje = @tp,
+                patente = @pat,
+                acoplado = @aco,
+                peso_bruto = @br,
+                peso_tara = @ta,
+                peso_neto = @ne,
+                cod_producto = @cp,
+                nom_producto = @np,
+                rut_cliente = @rc,
+                nom_cliente = @nc,
+                origen = @or,
+                destino = @de,
+                guia_despacho = @gu,
+                chofer = @ch,
+                transportista = @tr,
+                fecha_ingreso = @fi,
+                hora_ingreso = @hi,
+                fecha_salida = @fs,
+                hora_salida = @hs,
+                observacion = @ob,
+                grupo_material = @gm,
+                es_traslado = @et,
+                ciudad_cliente = @ci,
+                folio_codigo = @fc,
+                unidad_medida = @um,
+                modificado_por = @mp,
+                modificado_en_utc = @mu
+            WHERE id = @id
+            """;
+        cmd.Parameters.Add("@id", SqliteType.Integer);
+        AddCommonPesajeParameters(cmd);
+        cmd.Parameters.Add("@mp", SqliteType.Text);
+        cmd.Parameters.Add("@mu", SqliteType.Text);
+        cmd.Prepare();
+        return cmd;
+    }
+
+    private static void AddCommonPesajeParameters(SqliteCommand cmd)
+    {
         cmd.Parameters.Add("@tp", SqliteType.Integer);
         cmd.Parameters.Add("@pat", SqliteType.Text);
         cmd.Parameters.Add("@aco", SqliteType.Text);
@@ -1716,15 +1911,26 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
         cmd.Parameters.Add("@ci", SqliteType.Text);
         cmd.Parameters.Add("@fc", SqliteType.Text);
         cmd.Parameters.Add("@um", SqliteType.Text);
-        cmd.Parameters.Add("@es", SqliteType.Integer);
-        cmd.Prepare();
-        return cmd;
     }
 
     private static void BindInsertPesajeParameters(SqliteCommand cmd, Pesaje p)
     {
         cmd.Parameters["@folio"].Value = p.Folio;
         cmd.Parameters["@pl"].Value = (int)p.Planta;
+        BindCommonPesajeParameters(cmd, p);
+        cmd.Parameters["@es"].Value = (int)p.Estado;
+    }
+
+    private static void BindUpdateImportedPesajeParameters(SqliteCommand cmd, long id, Pesaje p, string usuario, string nowUtc)
+    {
+        cmd.Parameters["@id"].Value = id;
+        BindCommonPesajeParameters(cmd, p);
+        cmd.Parameters["@mp"].Value = usuario;
+        cmd.Parameters["@mu"].Value = nowUtc;
+    }
+
+    private static void BindCommonPesajeParameters(SqliteCommand cmd, Pesaje p)
+    {
         cmd.Parameters["@tp"].Value = (int)p.TipoPesaje;
         cmd.Parameters["@pat"].Value = p.Patente;
         cmd.Parameters["@aco"].Value = p.Acoplado;
@@ -1750,7 +1956,6 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
         cmd.Parameters["@ci"].Value = (object?)p.CiudadCliente ?? DBNull.Value;
         cmd.Parameters["@fc"].Value = p.FolioDisplay;
         cmd.Parameters["@um"].Value = string.IsNullOrWhiteSpace(p.UnidadMedida) ? "KG" : p.UnidadMedida.Trim().ToUpperInvariant();
-        cmd.Parameters["@es"].Value = (int)p.Estado;
     }
 
     private static async Task AddAuditTxAsync(

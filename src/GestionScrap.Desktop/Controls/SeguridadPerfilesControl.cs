@@ -865,6 +865,7 @@ public sealed class SeguridadPerfilesControl : ScrapTabControlBase
         using LimpiarTablasDialog dlg = new(_app);
         if (dlg.ShowDialog(this) == DialogResult.OK)
         {
+            NotifyDataChanged();
             NotifyStatus($"Purga completada: {dlg.PurgedCount} pesajes eliminados.");
         }
     }

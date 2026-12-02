@@ -76,9 +76,11 @@ public interface IScrapRepository
     Task DeleteMaterialNodeAsync(long nodeId, bool deleteSubtree, string usuario, CancellationToken ct = default);
 
     Task<(int Imported, int Duplicates)> ImportPesajesAsync(IEnumerable<Pesaje> pesajes, Planta planta, string usuario, CancellationToken ct = default);
+    Task<(int Imported, int Updated, int Duplicates)> ImportPesajesWithModeAsync(IEnumerable<Pesaje> pesajes, bool updateDifferences, string usuario, CancellationToken ct = default);
     Task UpsertClientesAsync(IEnumerable<Cliente> clientes, string usuario, CancellationToken ct = default);
     Task UpsertProductosAsync(IEnumerable<Producto> productos, string usuario, CancellationToken ct = default);
     Task<int> PurgeAllPesajesAsync(string usuario, CancellationToken ct = default);
+    Task<SqliteCleanResult> CleanDatabaseAsync(SqliteCleanScope scope, Planta? planta, string usuario, CancellationToken ct = default);
 
     Task<IReadOnlyList<ImportacionHistorial>> GetImportHistoryAsync(int limit = 200, CancellationToken ct = default);
     Task AddImportHistoryAsync(ImportacionHistorial entry, CancellationToken ct = default);
@@ -144,6 +146,7 @@ public interface IExcelExportService
 
 public interface IMdbMigrationService
 {
+    Task<MdbExtractPackage> ExtractMdbPackageAsync(string mdbPath, CancellationToken ct = default);
     Task<(int PesajesImported, int ClientesImported, int ProductosImported, IReadOnlyList<string> Warnings)>
         ImportFromMdbAsync(string mdbPath, string usuario, CancellationToken ct = default);
 }
