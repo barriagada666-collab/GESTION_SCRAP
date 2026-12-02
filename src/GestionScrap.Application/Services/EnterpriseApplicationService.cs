@@ -985,6 +985,17 @@ public sealed class EnterpriseApplicationService(
 
         List<BarChartItemDto> topChart = [.. porMaterial.Take(10).Select(m => new BarChartItemDto($"{m.CodProducto} · {m.NombreMaterial}", m.TotalNetoKg))];
 
+        EnterpriseKpiSummaryDto kpisAvanzados = BuildEnterpriseKpisSummary(
+            allPesajes,
+            filtered,
+            filter,
+            totalNeto,
+            porProveedor,
+            porRut,
+            porMaterial,
+            entityByRut,
+            prodToGroup);
+
         string periodoLabel = filter.Desde.HasValue && filter.Hasta.HasValue
             ? $"{filter.Desde.Value:dd/MM/yyyy} al {filter.Hasta.Value:dd/MM/yyyy}"
             : "Todo el historial";
@@ -1010,23 +1021,34 @@ public sealed class EnterpriseApplicationService(
             porTipo,
             filtered,
             facets,
-            topChart);
+            topChart,
+            kpisAvanzados);
     }
 
     public string ExportEnterpriseReportExcel(string filePath, EnterpriseReportResultDto report, IReadOnlyList<Pesaje>? selectedRows = null)
     {
         _auth.EnsurePermission(PermisoSistema.ExportarExcel);
         IReadOnlyList<Pesaje> detalle = selectedRows is { Count: > 0 } ? selectedRows : report.DetallePesajes;
+        EnterpriseKpiSummaryDto? adv = report.KpisAvanzados;
 
         List<(string Indicador, string Valor, string Detalle)> kpis =
         [
-            ("Período Analizado", report.PeriodoLabel, report.FiltrosActivosResumen),
-            ("Cantidad de Pesajes", report.CantidadPesajes.ToString("N0", EsCl), "Registros incluidos en el filtro activo"),
-            ("Total Peso Bruto (Kg)", report.TotalBrutoKg.ToString("N0", EsCl), "Suma consistente en todas las vistas"),
-            ("Total Peso Tara (Kg)", report.TotalTaraKg.ToString("N0", EsCl), "Suma consistente en todas las vistas"),
-            ("Total Peso Neto (Kg)", report.TotalNetoKg.ToString("N0", EsCl), $"{report.TotalToneladas:N2} toneladas"),
-            ("Promedio Neto / Pesaje (Kg)", report.PromedioNetoKg.ToString("N1", EsCl), $"{report.PatentesUnicas} patentes · {report.MaterialesUnicos} materiales · {report.EntidadesUnicas} RUTs")
+            ("Período / Selección Analizada", report.PeriodoLabel, report.FiltrosActivosResumen),
+            ("Peso Neto Selección (Kg)", report.TotalNetoKg.ToString("N0", EsCl), $"{report.TotalToneladas:N2} toneladas · {report.CantidadPesajes:N0} pesajes · Prom. {report.PromedioNetoKg:N1} Kg"),
         ];
+
+        if (adv is not null)
+        {
+            long deltaPrev = report.TotalNetoKg - adv.KilosMismoPeriodoAnioAnterior;
+            string sigPer = adv.VariacionMismoPeriodoPct >= 0 ? "+" : string.Empty;
+            string sigAnio = adv.VariacionAnualYtdPct >= 0 ? "+" : string.Empty;
+            kpis.Add(("Mismo Mes / Período Año Ant. (Kg)", adv.KilosMismoPeriodoAnioAnterior.ToString("N0", EsCl), $"Variación: {sigPer}{adv.VariacionMismoPeriodoPct:N1}% (Δ {deltaPrev:+#,##0;-#,##0;0} Kg) · {adv.PeriodoAnioAnteriorLabel}"));
+            kpis.Add(("Proveedor con Más Kilos (En Selección)", adv.TopProveedorNombre, $"{adv.TopProveedorKilos:N0} Kg ({adv.TopProveedorPct:N1}% · {adv.TopProveedorViajes:N0} pesajes)"));
+            kpis.Add(("Material con Más Kilos (En Selección)", adv.TopMaterialNombre, $"{adv.TopMaterialKilos:N0} Kg ({adv.TopMaterialPct:N1}% · {adv.TopMaterialViajes:N0} pesajes)"));
+            kpis.Add(($"Comparativo Año {adv.AnioActual} Acum. (Kg)", adv.KilosAnioActualYtd.ToString("N0", EsCl), $"Var. Anual: {sigAnio}{adv.VariacionAnualYtdPct:N1}% vs {adv.KilosAnioAnteriorYtd:N0} Kg ({adv.ComparativoAnioLabel})"));
+        }
+
+        kpis.Add(("Peso Bruto / Tara / Cobertura", $"{report.TotalBrutoKg:N0} Kg Bruto", $"Tara: {report.TotalTaraKg:N0} Kg · {report.PatentesUnicas} patentes · {report.MaterialesUnicos} materiales · {report.EntidadesUnicas} RUTs"));
 
         List<ExportTableSection> sections =
         [
@@ -1542,5 +1564,115 @@ public sealed class EnterpriseApplicationService(
         else if (f.ExcluirAnulados) parts.Add("Sin Anulados");
 
         return parts.Count == 0 ? "Todos los registros del período" : string.Join(" · ", parts);
+    }
+
+    private static EnterpriseKpiSummaryDto BuildEnterpriseKpisSummary(
+        IReadOnlyList<Pesaje> allPesajes,
+        List<Pesaje> filtered,
+        EnterpriseReportFilterDto filter,
+        long totalNetoActual,
+        List<InformeEntidadRowDto> porProveedor,
+        List<InformeEntidadRowDto> porRut,
+        List<InformeMaterialRowDto> porMaterial,
+        Dictionary<string, Cliente> entityByRut,
+        Dictionary<string, string> prodToGroup)
+    {
+        DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+        DateOnly refStart = filter.Desde ?? (filtered.Count > 0 ? filtered.Min(p => p.FechaIngreso) : new DateOnly(today.Year, today.Month, 1));
+        DateOnly refEnd = filter.Hasta ?? (filtered.Count > 0 ? filtered.Max(p => p.FechaIngreso) : today);
+        if (refEnd < refStart)
+        {
+            (refStart, refEnd) = (refEnd, refStart);
+        }
+
+        if (filter.Anios is { Count: 1 })
+        {
+            int forcedYear = filter.Anios.First();
+            if (forcedYear != refEnd.Year)
+            {
+                refEnd = new DateOnly(forcedYear, refEnd.Month, Math.Min(refEnd.Day, DateTime.DaysInMonth(forcedYear, refEnd.Month)));
+                refStart = new DateOnly(forcedYear, refStart.Month, Math.Min(refStart.Day, DateTime.DaysInMonth(forcedYear, refStart.Month)));
+            }
+        }
+
+        int spanDays = refEnd.DayNumber - refStart.DayNumber + 1;
+        bool isMultiYear = spanDays > 370;
+
+        DateOnly compCurStart = isMultiYear ? new DateOnly(refEnd.Year, refEnd.Month, 1) : refStart;
+        DateOnly compCurEnd = refEnd;
+        DateOnly compPrevStart = BusinessRules.ShiftBackOneYear(compCurStart, alignMonthEnd: false);
+        DateOnly compPrevEnd = BusinessRules.ShiftBackOneYear(compCurEnd, alignMonthEnd: true);
+
+        EnterpriseReportFilterDto CloneFilter(DateOnly d, DateOnly h, bool dropMeses) => new()
+        {
+            Desde = d,
+            Hasta = h,
+            Planta = filter.Planta,
+            FolioSearch = filter.FolioSearch,
+            FolioExacto = filter.FolioExacto,
+            PatenteSearch = filter.PatenteSearch,
+            PatenteExacta = filter.PatenteExacta,
+            RutSearch = filter.RutSearch,
+            RutExacto = filter.RutExacto,
+            OperadorSearch = filter.OperadorSearch,
+            ExcluirAnulados = filter.ExcluirAnulados,
+            ExcluirTotalesCero = filter.ExcluirTotalesCero,
+            ProveedoresRuts = filter.ProveedoresRuts,
+            ClientesRuts = filter.ClientesRuts,
+            MaterialesCodigos = filter.MaterialesCodigos,
+            GruposMaterial = filter.GruposMaterial,
+            PatentesNorm = filter.PatentesNorm,
+            TiposPesaje = filter.TiposPesaje,
+            Anios = null,
+            Meses = dropMeses ? null : filter.Meses,
+            Estados = filter.Estados
+        };
+
+        long curPeriodCompareBase = isMultiYear
+            ? ApplyEnterpriseFilters(allPesajes, CloneFilter(compCurStart, compCurEnd, dropMeses: false), entityByRut, prodToGroup).Sum(p => (long)p.PesoNeto)
+            : totalNetoActual;
+        long prevPeriodKilos = ApplyEnterpriseFilters(allPesajes, CloneFilter(compPrevStart, compPrevEnd, dropMeses: false), entityByRut, prodToGroup).Sum(p => (long)p.PesoNeto);
+        double prevPeriodVarPct = BusinessRules.CalculatePercentDelta(curPeriodCompareBase, prevPeriodKilos);
+
+        DateOnly ytdCurStart = new(refEnd.Year, 1, 1);
+        DateOnly ytdPrevStart = new(refEnd.Year - 1, 1, 1);
+        DateOnly ytdPrevEnd = BusinessRules.ShiftBackOneYear(refEnd, alignMonthEnd: true);
+
+        long kilosAnioActualYtd = ApplyEnterpriseFilters(allPesajes, CloneFilter(ytdCurStart, refEnd, dropMeses: true), entityByRut, prodToGroup).Sum(p => (long)p.PesoNeto);
+        long kilosAnioAntYtd = ApplyEnterpriseFilters(allPesajes, CloneFilter(ytdPrevStart, ytdPrevEnd, dropMeses: true), entityByRut, prodToGroup).Sum(p => (long)p.PesoNeto);
+        double varAnualYtdPct = BusinessRules.CalculatePercentDelta(kilosAnioActualYtd, kilosAnioAntYtd);
+
+        InformeEntidadRowDto? topProv = porProveedor.Count > 0
+            ? porProveedor[0]
+            : (porRut.Count > 0 ? porRut[0] : null);
+        InformeMaterialRowDto? topMat = porMaterial.Count > 0 ? porMaterial[0] : null;
+
+        double topProvPct = totalNetoActual > 0 && topProv is not null
+            ? Math.Round(topProv.TotalNetoKg * 100.0 / totalNetoActual, 1)
+            : 0.0;
+        double topMatPct = totalNetoActual > 0 && topMat is not null
+            ? Math.Round(topMat.TotalNetoKg * 100.0 / totalNetoActual, 1)
+            : 0.0;
+
+        string prevLabel = $"{compPrevStart:dd/MM/yyyy} al {compPrevEnd:dd/MM/yyyy}";
+        string compYtdLabel = $"01/01 al {refEnd:dd/MM} ({refEnd.Year} vs {refEnd.Year - 1})";
+
+        return new EnterpriseKpiSummaryDto(
+            prevPeriodKilos,
+            prevPeriodVarPct,
+            prevLabel,
+            topProv?.Nombre ?? "Sin proveedor en selección",
+            topProv?.TotalNetoKg ?? 0,
+            topProvPct,
+            topProv?.CantidadPesajes ?? 0,
+            topMat is not null ? $"{topMat.CodProducto} · {topMat.NombreMaterial}" : "Sin material en selección",
+            topMat?.TotalNetoKg ?? 0,
+            topMatPct,
+            topMat?.CantidadPesajes ?? 0,
+            refEnd.Year,
+            kilosAnioActualYtd,
+            kilosAnioAntYtd,
+            varAnualYtdPct,
+            compYtdLabel);
     }
 }

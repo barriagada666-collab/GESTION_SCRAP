@@ -45,14 +45,16 @@ public sealed class CentroInformesEnterpriseControl : ScrapTabControlBase
     private readonly MultiSelectSlicerButton _slEstados;
 
     private readonly Label _lblFiltrosActivos = new();
-    private readonly Label _lblKpiCantVal;
-    private readonly Label _lblKpiCantSub;
-    private readonly Label _lblKpiBrutoVal;
-    private readonly Label _lblKpiBrutoSub;
-    private readonly Label _lblKpiTaraVal;
-    private readonly Label _lblKpiTaraSub;
     private readonly Label _lblKpiNetoVal;
     private readonly Label _lblKpiNetoSub;
+    private readonly Label _lblKpiYoYVal;
+    private readonly Label _lblKpiYoYSub;
+    private readonly Label _lblKpiProvVal;
+    private readonly Label _lblKpiProvSub;
+    private readonly Label _lblKpiMatVal;
+    private readonly Label _lblKpiMatSub;
+    private readonly Label _lblKpiAnioVal;
+    private readonly Label _lblKpiAnioSub;
 
     private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
     private readonly DoubleBufferedDataGridView _dgvPatente = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
@@ -193,12 +195,13 @@ public sealed class CentroInformesEnterpriseControl : ScrapTabControlBase
         _lblFiltrosActivos.Text = "Filtros activos: cargando período actual...";
         activeBar.Controls.Add(_lblFiltrosActivos);
 
-        TableLayoutPanel kpis = new() { Dock = DockStyle.Top, Height = 94, ColumnCount = 4, RowCount = 1, Padding = new Padding(0, 2, 0, 4) };
-        for (int i = 0; i < 4; i++) kpis.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
-        kpis.Controls.Add(UiHelpers.CreateKpiCard("PESAJES EN FILTRO", AppTheme.AccentBlue, out _lblKpiCantVal, out _lblKpiCantSub), 0, 0);
-        kpis.Controls.Add(UiHelpers.CreateKpiCard("TOTAL BRUTO (KG)", AppTheme.AccentGold, out _lblKpiBrutoVal, out _lblKpiBrutoSub), 1, 0);
-        kpis.Controls.Add(UiHelpers.CreateKpiCard("TOTAL TARA (KG)", AppTheme.TextSecondary, out _lblKpiTaraVal, out _lblKpiTaraSub), 2, 0);
-        kpis.Controls.Add(UiHelpers.CreateKpiCard("TOTAL NETO / TONELADAS", AppTheme.AccentEmerald, out _lblKpiNetoVal, out _lblKpiNetoSub), 3, 0);
+        TableLayoutPanel kpis = new() { Dock = DockStyle.Top, Height = 96, ColumnCount = 5, RowCount = 1, Padding = new Padding(0, 2, 0, 4) };
+        for (int i = 0; i < 5; i++) kpis.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
+        kpis.Controls.Add(UiHelpers.CreateKpiCard("KG PESO NETO SELECCIÓN", AppTheme.AccentEmerald, out _lblKpiNetoVal, out _lblKpiNetoSub), 0, 0);
+        kpis.Controls.Add(UiHelpers.CreateKpiCard("MISMO MES AÑO ANT. / VAR.", AppTheme.AccentGold, out _lblKpiYoYVal, out _lblKpiYoYSub), 1, 0);
+        kpis.Controls.Add(UiHelpers.CreateKpiCard("PROVEEDOR MÁS KILOS", AppTheme.AccentBlue, out _lblKpiProvVal, out _lblKpiProvSub), 2, 0);
+        kpis.Controls.Add(UiHelpers.CreateKpiCard("MATERIAL MÁS KILOS", AppTheme.AccentCyan, out _lblKpiMatVal, out _lblKpiMatSub), 3, 0);
+        kpis.Controls.Add(UiHelpers.CreateKpiCard("COMPARATIVO AÑO", AppTheme.SidebarDark, out _lblKpiAnioVal, out _lblKpiAnioSub), 4, 0);
 
         ConfigureGrids();
 
@@ -473,17 +476,33 @@ public sealed class CentroInformesEnterpriseControl : ScrapTabControlBase
 
             _lblFiltrosActivos.Text = $"Período: {_lastReport.PeriodoLabel}  |  Filtros activos: {_lastReport.FiltrosActivosResumen}";
 
-            _lblKpiCantVal.Text = _lastReport.CantidadPesajes.ToString("N0", UiHelpers.EsCl);
-            _lblKpiCantSub.Text = $"{_lastReport.PatentesUnicas:N0} patentes · {_lastReport.MaterialesUnicos:N0} materiales · {_lastReport.EntidadesUnicas:N0} RUTs";
-
-            _lblKpiBrutoVal.Text = string.Create(UiHelpers.EsCl, $"{_lastReport.TotalBrutoKg:N0} Kg");
-            _lblKpiBrutoSub.Text = "Suma consolidada consistente";
-
-            _lblKpiTaraVal.Text = string.Create(UiHelpers.EsCl, $"{_lastReport.TotalTaraKg:N0} Kg");
-            _lblKpiTaraSub.Text = "Suma de taras registradas en báscula";
-
             _lblKpiNetoVal.Text = string.Create(UiHelpers.EsCl, $"{_lastReport.TotalNetoKg:N0} Kg");
-            _lblKpiNetoSub.Text = string.Create(UiHelpers.EsCl, $"{_lastReport.TotalToneladas:N2} Ton · Prom. {_lastReport.PromedioNetoKg:N0} Kg/pesaje");
+            _lblKpiNetoSub.Text = string.Create(UiHelpers.EsCl, $"{_lastReport.TotalToneladas:N2} Ton · {_lastReport.CantidadPesajes:N0} pesajes · Prom {_lastReport.PromedioNetoKg:N0} Kg");
+            Tip.SetToolTip(_lblKpiNetoSub, _lblKpiNetoSub.Text);
+
+            EnterpriseKpiSummaryDto? k = _lastReport.KpisAvanzados;
+            if (k is not null)
+            {
+                string sigPer = k.VariacionMismoPeriodoPct >= 0 ? "+" : string.Empty;
+                _lblKpiYoYVal.Text = string.Create(UiHelpers.EsCl, $"{k.KilosMismoPeriodoAnioAnterior:N0} Kg");
+                _lblKpiYoYSub.Text = string.Create(UiHelpers.EsCl, $"Var: {sigPer}{k.VariacionMismoPeriodoPct:N1}% · {k.PeriodoAnioAnteriorLabel}");
+                _lblKpiYoYSub.ForeColor = k.VariacionMismoPeriodoPct >= 0 ? AppTheme.AccentEmerald : AppTheme.AccentAmber;
+                Tip.SetToolTip(_lblKpiYoYSub, _lblKpiYoYSub.Text);
+
+                _lblKpiProvVal.Text = string.Create(UiHelpers.EsCl, $"{k.TopProveedorKilos:N0} Kg");
+                _lblKpiProvSub.Text = string.Create(UiHelpers.EsCl, $"{k.TopProveedorNombre} ({k.TopProveedorPct:N1}% · {k.TopProveedorViajes:N0} v.)");
+                Tip.SetToolTip(_lblKpiProvSub, _lblKpiProvSub.Text);
+
+                _lblKpiMatVal.Text = string.Create(UiHelpers.EsCl, $"{k.TopMaterialKilos:N0} Kg");
+                _lblKpiMatSub.Text = string.Create(UiHelpers.EsCl, $"{k.TopMaterialNombre} ({k.TopMaterialPct:N1}% · {k.TopMaterialViajes:N0} v.)");
+                Tip.SetToolTip(_lblKpiMatSub, _lblKpiMatSub.Text);
+
+                string sigYtd = k.VariacionAnualYtdPct >= 0 ? "+" : string.Empty;
+                _lblKpiAnioVal.Text = string.Create(UiHelpers.EsCl, $"{k.AnioActual}: {k.KilosAnioActualYtd:N0} Kg");
+                _lblKpiAnioSub.Text = string.Create(UiHelpers.EsCl, $"{sigYtd}{k.VariacionAnualYtdPct:N1}% vs {k.AnioActual - 1} ({k.KilosAnioAnteriorYtd:N0} Kg)");
+                _lblKpiAnioSub.ForeColor = k.VariacionAnualYtdPct >= 0 ? AppTheme.AccentEmerald : AppTheme.AccentAmber;
+                Tip.SetToolTip(_lblKpiAnioSub, _lblKpiAnioSub.Text);
+            }
 
             _dgvPatente.DataSource = null;
             _dgvPatente.DataSource = _lastReport.PorPatente;

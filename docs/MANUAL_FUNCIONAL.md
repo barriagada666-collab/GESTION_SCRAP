@@ -1,13 +1,13 @@
-# Manual Funcional · Gestión de Scrap v6.1.0
+# Manual Funcional · Gestión de Scrap v6.2.0
 
 ## 1. Inicio de Sesión y Navegación (`Ctrl+1` .. `Ctrl+8`)
 
-Al abrir **Gestión de Scrap v6.1.0**, el sistema ejecuta automáticamente las migraciones versionadas SQLite WAL (`v4`), verifica integridad (`PRAGMA quick_check` y `PRAGMA foreign_key_check`), presenta `SplashForm` y solicita autenticación en `LoginForm`. Tras **5 intentos fallidos consecutivos**, la cuenta se bloquea por **5 minutos** y todo intento fallido o usuario inactivo queda registrado en `audit_log`.
+Al abrir **Gestión de Scrap v6.2.0**, el sistema ejecuta automáticamente las migraciones versionadas SQLite WAL (`v5`), verifica integridad (`PRAGMA quick_check` y `PRAGMA foreign_key_check`), presenta `SplashForm` y solicita autenticación en `LoginForm`. Tras **5 intentos fallidos consecutivos**, la cuenta se bloquea por **5 minutos** y todo intento fallido o usuario inactivo queda registrado en `audit_log`.
 
 ### Atajos de Teclado y Menú Reorganizado (`3` Secciones)
 - **`ANALÍTICA E INFORMES`**
-  - `Ctrl+1` (`Ctrl+NumPad1`): **Resumen y Avance** (Pestaña principal **`Avance Recepción Scrap`** en 4 hojas Excel, KPI dorado superior, gráficos ejecutivos, comparativos YoY/MoM y segmentación de `11` dimensiones)
-  - `Ctrl+2` (`Ctrl+NumPad2`): **Informes Pesajes** (Centro de Informes Empresariales con 9 segmentadores multi-selección y los 9 tipos de pesaje)
+  - `Ctrl+1` (`Ctrl+NumPad1`): **Resumen y Avance** (Pestaña principal **`Avance Recepción Scrap`** con selector integrado de Planta, exportación Excel de 4 hojas sin columna `Avance Día (Kg)`, **5 tarjetas KPI enfocadas** en Peso Neto, Mismo Mes Año Ant. + Var %, Proveedor líder, Material líder y Comparativo Año, gráficos ejecutivos, YoY/MoM y segmentación de `11` dimensiones)
+  - `Ctrl+2` (`Ctrl+NumPad2`): **Informes Pesajes** (Centro de Informes Empresariales con barra de **5 KPIs enfocados**, 9 segmentadores multi-selección, los 9 tipos de pesaje y exportación Excel nítida sin truncamientos)
   - `Ctrl+3` (`Ctrl+NumPad3`): **Análisis Proveedores** (Ranking Pareto ABC exacto, mix de materiales, flota y entregas)
   - `Ctrl+4` (`Ctrl+NumPad4`): **Grupos de Material** (Árbol CRUD jerárquico Padre / Subgrupo / Producto Hijo con protección anti-ciclos)
 - **`OPERACIÓN Y MAESTROS`**

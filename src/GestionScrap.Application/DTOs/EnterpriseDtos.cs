@@ -190,6 +190,28 @@ public sealed record InformeTipoPesajeRowDto(
     double PromedioNetoKg);
 
 /// <summary>
+/// Indicadores ejecutivos enfocados en la selección actual: peso neto, mismo período año anterior,
+/// proveedor líder, material líder y comparativo anual acumulado.
+/// </summary>
+public sealed record EnterpriseKpiSummaryDto(
+    long KilosMismoPeriodoAnioAnterior,
+    double VariacionMismoPeriodoPct,
+    string PeriodoAnioAnteriorLabel,
+    string TopProveedorNombre,
+    long TopProveedorKilos,
+    double TopProveedorPct,
+    int TopProveedorViajes,
+    string TopMaterialNombre,
+    long TopMaterialKilos,
+    double TopMaterialPct,
+    int TopMaterialViajes,
+    int AnioActual,
+    long KilosAnioActualYtd,
+    long KilosAnioAnteriorYtd,
+    double VariacionAnualYtdPct,
+    string ComparativoAnioLabel);
+
+/// <summary>
 /// Resultado consolidado del centro de informes empresariales. Todas las vistas y KPIs derivan
 /// de la misma fuente filtrada para asegurar 100 % de consistencia entre tablas, gráficos y exportaciones.
 /// </summary>
@@ -213,4 +235,5 @@ public sealed record EnterpriseReportResultDto(
     IReadOnlyList<InformeTipoPesajeRowDto> PorTipoPesaje,
     IReadOnlyList<Pesaje> DetallePesajes,
     EnterpriseSlicerFacetsDto Facets,
-    IReadOnlyList<BarChartItemDto> TopChartItems);
+    IReadOnlyList<BarChartItemDto> TopChartItems,
+    EnterpriseKpiSummaryDto? KpisAvanzados = null);

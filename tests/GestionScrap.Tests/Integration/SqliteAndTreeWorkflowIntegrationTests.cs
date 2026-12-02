@@ -328,8 +328,13 @@ public sealed class SqliteAndTreeWorkflowIntegrationTests : IDisposable
         {
             Assert.Equal(2, wb.Worksheets.Count);
             wb.RecalculateAllFormulas();
-            Assert.True(wb.Worksheet(1).Pictures.Count >= 1);
+            IXLWorksheet wsKpi = wb.Worksheet(1);
+            Assert.True(wsKpi.Pictures.Count >= 1);
+            Assert.False(wsKpi.Cell(1, 4).IsMerged(), "La celda del logo D1 en KPIs no debe colisionar con el título mergeado.");
+            Assert.True(wsKpi.Column(1).Width >= 35.0);
+            Assert.True(wsKpi.Column(4).Width >= 20.0);
             Assert.True(wb.Worksheet(2).Pictures.Count >= 1);
+            Assert.True(wb.Worksheet(2).Column(2).Width >= 14.0);
             Assert.Contains(wb.Worksheet(2).CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("SUM(", StringComparison.OrdinalIgnoreCase));
         }
 
@@ -344,12 +349,21 @@ public sealed class SqliteAndTreeWorkflowIntegrationTests : IDisposable
             Assert.Contains(sheet.CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("SUM(", StringComparison.OrdinalIgnoreCase));
         }
 
-        // Verificar réplica Avance de Recepción de Scrap (4 hojas + fórmulas cruzadas) y carga unificada
+        // Verificar réplica Avance de Recepción de Scrap (4 hojas, sin columna Avance Día, filtro por Planta y fórmulas cruzadas)
+        Assert.Equal(20_000, resumen.Estadisticas.KilosAnioActualYtd);
+        Assert.False(string.IsNullOrWhiteSpace(resumen.Estadisticas.TopProveedorNombre));
+        Assert.False(string.IsNullOrWhiteSpace(resumen.Estadisticas.TopMaterialNombre));
+
         InformeResumenYAvanceBundleDto unifiedBundle = await _app.GetInformeResumenYAvanceAsync(new InformeResumenFilterDto(Planta.Santiago, null, desde, hasta));
+        Assert.Equal(30_000, unifiedBundle.Resumen.Estadisticas.KilosAnioActualYtd);
         Assert.Equal(30_000, unifiedBundle.Avance.TotalCorteActual);
         Assert.True(unifiedBundle.MaterialNodes.Count > 0);
         AvanceRecepcionScrapDto avanceDto = await _app.GetAvanceRecepcionScrapAsync(desde, hasta, Planta.Santiago);
         Assert.Equal(30_000, avanceDto.TotalCorteActual);
+        Assert.Contains("Santiago", avanceDto.PlantaLabel, StringComparison.OrdinalIgnoreCase);
+
+        AvanceRecepcionScrapDto avancePlacilla = await _app.GetAvanceRecepcionScrapAsync(desde, hasta, Planta.Placilla);
+        Assert.Equal(0, avancePlacilla.TotalCorteActual);
 
         string xlsxAvance = Path.Combine(_tempDir, "avance_replica.xlsx");
         _app.ExportAvanceRecepcionScrap(xlsxAvance, avanceDto);
@@ -360,10 +374,19 @@ public sealed class SqliteAndTreeWorkflowIntegrationTests : IDisposable
             Assert.Equal("RESUMEN DE COMPRAS", wb.Worksheet(2).Name);
             Assert.Equal("BOD. VICKY", wb.Worksheet(3).Name);
             Assert.Equal("PROCESADORA GIAIER SPA", wb.Worksheet(4).Name);
-            Assert.True(wb.Worksheet("ANALISIS DE PROVEEDORES").Pictures.Count >= 1);
-            Assert.True(wb.Worksheet("RESUMEN DE COMPRAS").Pictures.Count >= 1);
-            Assert.Contains(wb.Worksheet("RESUMEN DE COMPRAS").CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("SUM(", StringComparison.OrdinalIgnoreCase));
-            Assert.Contains(wb.Worksheet("RESUMEN DE COMPRAS").CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("ANALISIS DE PROVEEDORES", StringComparison.OrdinalIgnoreCase));
+
+            IXLWorksheet wsProv = wb.Worksheet("ANALISIS DE PROVEEDORES");
+            IXLWorksheet wsRes = wb.Worksheet("RESUMEN DE COMPRAS");
+            Assert.True(wsProv.Pictures.Count >= 1);
+            Assert.True(wsRes.Pictures.Count >= 1);
+            Assert.DoesNotContain(wsProv.CellsUsed(), c => c.GetString().Contains("Avance Día", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal("Var. % vs Mes Ant.", wsProv.Cell(5, 7).GetString());
+            Assert.True(wsProv.Column(8).Width < 5.0);
+            Assert.False(wsRes.Cell(1, 6).IsMerged(), "El logo de RESUMEN DE COMPRAS no debe traslaparse con el título.");
+
+            wb.RecalculateAllFormulas();
+            Assert.Contains(wsRes.CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("SUM(", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(wsRes.CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("ANALISIS DE PROVEEDORES", StringComparison.OrdinalIgnoreCase));
             Assert.Contains(wb.Worksheet("BOD. VICKY").CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("SUBTOTAL(9,", StringComparison.OrdinalIgnoreCase));
         }
 

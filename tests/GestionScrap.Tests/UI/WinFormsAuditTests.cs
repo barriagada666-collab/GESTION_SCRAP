@@ -339,10 +339,19 @@ public sealed class WinFormsAuditTests
                     {
                         tab.Size = new Size(1280, 760);
                         AssertAllButtonsAndLayoutValid(tab, tab.GetType().Name);
-                        if (tab is ImportadorControl)
+                        if (tab is ImportadorControl or InformeResumenControl or CentroInformesEnterpriseControl)
                         {
                             tab.Size = new Size(1180, 720);
                             AssertAllButtonsAndLayoutValid(tab, $"{tab.GetType().Name}_MinSize");
+                        }
+
+                        if (tab is InformeResumenControl resumenCtrl)
+                        {
+                            TabControl? innerTabs = FindChild<TabControl>(resumenCtrl);
+                            Assert.NotNull(innerTabs);
+                            Assert.True(innerTabs!.TabPages.Count >= 2);
+                            Assert.Contains(GetAllControls<Label>(innerTabs.TabPages[0]), l => l.Text.Contains("Planta", StringComparison.OrdinalIgnoreCase));
+                            Assert.NotNull(FindChild<ComboBox>(innerTabs.TabPages[0]));
                         }
                     }
                 }

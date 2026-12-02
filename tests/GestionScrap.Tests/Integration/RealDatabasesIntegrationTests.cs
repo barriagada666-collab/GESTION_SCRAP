@@ -132,8 +132,8 @@ public sealed class RealDatabasesIntegrationTests : IDisposable
         Assert.Equal(4, realWb.Worksheets.Count);
         Assert.True(realWb.Worksheet("ANALISIS DE PROVEEDORES").Pictures.Count >= 1);
         Assert.True(realWb.Worksheet("RESUMEN DE COMPRAS").Pictures.Count >= 1);
-        Assert.Equal((double)expectedNov30, realWb.Worksheet("ANALISIS DE PROVEEDORES").Cell("L12").GetDouble());
-        Assert.Equal(0d, realWb.Worksheet("ANALISIS DE PROVEEDORES").Cell("L13").GetDouble());
+        Assert.Equal((double)expectedNov30, realWb.Worksheet("ANALISIS DE PROVEEDORES").Cell("K12").GetDouble());
+        Assert.Equal(0d, realWb.Worksheet("ANALISIS DE PROVEEDORES").Cell("K13").GetDouble());
         Assert.Equal((double)expectedNov30, realWb.Worksheet("RESUMEN DE COMPRAS").Cell("D12").GetDouble());
         Assert.Equal(0d, realWb.Worksheet("RESUMEN DE COMPRAS").Cell("B18").GetDouble());
         Assert.Contains(realWb.Worksheet("BOD. VICKY").CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("SUBTOTAL(9,", StringComparison.OrdinalIgnoreCase) && Math.Abs(c.GetDouble() - expectedNov30) < 0.01);

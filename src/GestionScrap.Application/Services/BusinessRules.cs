@@ -228,6 +228,41 @@ public static class BusinessRules
             .OrderByDescending(x => x.Kilos)
             .FirstOrDefault();
 
+        var topProv = actuales
+            .GroupBy(p =>
+            {
+                string body = RutChileno.NormalizeBody(p.RutCliente);
+                return string.IsNullOrEmpty(body) ? p.NomCliente.Trim().ToUpperInvariant() : body;
+            }, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new
+            {
+                Nombre = string.IsNullOrWhiteSpace(g.First().NomCliente) ? g.First().RutCliente : g.First().NomCliente.Trim(),
+                Kilos = g.Sum(x => (long)x.PesoNeto)
+            })
+            .OrderByDescending(x => x.Kilos)
+            .FirstOrDefault();
+
+        var topMat = actuales
+            .GroupBy(p => p.CodProducto.Trim().ToUpperInvariant(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new
+            {
+                Nombre = string.IsNullOrWhiteSpace(g.First().NomProducto) ? g.Key : $"{g.Key} · {g.First().NomProducto.Trim()}",
+                Kilos = g.Sum(x => (long)x.PesoNeto)
+            })
+            .OrderByDescending(x => x.Kilos)
+            .FirstOrDefault();
+
+        DateOnly curYearStart = new(endDate.Year, 1, 1);
+        DateOnly prevYearStart = new(endDate.Year - 1, 1, 1);
+        DateOnly prevYearEnd = ShiftBackOneYear(endDate, alignMonthEnd: true);
+        long kilosCurYearYtd = scopeAllDates
+            .Where(p => p.FechaIngreso >= curYearStart && p.FechaIngreso <= endDate)
+            .Sum(p => (long)p.PesoNeto);
+        long kilosPrevYearYtd = scopeAllDates
+            .Where(p => p.FechaIngreso >= prevYearStart && p.FechaIngreso <= prevYearEnd)
+            .Sum(p => (long)p.PesoNeto);
+        double varYearYtdPct = CalculatePercentDelta(kilosCurYearYtd, kilosPrevYearYtd);
+
         return new EstadisticaAvanzadaDto(
             totalTon,
             minKg,
@@ -242,10 +277,20 @@ public static class BusinessRules
             bestMonth?.Label ?? "-",
             bestMonth?.Kilos ?? 0,
             bestYear?.Label ?? "-",
-            bestYear?.Kilos ?? 0);
+            bestYear?.Kilos ?? 0,
+            endDate.Year,
+            kilosCurYearYtd,
+            kilosPrevYearYtd,
+            varYearYtdPct,
+            topProv?.Nombre ?? "Sin datos",
+            topProv?.Kilos ?? 0,
+            totalKilos > 0 && topProv is not null ? Math.Round(topProv.Kilos * 100.0 / totalKilos, 1) : 0.0,
+            topMat?.Nombre ?? "Sin datos",
+            topMat?.Kilos ?? 0,
+            totalKilos > 0 && topMat is not null ? Math.Round(topMat.Kilos * 100.0 / totalKilos, 1) : 0.0);
     }
 
-    private static DateOnly ShiftBackOneYear(DateOnly date, bool alignMonthEnd)
+    public static DateOnly ShiftBackOneYear(DateOnly date, bool alignMonthEnd)
     {
         DateOnly shifted = date.AddYears(-1);
         if (alignMonthEnd && date.Day == DateTime.DaysInMonth(date.Year, date.Month))
@@ -926,8 +971,8 @@ public static class BusinessRules
 
         DateOnly prevMonthStart = new DateOnly(desde.Year, desde.Month, 1).AddMonths(-1);
         DateOnly prevMonthEnd = prevMonthStart.AddMonths(1).AddDays(-1);
-        DateOnly yoyMonthStart = prevMonthStart.AddYears(-1);
-        DateOnly yoyMonthEnd = prevMonthEnd.AddYears(-1);
+        DateOnly yoyMonthStart = ShiftBackOneYear(prevMonthStart, alignMonthEnd: false);
+        DateOnly yoyMonthEnd = ShiftBackOneYear(prevMonthEnd, alignMonthEnd: true);
 
         string mesAnteriorLabel = $"{prevMonthStart.ToString("MMM", esCl).TrimEnd('.')}-{prevMonthStart.Year % 100:00}";
         string mesAnioAntLabel = $"{yoyMonthStart.ToString("MMM", esCl).TrimEnd('.')}-{yoyMonthStart.Year % 100:00}";

@@ -1,4 +1,4 @@
-# Seguridad, Perfiles RBAC y Auditoría · Gestión de Scrap v6.1.0
+# Seguridad, Perfiles RBAC y Auditoría · Gestión de Scrap v6.2.0
 
 ## 1. Modelo de Seguridad Implementado
 
@@ -33,7 +33,7 @@ Cada permiso se valida en **tres niveles**:
 | 12 | `GestionarPesajesOperaciones` | ✓ | ✓ | — | ✓ | — |
 | 13 | `AutorizarAnularPesajesInventario` | ✓ | ✓ | — | — | — |
 
-Al migrar bases existentes al esquema `v4`, el sistema sincroniza automáticamente los permisos `10..13` en los perfiles sembrados (`Administrador`, `Supervisor`, `Operador`) sin alterar perfiles personalizados y preserva todos los permisos críticos del perfil `Administrador` del sistema.
+Al migrar bases existentes al esquema `v5`, el sistema sincroniza automáticamente los permisos `10..13` en los perfiles sembrados (`Administrador`, `Supervisor`, `Operador`) sin alterar perfiles personalizados, repone la flota histórica válida tras limpiezas operacionales y preserva todos los permisos críticos del perfil `Administrador` del sistema.
 
 ## 3. Cuenta Inicial de Administrador y Trazabilidad Forense
 

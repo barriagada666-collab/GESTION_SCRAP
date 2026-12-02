@@ -441,6 +441,15 @@ public sealed class EnterpriseCrmErpWeighingTests : IDisposable
             Assert.Equal(repAll.TotalNetoKg, repAll.PorRut.Sum(r => r.TotalNetoKg));
             Assert.Equal(repAll.TotalNetoKg, repAll.PorTipoPesaje.Sum(r => r.TotalNetoKg));
             Assert.Equal(repAll.TotalNetoKg, repAll.DetallePesajes.Sum(p => (long)p.PesoNeto));
+            Assert.NotNull(repAll.KpisAvanzados);
+            Assert.Equal(32000, repAll.TotalNetoKg);
+            Assert.Equal(hoy.Year, repAll.KpisAvanzados!.AnioActual);
+            Assert.Equal(32000, repAll.KpisAvanzados.KilosAnioActualYtd);
+            Assert.Equal(0, repAll.KpisAvanzados.KilosMismoPeriodoAnioAnterior);
+            Assert.False(string.IsNullOrWhiteSpace(repAll.KpisAvanzados.TopProveedorNombre));
+            Assert.Equal(12000, repAll.KpisAvanzados.TopProveedorKilos);
+            Assert.False(string.IsNullOrWhiteSpace(repAll.KpisAvanzados.TopMaterialNombre));
+            Assert.Equal(20000, repAll.KpisAvanzados.TopMaterialKilos);
 
             // Verificación de roles en PorProveedor / PorCliente / PorRut
             Assert.Equal(2, repAll.PorProveedor.Count); // soloProv + ambos
@@ -462,11 +471,33 @@ public sealed class EnterpriseCrmErpWeighingTests : IDisposable
             Assert.Equal(22000, repSliced.PorPatente.Sum(r => r.TotalNetoKg));
             Assert.Equal(22000, repSliced.PorMaterial.Sum(r => r.TotalNetoKg));
 
-            // 3. Exportación Excel multi-hoja consistente
+            // 3. Exportación Excel multi-hoja consistente sin traslapes de logo ni columnas colapsadas (##### / ##)
             string xlsx = Path.Combine(_tempDir, "enterprise_report.xlsx");
             string saved = enterprise.ExportEnterpriseReportExcel(xlsx, repSliced);
             Assert.True(File.Exists(saved));
             Assert.True(new FileInfo(saved).Length > 4000);
+
+            using (ClosedXML.Excel.XLWorkbook wb = new(saved))
+            {
+                ClosedXML.Excel.IXLWorksheet wsKpi = wb.Worksheet("KPIs y Estadísticas");
+                Assert.False(wsKpi.Cell(1, 4).IsMerged(), "El banner KPI no debe fusionar la celda D1 reservada para el logo.");
+                Assert.True(wsKpi.Column(1).Width >= 35.0);
+                Assert.True(wsKpi.Column(2).Width >= 24.0);
+                Assert.True(wsKpi.Column(4).Width >= 20.0);
+
+                ClosedXML.Excel.IXLWorksheet wsPat = wb.Worksheet("Por Patente");
+                Assert.False(wsPat.Cell(1, 11).IsMerged());
+                for (int c = 1; c <= 11; c++)
+                {
+                    Assert.True(wsPat.Column(c).Width >= 11.0, $"Columna {c} de Por Patente quedó muy angosta ({wsPat.Column(c).Width:0.0}).");
+                }
+                Assert.True(wsPat.Column(5).Width >= 14.5, "Bruto Kg requiere ancho >= 14.5 para evitar #####.");
+                Assert.True(wsPat.Column(8).Width >= 12.5, "% Part. requiere ancho >= 12.5 para evitar ##.");
+
+                ClosedXML.Excel.IXLWorksheet wsMat = wb.Worksheet("Por Material");
+                Assert.True(wsMat.Column(6).Width >= 14.5, "Bruto Kg en Por Material requiere ancho >= 14.5.");
+                Assert.True(wsMat.Column(9).Width >= 12.5, "% Part. en Por Material requiere ancho >= 12.5.");
+            }
         }
     }
 
@@ -497,8 +528,12 @@ public sealed class EnterpriseCrmErpWeighingTests : IDisposable
         IReadOnlyList<TipoPesajeConfig> tipos = await repo.GetTiposPesajeConfigAsync();
         Assert.True(tipos.Count >= 9);
 
+        IReadOnlyList<Pesaje> histPesajes = await repo.GetPesajesAsync();
         IReadOnlyList<Vehiculo> vehs = await repo.GetVehiculosAsync();
-        Assert.True(vehs.Count > 0, "La migración v3 debe poblar vehículos desde las patentes históricas válidas.");
+        if (histPesajes.Any(p => PatenteChilena.IsValidFormat(p.Patente)))
+        {
+            Assert.True(vehs.Count > 0, "La migración debe poblar vehículos cuando existan patentes históricas válidas.");
+        }
 
         SecuritySessionService auth = new(repo);
         Assert.True((await auth.LoginAsync("barriagada", "Cambias0")).Success);

@@ -272,6 +272,18 @@ public sealed partial class SqliteScrapRepository
         }
 
         // 7. Backfill inicial de flota desde patentes válidas históricas en pesajes
+        await BackfillVehiculosFromPesajesTxAsync(conn, tx, DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture), ct).ConfigureAwait(false);
+
+        // 8. Actualizar perfiles sembrados en bases existentes para incorporar permisos v5.0 (10..13)
+        await SyncSeededProfilePermissionsTxAsync(conn, tx, ct).ConfigureAwait(false);
+    }
+
+    private static async Task BackfillVehiculosFromPesajesTxAsync(
+        SqliteConnection conn,
+        SqliteTransaction tx,
+        string nowUtc,
+        CancellationToken ct)
+    {
         List<(string Patente, string Rut, string Nombre)> existingPlates = [];
         await using (SqliteCommand selPat = conn.CreateCommand())
         {
@@ -289,48 +301,63 @@ public sealed partial class SqliteScrapRepository
             }
         }
 
-        if (existingPlates.Count > 0)
+        await SyncVehiculosFromRowsTxAsync(conn, tx, existingPlates, nowUtc, ct).ConfigureAwait(false);
+    }
+
+    private static async Task SyncVehiculosFromRowsTxAsync(
+        SqliteConnection conn,
+        SqliteTransaction tx,
+        IEnumerable<(string Patente, string Rut, string Nombre)> rows,
+        string nowUtc,
+        CancellationToken ct)
+    {
+        List<(string Norm, string Display, string Rut, string Nombre)> candidates = [];
+        HashSet<string> seenPlates = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach ((string pat, string rut, string nom) in rows)
         {
-            string nowUtc = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
-            HashSet<string> seenPlates = new(StringComparer.OrdinalIgnoreCase);
-            await using SqliteCommand insVeh = conn.CreateCommand();
-            insVeh.Transaction = tx;
-            insVeh.CommandText = """
-                INSERT OR IGNORE INTO vehiculos(
-                    patente_original, patente_normalizada, tipo_vehiculo, rut_entidad_asociada,
-                    nombre_entidad_asociada, activo, observaciones, creado_en_utc)
-                VALUES(@po, @pn, 'Camión', @rut, @nom, 1, 'Sincronizado automáticamente desde historial de pesajes.', @ts)
-                """;
-            var pPo = insVeh.Parameters.Add("@po", SqliteType.Text);
-            var pPn = insVeh.Parameters.Add("@pn", SqliteType.Text);
-            var pRut = insVeh.Parameters.Add("@rut", SqliteType.Text);
-            var pNom = insVeh.Parameters.Add("@nom", SqliteType.Text);
-            insVeh.Parameters.Add("@ts", SqliteType.Text).Value = nowUtc;
-            insVeh.Prepare();
-
-            foreach ((string pat, string rut, string nom) in existingPlates)
+            if (!PatenteChilena.IsValidFormat(pat))
             {
-                if (!PatenteChilena.IsValidFormat(pat))
-                {
-                    continue;
-                }
-
-                string norm = PatenteChilena.Normalize(pat);
-                if (!seenPlates.Add(norm))
-                {
-                    continue;
-                }
-
-                pPo.Value = PatenteChilena.FormatDisplay(norm);
-                pPn.Value = norm;
-                pRut.Value = rut.Trim();
-                pNom.Value = nom.Trim();
-                await insVeh.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                continue;
             }
+
+            string norm = PatenteChilena.Normalize(pat);
+            if (!seenPlates.Add(norm))
+            {
+                continue;
+            }
+
+            candidates.Add((norm, PatenteChilena.FormatDisplay(norm), rut.Trim(), nom.Trim()));
         }
 
-        // 8. Actualizar perfiles sembrados en bases existentes para incorporar permisos v5.0 (10..13)
-        await SyncSeededProfilePermissionsTxAsync(conn, tx, ct).ConfigureAwait(false);
+        if (candidates.Count == 0)
+        {
+            return;
+        }
+
+        await using SqliteCommand insVeh = conn.CreateCommand();
+        insVeh.Transaction = tx;
+        insVeh.CommandText = """
+            INSERT OR IGNORE INTO vehiculos(
+                patente_original, patente_normalizada, tipo_vehiculo, rut_entidad_asociada,
+                nombre_entidad_asociada, activo, observaciones, creado_en_utc)
+            VALUES(@po, @pn, 'Camión', @rut, @nom, 1, 'Sincronizado automáticamente desde historial de pesajes.', @ts)
+            """;
+        var pPo = insVeh.Parameters.Add("@po", SqliteType.Text);
+        var pPn = insVeh.Parameters.Add("@pn", SqliteType.Text);
+        var pRut = insVeh.Parameters.Add("@rut", SqliteType.Text);
+        var pNom = insVeh.Parameters.Add("@nom", SqliteType.Text);
+        insVeh.Parameters.Add("@ts", SqliteType.Text).Value = nowUtc;
+        insVeh.Prepare();
+
+        foreach ((string norm, string display, string rut, string nom) in candidates)
+        {
+            pPo.Value = display;
+            pPn.Value = norm;
+            pRut.Value = rut;
+            pNom.Value = nom;
+            await insVeh.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
     }
 
     private static async Task<HashSet<string>> GetTableColumnNamesTxAsync(

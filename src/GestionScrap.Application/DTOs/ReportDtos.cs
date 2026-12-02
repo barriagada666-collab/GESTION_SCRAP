@@ -46,7 +46,17 @@ public sealed record EstadisticaAvanzadaDto(
     string MejorMesLabel,
     long MejorMesKilos,
     string MejorAnioLabel,
-    long MejorAnioKilos);
+    long MejorAnioKilos,
+    int AnioComparativoActual = 0,
+    long KilosAnioActualYtd = 0,
+    long KilosAnioAnteriorYtd = 0,
+    double VariacionAnioYtdPct = 0.0,
+    string TopProveedorNombre = "Sin datos",
+    long TopProveedorKilos = 0,
+    double TopProveedorPct = 0.0,
+    string TopMaterialNombre = "Sin datos",
+    long TopMaterialKilos = 0,
+    double TopMaterialPct = 0.0);
 
 /// <summary>
 /// Fila de análisis comparativo mes a mes (MoM) y contra el mismo mes del año anterior (YoY).

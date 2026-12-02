@@ -336,6 +336,13 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
             await RecordMigrationTxAsync(conn, tx, 4, "v6.0.0 covering indexes para ERP, CRM, flota, inventario y búsquedas rápidas", ct).ConfigureAwait(false);
         }
 
+        if (!applied.Contains(5))
+        {
+            string backfillTs = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+            await BackfillVehiculosFromPesajesTxAsync(conn, tx, backfillTs, ct).ConfigureAwait(false);
+            await RecordMigrationTxAsync(conn, tx, 5, "v6.2.0 backfill y sincronización continua de flota vehicular tras limpieza/importación", ct).ConfigureAwait(false);
+        }
+
         await tx.CommitAsync(ct).ConfigureAwait(false);
     }
 
@@ -897,6 +904,16 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
         await using SqliteTransaction tx = conn.BeginTransaction();
         await using SqliteCommand insertCmd = CreateInsertPesajeCommand(conn, tx);
         await using SqliteCommand? updateCmd = updateDifferences ? CreateUpdateImportedPesajeCommand(conn, tx) : null;
+        Dictionary<string, (string Patente, string Rut, string Nombre)> platesToSync = new(StringComparer.OrdinalIgnoreCase);
+
+        void TrackPlate(Pesaje pesajeRow)
+        {
+            if (PatenteChilena.IsValidFormat(pesajeRow.Patente))
+            {
+                string norm = PatenteChilena.Normalize(pesajeRow.Patente);
+                platesToSync.TryAdd(norm, (pesajeRow.Patente, pesajeRow.RutCliente, pesajeRow.NomCliente));
+            }
+        }
 
         foreach (Pesaje p in incomingList)
         {
@@ -911,6 +928,7 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
 
                 BindInsertPesajeParameters(insertCmd, p);
                 await insertCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                TrackPlate(p);
                 imported++;
             }
             else if (existingRows.TryGetValue(key, out (Pesaje Row, bool HasInventoryMovement) existing))
@@ -924,6 +942,7 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
                     BindUpdateImportedPesajeParameters(updateCmd!, existing.Row.Id, p, usuario, nowUtc);
                     await updateCmd!.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
                     existingRows[key] = (p, false);
+                    TrackPlate(p);
                     updated++;
                 }
                 else
@@ -936,8 +955,14 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
                 BindInsertPesajeParameters(insertCmd, p);
                 await insertCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
                 existingRows[key] = (p, false);
+                TrackPlate(p);
                 imported++;
             }
+        }
+
+        if (platesToSync.Count > 0)
+        {
+            await SyncVehiculosFromRowsTxAsync(conn, tx, platesToSync.Values, nowUtc, ct).ConfigureAwait(false);
         }
 
         string entidad = scopedPlanta.HasValue

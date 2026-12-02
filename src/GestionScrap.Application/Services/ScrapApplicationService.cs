@@ -58,7 +58,7 @@ public sealed class ScrapApplicationService(
 
         IReadOnlyList<Pesaje> rawPesajes = await _repository.GetPesajesAsync(filter.Planta, ct: ct).ConfigureAwait(false);
         IReadOnlyList<MaterialGroupNode> nodes = await _repository.GetMaterialNodesAsync(ct).ConfigureAwait(false);
-        IReadOnlyList<Cliente> clientes = await _repository.GetClientesAsync(filter.Planta, ct).ConfigureAwait(false);
+        IReadOnlyList<Cliente> clientes = await _repository.GetClientesAsync(null, ct).ConfigureAwait(false);
 
         InformeResumenDto resumen = BuildInformeResumenCore(rawPesajes, nodes, filter);
         DateOnly effectiveHasta = filter.Hasta ?? resumen.UltimaFecha;
@@ -505,7 +505,7 @@ public sealed class ScrapApplicationService(
 
         DateOnly yoyStart = new DateOnly(desde.Year, desde.Month, 1).AddMonths(-1).AddYears(-1);
         IReadOnlyList<Pesaje> pesajes = await _repository.GetPesajesAsync(plantaFilter, yoyStart, hasta, ct).ConfigureAwait(false);
-        IReadOnlyList<Cliente> clientes = await _repository.GetClientesAsync(plantaFilter, ct).ConfigureAwait(false);
+        IReadOnlyList<Cliente> clientes = await _repository.GetClientesAsync(null, ct).ConfigureAwait(false);
 
         return BusinessRules.BuildAvanceRecepcionScrap(desde, hasta, plantaFilter, pesajes, clientes, excluirTotalesCero);
     }
