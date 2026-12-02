@@ -42,6 +42,7 @@ public sealed class EntidadComercialDialog : Form
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(690, 560);
         BackColor = AppTheme.CanvasLight;
+        Icon = AppTheme.LoadAppIcon();
 
         foreach (TextBox tb in new[] { _txtRut, _txtRazonSocial, _txtNombreComercial, _txtGiro, _txtDireccion, _txtComuna, _txtCiudad, _txtContacto, _txtTelefono, _txtEmail, _txtCondicion, _txtObservaciones })
         {
@@ -71,17 +72,7 @@ public sealed class EntidadComercialDialog : Form
             _txtCondicion.Text = existing.CondicionComercial;
             _txtObservaciones.Text = existing.Observaciones;
 
-            if (existing.PlantaAsociada.HasValue)
-            {
-                for (int i = 0; i < _cmbPlanta.Items.Count; i++)
-                {
-                    if (_cmbPlanta.Items[i]?.ToString()?.Contains(existing.PlantaAsociada.Value.ToString(), StringComparison.OrdinalIgnoreCase) == true)
-                    {
-                        _cmbPlanta.SelectedIndex = i;
-                        break;
-                    }
-                }
-            }
+            UiHelpers.SelectNullablePlanta(_cmbPlanta, existing.PlantaAsociada);
         }
 
         TableLayoutPanel form = new()
@@ -118,6 +109,7 @@ public sealed class EntidadComercialDialog : Form
         Button btnSave = AppTheme.CreateButton("Guardar Entidad", IconKind.Save, ButtonVariant.Success, (_, _) => OnSave(), null, null, 0, 34);
         Panel footer = AppTheme.CreateDialogFooter(btnCancel, btnSave);
 
+        AcceptButton = btnSave;
         CancelButton = btnCancel;
         Controls.Add(form);
         Controls.Add(footer);

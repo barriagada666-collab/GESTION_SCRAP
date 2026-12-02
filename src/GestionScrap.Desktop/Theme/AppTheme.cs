@@ -227,13 +227,6 @@ public static class AppTheme
         return footer;
     }
 
-    public static Panel CreateCardPanel(Padding? padding = null) => new()
-    {
-        BackColor = CardSurface,
-        Padding = padding ?? new Padding(14),
-        Margin = new Padding(0, 0, 0, 10)
-    };
-
     public static void StyleDataGridView(DataGridView dgv)
     {
         dgv.BackgroundColor = CardSurface;

@@ -30,6 +30,7 @@ public sealed class AjusteInventarioDialog : Form
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(540, 340);
         BackColor = AppTheme.CanvasLight;
+        Icon = AppTheme.LoadAppIcon();
 
         AppTheme.ApplyInputStyle(_txtDocumento);
         AppTheme.ApplyInputStyle(_txtMotivo);
@@ -77,6 +78,7 @@ public sealed class AjusteInventarioDialog : Form
         Button btnSave = AppTheme.CreateButton("Registrar Ajuste", IconKind.Check, ButtonVariant.Warning, (_, _) => OnSave(), null, null, 0, 34);
         Panel footer = AppTheme.CreateDialogFooter(btnCancel, btnSave);
 
+        AcceptButton = btnSave;
         CancelButton = btnCancel;
         Controls.Add(body);
         Controls.Add(footer);

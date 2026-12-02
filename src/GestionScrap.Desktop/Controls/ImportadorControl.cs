@@ -11,8 +11,8 @@ using GestionScrap.Infrastructure.Configuration;
 namespace GestionScrap.Desktop.Controls;
 
 /// <summary>
-/// Módulo 4: Importador simplificado de 1 clic con flujo claro Origen -> Destino y control detallado
-/// e historial persistente de cada sincronización (Firebird WMDBSPC.GDB / PWAREHOUSE.FDB y Access .mdb).
+/// Módulo Importador simplificado con flujo claro Origen -> Destino, previsualización e historial
+/// persistente de cada sincronización (Firebird WMDBSPC.GDB / PWAREHOUSE.FDB y Access .mdb).
 /// </summary>
 public sealed class ImportadorControl : ScrapTabControlBase
 {

@@ -28,6 +28,7 @@ public sealed class MaterialEditorDialog : Form
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(580, 420);
         BackColor = AppTheme.CanvasLight;
+        Icon = AppTheme.LoadAppIcon();
 
         foreach (TextBox tb in new[] { _txtCodigo, _txtNombre, _txtDescripcion, _txtInfo })
         {
@@ -91,6 +92,7 @@ public sealed class MaterialEditorDialog : Form
         Button btnSave = AppTheme.CreateButton("Guardar Material", IconKind.Save, ButtonVariant.Success, (_, _) => OnSave(), null, null, 0, 34);
         Panel footer = AppTheme.CreateDialogFooter(btnCancel, btnSave);
 
+        AcceptButton = btnSave;
         CancelButton = btnCancel;
         Controls.Add(body);
         Controls.Add(footer);

@@ -84,9 +84,12 @@ public sealed class InformeResumenControl : ScrapTabControlBase
     private AvanceRecepcionScrapDto? _lastAvanceDto;
     private IReadOnlyList<MaterialGroupNode> _nodes = [];
     private Dictionary<string, string> _productGroupMap = new(StringComparer.OrdinalIgnoreCase);
+    private bool _suppressFilterEvents;
 
     private sealed record GrupoOpt(long? NodeId, string Label) { public override string ToString() => Label; }
     private sealed record SegmentoOpt(SegmentacionDimension Dimension, string Label) { public override string ToString() => Label; }
+
+    public override void FocusSearch() => _txtProveedor.Focus();
 
     public InformeResumenControl(ScrapApplicationService app, IAuthService auth, Action<int> navigateToTab)
     {
@@ -125,9 +128,12 @@ public sealed class InformeResumenControl : ScrapTabControlBase
             new SegmentoOpt(SegmentacionDimension.GrupoMaterial, "Grupo Material"),
             new SegmentoOpt(SegmentacionDimension.Planta, "Planta"),
             new SegmentoOpt(SegmentacionDimension.TipoPesaje, "Tipo Movimiento"),
-            new SegmentoOpt(SegmentacionDimension.Proveedor, "Proveedor / Cliente"),
+            new SegmentoOpt(SegmentacionDimension.Proveedor, "Proveedor / Entidad"),
+            new SegmentoOpt(SegmentacionDimension.Cliente, "Cliente"),
             new SegmentoOpt(SegmentacionDimension.Producto, "Producto"),
+            new SegmentoOpt(SegmentacionDimension.Patente, "Patente"),
             new SegmentoOpt(SegmentacionDimension.Origen, "Origen"),
+            new SegmentoOpt(SegmentacionDimension.EstadoPesaje, "Estado Pesaje"),
             new SegmentoOpt(SegmentacionDimension.Mes, "Mes"),
             new SegmentoOpt(SegmentacionDimension.Anio, "Año")
         ]);
@@ -142,16 +148,44 @@ public sealed class InformeResumenControl : ScrapTabControlBase
 
         AppTheme.ApplyInputStyle(_txtProveedor);
         _txtProveedor.PlaceholderText = "Proveedor / RUT / Patente";
+        _txtProveedor.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                await ActivateAsync();
+            }
+        };
         AppTheme.ApplyInputStyle(_txtProducto);
         _txtProducto.PlaceholderText = "Cód / Producto";
+        _txtProducto.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                await ActivateAsync();
+            }
+        };
 
         _chkExcluirCeros.Font = AppTheme.FontBodyBold;
         _chkExcluirCeros.Margin = new Padding(8, 7, 8, 3);
-        _chkExcluirCeros.CheckedChanged += async (_, _) => await ActivateAsync();
+        _chkExcluirCeros.CheckedChanged += async (_, _) =>
+        {
+            if (!_suppressFilterEvents)
+            {
+                await ActivateAsync();
+            }
+        };
 
         _chkSinTraslados.Font = AppTheme.FontBody;
         _chkSinTraslados.Margin = new Padding(6, 7, 6, 3);
-        _chkSinTraslados.CheckedChanged += async (_, _) => await ActivateAsync();
+        _chkSinTraslados.CheckedChanged += async (_, _) =>
+        {
+            if (!_suppressFilterEvents)
+            {
+                await ActivateAsync();
+            }
+        };
 
         _btnConsultar = AppTheme.CreateButton("Analizar", IconKind.Search, ButtonVariant.Primary,
             async (_, _) => await ActivateAsync(), "Ejecuta análisis, KPIs, comparativos y segmentación", Tip, 0, 32);
@@ -211,7 +245,7 @@ public sealed class InformeResumenControl : ScrapTabControlBase
             TextAlign = ContentAlignment.MiddleLeft
         };
         _btnImportarAhora = AppTheme.CreateButton("Ir a Importador Firebird", IconKind.Import, ButtonVariant.Gold,
-            (_, _) => _navigateToTab(6), "Abrir módulo Importador WMDBSPC.GDB", Tip, 0, 34);
+            (_, _) => _navigateToTab(Forms.AppModuleIndex.ImportadorBd), "Abrir módulo Importador WMDBSPC.GDB", Tip, 0, 34);
         _btnImportarAhora.Margin = new Padding(0, 2, 0, 0);
         FlowLayoutPanel bannerRight = new() { Dock = DockStyle.Right, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false };
         bannerRight.Controls.Add(_btnImportarAhora);
@@ -236,6 +270,7 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         _lblFichaStats.Dock = DockStyle.Fill;
         _lblFichaStats.Font = AppTheme.FontSmallBold;
         _lblFichaStats.ForeColor = AppTheme.AccentGold;
+        _lblFichaStats.UseMnemonic = false;
         _lblFichaStats.AutoEllipsis = true;
         _lblFichaStats.TextAlign = ContentAlignment.MiddleLeft;
         _lblFichaStats.Text = "Ficha Estadística: cargando indicadores del período...";
@@ -355,15 +390,7 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         // Tab 3: Segmentación Dinámica y Explorador de Datos
         TabPage tpSeg = new("Segmentación y Datos") { BackColor = AppTheme.CanvasLight, Padding = new Padding(6) };
         SplitContainer segSplit = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6 };
-        segSplit.HandleCreated += (_, _) =>
-        {
-            if (segSplit.Height > 320)
-            {
-                segSplit.Panel1MinSize = 140;
-                segSplit.Panel2MinSize = 140;
-                segSplit.SplitterDistance = (int)(segSplit.Height * 0.45);
-            }
-        };
+        UiHelpers.ConfigureSplitter(segSplit, 0.45, 140, 140);
 
         Panel pnlSegTop = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
         Panel segHdr = new() { Dock = DockStyle.Top, Height = 40, Padding = new Padding(0, 0, 0, 4) };
@@ -446,6 +473,7 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         _lblAvanceSummary.Dock = DockStyle.Fill;
         _lblAvanceSummary.Font = AppTheme.FontBodyBold;
         _lblAvanceSummary.ForeColor = AppTheme.HeaderDark;
+        _lblAvanceSummary.UseMnemonic = false;
         _lblAvanceSummary.AutoEllipsis = true;
         _lblAvanceSummary.TextAlign = ContentAlignment.MiddleLeft;
         _lblAvanceSummary.Text = "Avance Recepción de Scrap (Tipo 1) + Procesadora Giaier SpA (Tipos 1+2+3)";
@@ -490,15 +518,7 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         pnlAvanceHdr.Controls.Add(pnlAvanceBtns);
 
         SplitContainer avanceSplit = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6 };
-        avanceSplit.HandleCreated += (_, _) =>
-        {
-            if (avanceSplit.Height > 300)
-            {
-                avanceSplit.Panel1MinSize = 130;
-                avanceSplit.Panel2MinSize = 120;
-                avanceSplit.SplitterDistance = (int)(avanceSplit.Height * 0.56);
-            }
-        };
+        UiHelpers.ConfigureSplitter(avanceSplit, 0.56, 130, 120);
 
         TableLayoutPanel avanceTop = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Padding = new Padding(0, 4, 0, 2) };
         avanceTop.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58F));
@@ -546,8 +566,15 @@ public sealed class InformeResumenControl : ScrapTabControlBase
                 UiHelpers.FormatVarianceCell(e);
             }
         };
-        pnlAvMat.Controls.Add(_dgvAvanceMateriales);
-        pnlAvMat.Controls.Add(_chartAvanceMateriales);
+        _chartAvanceMateriales.Dock = DockStyle.Fill;
+        _chartAvanceMateriales.Margin = new Padding(0, 2, 0, 4);
+        TableLayoutPanel avMatLayout = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        avMatLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        avMatLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+        avMatLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+        avMatLayout.Controls.Add(_chartAvanceMateriales, 0, 0);
+        avMatLayout.Controls.Add(_dgvAvanceMateriales, 0, 1);
+        pnlAvMat.Controls.Add(avMatLayout);
         pnlAvMat.Controls.Add(lblAvMatTitle);
 
         avanceTop.Controls.Add(pnlAvProv, 0, 0);
@@ -661,16 +688,25 @@ public sealed class InformeResumenControl : ScrapTabControlBase
 
     private async Task ClearFiltersAsync()
     {
-        _cmbPlanta.SelectedIndex = 0;
-        _cmbTipo.SelectedIndex = 0;
-        _cmbGrupo.SelectedIndex = 0;
-        _cmbSegmento.SelectedIndex = 0;
-        _txtProveedor.Clear();
-        _txtProducto.Clear();
-        _chkExcluirCeros.Checked = false;
-        _chkSinTraslados.Checked = false;
-        _dtpDesde.Value = UiHelpers.CurrentMonthStartLocal;
-        _dtpHasta.Value = UiHelpers.CurrentDateLocal;
+        _suppressFilterEvents = true;
+        try
+        {
+            _cmbPlanta.SelectedIndex = 0;
+            _cmbTipo.SelectedIndex = 0;
+            _cmbGrupo.SelectedIndex = 0;
+            _cmbSegmento.SelectedIndex = 0;
+            _txtProveedor.Clear();
+            _txtProducto.Clear();
+            _chkExcluirCeros.Checked = false;
+            _chkSinTraslados.Checked = false;
+            _dtpDesde.Value = UiHelpers.CurrentMonthStartLocal;
+            _dtpHasta.Value = UiHelpers.CurrentDateLocal;
+        }
+        finally
+        {
+            _suppressFilterEvents = false;
+        }
+
         await ActivateAsync();
     }
 
@@ -815,11 +851,15 @@ public sealed class InformeResumenControl : ScrapTabControlBase
     {
         SegmentacionDimension.Planta => p.Planta.ToString(),
         SegmentacionDimension.TipoPesaje => p.TipoPesaje.ToString(),
-        SegmentacionDimension.Proveedor => string.IsNullOrWhiteSpace(Domain.ValueObjects.RutChileno.NormalizeBody(p.RutCliente))
+        SegmentacionDimension.Proveedor or SegmentacionDimension.Cliente => string.IsNullOrWhiteSpace(Domain.ValueObjects.RutChileno.NormalizeBody(p.RutCliente))
             ? p.NomCliente.Trim().ToUpperInvariant()
             : Domain.ValueObjects.RutChileno.NormalizeBody(p.RutCliente),
         SegmentacionDimension.Producto => p.CodProducto.Trim().ToUpperInvariant(),
+        SegmentacionDimension.Patente => string.IsNullOrWhiteSpace(Domain.ValueObjects.PatenteChilena.Normalize(p.Patente))
+            ? "S/P"
+            : Domain.ValueObjects.PatenteChilena.Normalize(p.Patente),
         SegmentacionDimension.Origen => string.IsNullOrWhiteSpace(p.Origen) ? "SIN ORIGEN" : p.Origen.Trim().ToUpperInvariant(),
+        SegmentacionDimension.EstadoPesaje => ((int)p.Estado).ToString(System.Globalization.CultureInfo.InvariantCulture),
         SegmentacionDimension.Mes => $"{p.FechaIngreso.Year:D4}-{p.FechaIngreso.Month:D2}",
         SegmentacionDimension.Anio => p.FechaIngreso.Year.ToString(System.Globalization.CultureInfo.InvariantCulture),
         _ => (_productGroupMap.TryGetValue(p.CodProducto.Trim().ToUpperInvariant(), out string? grp) && !string.IsNullOrWhiteSpace(grp)

@@ -57,11 +57,14 @@ public sealed class SeguridadPerfilesControl : ScrapTabControlBase
 
     private IReadOnlyList<PerfilUsuario> _perfiles = [];
     private IReadOnlyList<AuditLogEntry> _lastLogs = [];
+    private bool _suppressSelectionEvents;
 
     private sealed record PerfilComboItem(long Id, string Nombre)
     {
         public override string ToString() => Nombre;
     }
+
+    public override void FocusSearch() => _txtUserFiltro.Focus();
 
     public SeguridadPerfilesControl(ScrapApplicationService app, IAuthService auth, AppSettings settings)
     {
@@ -100,6 +103,21 @@ public sealed class SeguridadPerfilesControl : ScrapTabControlBase
                 LoadUserToEditor(u);
             }
         };
+        _dgvUsers.SelectionChanged += (_, _) =>
+        {
+            if (!_suppressSelectionEvents && _dgvUsers.CurrentRow?.DataBoundItem is Usuario u)
+            {
+                LoadUserToEditor(u);
+            }
+        };
+        _dgvUsers.CellFormatting += (_, e) =>
+        {
+            if (e.Value is bool b)
+            {
+                e.Value = b ? "Sí" : "No";
+                e.FormattingApplied = true;
+            }
+        };
         pnlUGrid.Controls.Add(_dgvUsers);
         pnlUGrid.Controls.Add(lblUG);
 
@@ -126,7 +144,7 @@ public sealed class SeguridadPerfilesControl : ScrapTabControlBase
             (_, _) => ResetUserEditor(), "Prepara el editor para crear una nueva cuenta", Tip, 0, 32);
         _btnGuardarUser = AppTheme.CreateButton("Guardar Usuario", IconKind.Save, ButtonVariant.Success,
             async (_, _) => await SaveUserAsync(), "Crea o actualiza el usuario seleccionado", Tip, 0, 32);
-        _btnDesbloquearUser = AppTheme.CreateButton("Desbloquear", IconKind.Lock, ButtonVariant.Warning,
+        _btnDesbloquearUser = AppTheme.CreateButton("Desbloquear", IconKind.Key, ButtonVariant.Warning,
             async (_, _) => await UnlockSelectedUserAsync(), "Desbloquea cuenta tras intentos fallidos", Tip, 0, 32);
         _btnEliminarUser = AppTheme.CreateButton("Eliminar", IconKind.Trash, ButtonVariant.Danger,
             async (_, _) => await DeleteUserAsync(), "Elimina el usuario seleccionado", Tip, 0, 32);
@@ -215,6 +233,21 @@ public sealed class SeguridadPerfilesControl : ScrapTabControlBase
             if (e.RowIndex >= 0 && _dgvPerfiles.Rows[e.RowIndex].DataBoundItem is PerfilUsuario pr)
             {
                 LoadPerfilToEditor(pr);
+            }
+        };
+        _dgvPerfiles.SelectionChanged += (_, _) =>
+        {
+            if (!_suppressSelectionEvents && _dgvPerfiles.CurrentRow?.DataBoundItem is PerfilUsuario pr)
+            {
+                LoadPerfilToEditor(pr);
+            }
+        };
+        _dgvPerfiles.CellFormatting += (_, e) =>
+        {
+            if (e.Value is bool b)
+            {
+                e.Value = b ? "Sí" : "No";
+                e.FormattingApplied = true;
             }
         };
         pnlPGrid.Controls.Add(_dgvPerfiles);
@@ -316,6 +349,14 @@ public sealed class SeguridadPerfilesControl : ScrapTabControlBase
         AppTheme.ApplyInputStyle(_txtUserFiltro);
         _txtUserFiltro.Margin = new Padding(0, 4, 8, 3);
         _txtUserFiltro.PlaceholderText = "Filtrar usuario...";
+        _txtUserFiltro.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                await LoadAuditLogsAsync();
+            }
+        };
 
         _btnFiltrarAudit = AppTheme.CreateButton("Filtrar Logs", IconKind.Search, ButtonVariant.Primary,
             async (_, _) => await LoadAuditLogsAsync(), "Consulta los registros de auditoría en SQLite", Tip, 0, 32);
@@ -335,13 +376,22 @@ public sealed class SeguridadPerfilesControl : ScrapTabControlBase
         _dgvAudit.Columns.AddRange(
         [
             UiHelpers.AddNumberCol("ID", nameof(AuditLogEntry.Id), "N0", 40),
-            UiHelpers.AddTextCol("Fecha UTC", nameof(AuditLogEntry.TimestampUtc), 95),
+            UiHelpers.AddTextCol("Fecha / Hora", nameof(AuditLogEntry.TimestampUtc), 108),
             UiHelpers.AddTextCol("Usuario", nameof(AuditLogEntry.Usuario), 75),
             UiHelpers.AddTextCol("Acción", nameof(AuditLogEntry.Accion), 100),
             UiHelpers.AddTextCol("Entidad", nameof(AuditLogEntry.Entidad), 70),
             UiHelpers.AddTextCol("ID Reg.", nameof(AuditLogEntry.RegistroId), 60),
             UiHelpers.AddTextCol("Detalle Operativo", nameof(AuditLogEntry.Detalle), 220)
         ]);
+        _dgvAudit.CellFormatting += (_, e) =>
+        {
+            if (e.RowIndex >= 0 && e.Value is DateTime dt)
+            {
+                DateTime local = dt.Kind == DateTimeKind.Utc ? dt.ToLocalTime() : DateTime.SpecifyKind(dt, DateTimeKind.Utc).ToLocalTime();
+                e.Value = local.ToString("dd-MM-yyyy HH:mm:ss", UiHelpers.EsCl);
+                e.FormattingApplied = true;
+            }
+        };
         auditGridCard.Controls.Add(_dgvAudit);
 
         TableLayoutPanel maintCard = new()
@@ -420,6 +470,11 @@ public sealed class SeguridadPerfilesControl : ScrapTabControlBase
         _btnExportarAudit.Enabled = canAudit && _auth.HasPermission(PermisoSistema.ExportarExcel);
         _btnBackupSqlite.Enabled = canMaint;
         _btnPurgarDb.Enabled = canMaint;
+
+        if (!canAdmin && (canAudit || canMaint) && _innerTabs.TabPages.Count >= 3)
+        {
+            _innerTabs.SelectedIndex = 2;
+        }
     }
 
     public override async Task ActivateAsync(CancellationToken ct = default)
@@ -442,8 +497,16 @@ public sealed class SeguridadPerfilesControl : ScrapTabControlBase
         await UiHelpers.RunSafeAsync(this, async () =>
         {
             _perfiles = await _app.GetPerfilesAsync(ct);
-            _dgvPerfiles.DataSource = null;
-            _dgvPerfiles.DataSource = _perfiles;
+            _suppressSelectionEvents = true;
+            try
+            {
+                _dgvPerfiles.DataSource = null;
+                _dgvPerfiles.DataSource = _perfiles;
+            }
+            finally
+            {
+                _suppressSelectionEvents = false;
+            }
 
             long? prevId = (_cmbPerfil.SelectedItem as PerfilComboItem)?.Id;
             _cmbPerfil.Items.Clear();
@@ -477,8 +540,16 @@ public sealed class SeguridadPerfilesControl : ScrapTabControlBase
         await UiHelpers.RunSafeAsync(this, async () =>
         {
             IReadOnlyList<Usuario> users = await _app.GetUsuariosAsync(ct);
-            _dgvUsers.DataSource = null;
-            _dgvUsers.DataSource = users;
+            _suppressSelectionEvents = true;
+            try
+            {
+                _dgvUsers.DataSource = null;
+                _dgvUsers.DataSource = users;
+            }
+            finally
+            {
+                _suppressSelectionEvents = false;
+            }
         }, NotifyStatus);
     }
 

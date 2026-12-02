@@ -56,6 +56,7 @@ public sealed class MdbMigrationService(IScrapRepository repository) : IMdbMigra
         }
 
         Dictionary<string, Producto> productos = new(StringComparer.OrdinalIgnoreCase);
+        CollectProductos(extracted, "PRODUCTO", productos);
         CollectProductos(extracted, "PRODUCTO_GRUPO", productos);
         CollectProductos(extracted, "PRODUCTO_GRUPO2", productos);
         CollectProductos(extracted, "PRODUCTO_GRUPO3", productos);
@@ -287,7 +288,12 @@ public sealed class MdbMigrationService(IScrapRepository repository) : IMdbMigra
         {
             try
             {
-                OleDbConnection candidate = new($"Provider={prov};Data Source={mdbPath};");
+                OleDbConnectionStringBuilder csb = new()
+                {
+                    Provider = prov,
+                    DataSource = mdbPath
+                };
+                OleDbConnection candidate = new(csb.ToString());
                 await candidate.OpenAsync(ct).ConfigureAwait(false);
                 openConn = candidate;
                 break;
@@ -426,9 +432,14 @@ public sealed class MdbMigrationService(IScrapRepository repository) : IMdbMigra
                 CreateNoWindow = true
             };
 
-            using Process? proc = Process.Start(psi) ?? throw new InvalidOperationException("No fue posible iniciar extractor Access x86.");
-            await proc.WaitForExitAsync(ct).ConfigureAwait(false);
-            string err = await proc.StandardError.ReadToEndAsync(ct).ConfigureAwait(false);
+            using Process proc = Process.Start(psi) ?? throw new InvalidOperationException("No fue posible iniciar extractor Access x86.");
+            Task<string> stdoutTask = proc.StandardOutput.ReadToEndAsync(ct);
+            Task<string> stderrTask = proc.StandardError.ReadToEndAsync(ct);
+            using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromMinutes(3));
+            await proc.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
+            string err = await stderrTask.ConfigureAwait(false);
+            _ = await stdoutTask.ConfigureAwait(false);
 
             if (proc.ExitCode != 0 || !File.Exists(tempJson))
             {
@@ -519,9 +530,29 @@ public sealed class MdbMigrationService(IScrapRepository repository) : IMdbMigra
         if (row.TryGetValue(key, out object? val) && val is not null)
         {
             if (val is DateTime dt) return DateOnly.FromDateTime(dt);
-            if (DateTime.TryParse(val.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime parsed))
+            string? text = val.ToString()?.Trim();
+            if (!string.IsNullOrEmpty(text))
             {
-                return DateOnly.FromDateTime(parsed);
+                if (DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly isoDate))
+                {
+                    return isoDate;
+                }
+
+                if (DateTime.TryParseExact(text, "yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime isoDt))
+                {
+                    return DateOnly.FromDateTime(isoDt);
+                }
+
+                CultureInfo esCl = CultureInfo.GetCultureInfo("es-CL");
+                if (DateTime.TryParse(text, esCl, DateTimeStyles.AllowWhiteSpaces, out DateTime parsedCl))
+                {
+                    return DateOnly.FromDateTime(parsedCl);
+                }
+
+                if (DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out DateTime parsedInv))
+                {
+                    return DateOnly.FromDateTime(parsedInv);
+                }
             }
         }
         return fallback ?? DateOnly.FromDateTime(DateTime.Today);
@@ -532,9 +563,19 @@ public sealed class MdbMigrationService(IScrapRepository repository) : IMdbMigra
         if (row.TryGetValue(key, out object? val) && val is not null)
         {
             if (val is DateTime dt) return TimeOnly.FromDateTime(dt);
-            if (TimeOnly.TryParse(val.ToString(), CultureInfo.InvariantCulture, out TimeOnly parsed))
+            if (val is TimeSpan ts) return TimeOnly.FromTimeSpan(TimeSpan.FromTicks(Math.Clamp(ts.Ticks, 0, TimeSpan.TicksPerDay - 1)));
+            string? text = val.ToString()?.Trim();
+            if (!string.IsNullOrEmpty(text))
             {
-                return parsed;
+                if (TimeOnly.TryParse(text, CultureInfo.InvariantCulture, out TimeOnly parsed))
+                {
+                    return parsed;
+                }
+
+                if (DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out DateTime parsedDt))
+                {
+                    return TimeOnly.FromDateTime(parsedDt);
+                }
             }
         }
         return new TimeOnly(8, 0);

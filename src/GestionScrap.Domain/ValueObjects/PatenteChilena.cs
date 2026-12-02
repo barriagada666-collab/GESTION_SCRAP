@@ -29,7 +29,7 @@ public static class PatenteChilena
     public static bool IsValidFormat(string? raw)
     {
         string norm = Normalize(raw);
-        return norm.Length is >= 5 and <= 10 && norm != "SP" && norm != "SINPATENTE";
+        return norm.Length is >= 5 and <= 10 && norm != "SINPATENTE";
     }
 
     public static string FormatDisplay(string? raw)

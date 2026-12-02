@@ -32,6 +32,7 @@ public sealed class DocumentoAsociadoDialog : Form
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(500, 300);
         BackColor = AppTheme.CanvasLight;
+        Icon = AppTheme.LoadAppIcon();
 
         AppTheme.ApplyInputStyle(_txtNumero);
         AppTheme.ApplyInputStyle(_txtObservaciones);
@@ -60,6 +61,7 @@ public sealed class DocumentoAsociadoDialog : Form
         Button btnSave = AppTheme.CreateButton("Guardar Documento", IconKind.Save, ButtonVariant.Success, (_, _) => OnSave(), null, null, 0, 34);
         Panel footer = AppTheme.CreateDialogFooter(btnCancel, btnSave);
 
+        AcceptButton = btnSave;
         CancelButton = btnCancel;
         Controls.Add(body);
         Controls.Add(footer);

@@ -1,13 +1,13 @@
-# Arquitectura Técnica · Gestión de Scrap v5.2.0 (.NET 10)
+# Arquitectura Técnica · Gestión de Scrap v6.0.0 (.NET 10)
 
 ## 1. Visión General
 
-**Gestión de Scrap v5.2.0** implementa una arquitectura limpia de cuatro capas sobre **.NET 10 (`net10.0` / `net10.0-windows`)**, consolidando en **8 módulos integrados** la gestión unificada **CRM (Clientes/Proveedores)**, **Operaciones ERP**, **Pesajes Industriales (1 y 2 mediciones)**, **Flota de Vehículos/Patentes**, **Libro Mayor Inmutable de Inventario**, **Centro de Informes con 9 segmentadores multi-selección**, **Árbol de Grupos de Material**, **Análisis Pareto ABC**, **Importador Firebird/Access** y **Seguridad RBAC (`13` permisos)**.
+**Gestión de Scrap v6.0.0** implementa una arquitectura limpia de cuatro capas sobre **.NET 10 (`net10.0` / `net10.0-windows`)**, consolidando en **8 módulos agrupados en 3 secciones (`ANALÍTICA E INFORMES`, `OPERACIÓN Y MAESTROS`, `ADMINISTRACIÓN`)** la gestión unificada **CRM (Clientes/Proveedores)**, **Operaciones ERP**, **Pesajes Industriales (1 y 2 mediciones)**, **Flota de Vehículos/Patentes**, **Libro Mayor Inmutable de Inventario**, **Centro de Informes con 9 segmentadores multi-selección**, **Árbol de Grupos de Material**, **Análisis Pareto ABC**, **Importador Firebird/Access** y **Seguridad RBAC (`13` permisos)**.
 
 ```text
 +-----------------------------------------------------------------------------+
 |                      GestionScrap.Desktop (WinForms UI)                     |
-|  SplashForm · LoginForm · MainForm (8 Módulos Ctrl+1..8) · 15 Diálogos      |
+|  SplashForm · LoginForm · MainForm (8 Módulos Ctrl+1..8 / Ctrl+F / Caché)   |
 |  MultiSelectSlicerButton · ContextMenuStrip · AppTheme High-DPI · GDI+      |
 +--------------------------------------+--------------------------------------+
                                        |
@@ -23,7 +23,7 @@
                    v                                       v
 +------------------------------------+   +------------------------------------+
 |     GestionScrap.Domain (Núcleo)   |   |    GestionScrap.Infrastructure     |
-|  Entidades CRM/ERP/Pesajes/Flota/  |   |  SqliteScrapRepository (WAL v3)    |
+|  Entidades CRM/ERP/Pesajes/Flota/  |   |  SqliteScrapRepository (WAL v4)    |
 |  Inventario · RutChileno (Mod-11)  |   |  FirebirdSyncService (TCP 3050)    |
 |  PatenteChilena · IScrapRepository |   |  ClosedXmlExcelExportService       |
 |  IEnterpriseRepository · Enums     |   |  MdbMigrationService (x64/x86)     |
@@ -35,18 +35,18 @@
 
 ### 2.1 `GestionScrap.Domain` (`net10.0`, cero dependencias externas)
 - **Entidades:** `Pesaje` (extendido con `FolioCodigo`, `UnidadMedida`, `Estado`, `OperacionId`, `VehiculoId`, `PrimeraMedicionKg/Utc`, `SegundaMedicionKg/Utc`, `PesoEsperadoKg`, `AjusteManualAutorizado`), `Cliente` (CRM unificado `EsCliente`/`EsProveedor`/`RutNormalizado`), `Producto` (catálogo extendido con `ToleranciaDiferenciaPct` y `Activo`), `Vehiculo`, `TipoPesajeConfig`, `OperacionComercial`, `InventarioMovimiento`, `InventarioExistencia`, `PesajeHistorialCambio`, `DocumentoAsociado`, `MaterialGroupNode`, `PerfilUsuario`, `Usuario`, `AuditLogEntry`, `ImportacionHistorial`.
-- **Objetos de Valor:** `RutChileno` (`Clean`, `NormalizeBody`, `Matches`, `ComputeDv`, `ValidateAndFormat`) y `PatenteChilena` (`Normalize`, `IsValidFormat`, `FormatDisplay`, `MatchesExact`, `MatchesPartial`).
-- **Contratos:** `IScrapRepository`, `IEnterpriseRepository`, `IFirebirdSyncService`, `IExcelExportService`, `IMdbMigrationService`, `IAuthService`, `IAppLogger`.
+- **Objetos de Valor:** `RutChileno` (`Clean`, `NormalizeBody`, `Matches` con verificación estricta de DV, `ComputeDv`, `ValidateAndFormat`) y `PatenteChilena` (`Normalize` sin guiones colgantes, `IsValidFormat`, `FormatDisplay`, `MatchesExact`, `MatchesPartial`).
+- **Contratos:** `IScrapRepository`, `IEnterpriseRepository` (con consultas dirigidas `GetPesajesByOperacionAsync`, `GetPesajesByMaterialAsync`, `GetPesajesByPatenteAsync`, `GetPesajesByRutAsync`, `GetDistinctProductCodesByProveedorRutAsync` y `SavePesajeWithInventoryAtomicAsync`), `IFirebirdSyncService`, `IExcelExportService`, `IMdbMigrationService`, `IAuthService`, `IAppLogger`.
 
 ### 2.2 `GestionScrap.Application` (`net10.0`)
-- **`WeighingRules`:** Reglas puras deterministas de cálculo `Neto = Bruto - Tara`, validación de consistencia de unidades (`KG`/`TON`), bloqueo de sobrescritura manual sin autorización, resolución de 2 mediciones (`Bruto = max`, `Tara = min`), evaluación de tolerancias y determinación del signo de impacto en inventario.
-- **`EnterpriseApplicationService`:** Casos de uso CRM 360°, materiales, flota, tipos de pesaje, pesajes de 1 y 2 pasos, autorizaciones/correcciones/anulaciones, órdenes ERP, libro mayor de inventario y motor unificado de informes con 9 segmentadores multi-selección.
-- **`ScrapApplicationService` y `BusinessRules`:** Analítica ejecutiva YoY/MoM, motor de réplica `AvanceRecepcionScrap` (5 bloques de proveedores, 6 categorías de material, Bodega Vicky y Procesadora Giaier SpA), árbol jerárquico de materiales, Pareto ABC de proveedores, importación Firebird/Access y administración RBAC.
+- **`WeighingRules`:** Reglas puras deterministas de cálculo `Neto = Bruto - Tara` (incluyendo rechazo de mediciones idénticas en flujo de 2 pasos), validación de consistencia de unidades (`KG`/`TON`), bloqueo de sobrescritura manual sin autorización, evaluación precisa (sin redondeo prematuro y finita) de tolerancias y determinación del signo de impacto en inventario.
+- **`EnterpriseApplicationService`:** Casos de uso CRM 360°, materiales, flota, tipos de pesaje, pesajes de 1 y 2 pasos, persistencia atómica transaccional pesaje + inventario (incluyendo reversión si un tipo editado deja de impactar stock), guardas RBAC completas (estado `Anulada`, bloqueos de creación con `Id > 0`, lectores con `EnsureAnyPermission`), órdenes ERP y motor unificado de informes con 9 segmentadores multi-selección.
+- **`ScrapApplicationService` y `BusinessRules`:** Analítica ejecutiva YoY (alineación exacta de fin de mes en años bisiestos)/MoM (`allInScope` sobre rangos de un solo mes y cubetas de tendencia seguras), las `11` dimensiones completas de `SegmentacionDimension`, recorrido `O(N)` memoizado del árbol de materiales, ABC sin redondeo prematuro (`0 Kg -> C`), réplica `AvanceRecepcionScrap` e importación Firebird/Access.
 
 ### 2.3 `GestionScrap.Infrastructure` (`net10.0`)
-- **`SqliteScrapRepository` (partial + `.Enterprise.cs`):** Persistencia embebida SQLite WAL con `PRAGMA foreign_keys = ON` y `busy_timeout = 5000` por conexión, migraciones idempotentes `v1 -> v2 -> v3`, índice único parcial `idx_inv_mov_pesaje_activo` garantizando idempotencia de inventario por pesaje, respaldo post-verificado y verificación `PRAGMA quick_check` + `foreign_key_check`.
-- **`FirebirdSyncService`, `MdbMigrationService`, `ClosedXmlExcelExportService`, `AppSettingsStore` (DPAPI), `FileAppLogger` (redacción automática de secretos).**
+- **`SqliteScrapRepository` (partial + `.Enterprise.cs`):** Persistencia embebida SQLite WAL con `SqliteCacheMode.Private`, `PRAGMA foreign_keys = ON`, `busy_timeout = 5000`, `synchronous = NORMAL`, `temp_store = MEMORY`, `cache_size = -16000` por conexión, migraciones idempotentes `v1 -> v2 -> v3 -> v4` (`10` índices nuevos + caché de `PRAGMA table_info`), índice único parcial `idx_inv_mov_pesaje_activo`, transacciones atómicas `SavePesajeWithInventoryAtomicAsync`, comandos preparados en `UpsertClientesAsync`/`UpsertProductosAsync`, `COLLATE NOCASE` indexado en `GetUsuarioByUsernameAsync`, respaldo post-verificado con guarda anti-auto-copia y verificación `PRAGMA quick_check` + `foreign_key_check`.
+- **`FirebirdSyncService`, `MdbMigrationService`, `ClosedXmlExcelExportService`, `AppSettingsStore` (escritura atómica temporal + logs diagnósticos), `FileAppLogger` (redacción automática de secretos).**
 
 ### 2.4 `GestionScrap.Desktop` (`net10.0-windows`, WinForms `PerMonitorV2`)
-- **8 Módulos Modulares (`Ctrl+1..Ctrl+8`):** `InformeResumenControl`, `CentroInformesEnterpriseControl`, `OperacionesPesajesErpControl`, `CrmMaestrosControl`, `GrupoMaterialControl`, `AnalisisProveedoresControl`, `ImportadorControl` y `SeguridadPerfilesControl`.
-- **15 Diálogos Modales High-DPI:** Todos construidos con `TableLayoutPanel` y `AppTheme.CreateDialogFooter` sin desbordamientos, acompañados de `MultiSelectSlicerButton` y menús contextuales `ContextMenuStrip` en todas las grillas operacionales.
+- **8 Módulos Reorganizados en 3 Secciones (`Ctrl+1..Ctrl+8`, `Ctrl+NumPad1..8`, `Ctrl+F`, `F5`):** `Resumen y Avance` (`Ctrl+1`), `Informes Pesajes` (`Ctrl+2`), `Análisis Proveedores` (`Ctrl+3`), `Grupos de Material` (`Ctrl+4`), `Pesajes y ERP` (`Ctrl+5`), `CRM y Maestros` (`Ctrl+6`), `Importador BD` (`Ctrl+7`) y `Seguridad y Perfiles` (`Ctrl+8`).
+- **Optimización de Velocidad UI:** Cambio instantáneo (`0 ms`) mediante `MarkDirty()` + `ActivateOnShowAsync`, propagación selectiva `DataChanged`, carga diferida de subpestañas en `Pesajes y ERP` (`4->1`) y `CRM y Maestros` (`3->1`), caché de grupos de material, supresión de recargas redundantes de eventos (`_suppressSelectionEvents` / `_suppressFilterEvents` / `_suppressTreeEvents`), menús contextuales y diálogos modales High-DPI con icono y tecla `Enter`.

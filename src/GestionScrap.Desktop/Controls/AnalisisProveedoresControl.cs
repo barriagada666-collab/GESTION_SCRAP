@@ -52,8 +52,11 @@ public sealed class AnalisisProveedoresControl : ScrapTabControlBase
     private readonly List<ContextMenuStrip> _menus = [];
     private AnalisisProveedoresResultDto? _lastResult;
     private ProveedorDetalleResultDto? _lastDetail;
+    private bool _suppressSelectionEvents;
 
     private sealed record GrupoOpt(long? NodeId, string Label) { public override string ToString() => Label; }
+
+    public override void FocusSearch() => _txtBuscar.Focus();
 
     public AnalisisProveedoresControl(ScrapApplicationService app, IAuthService auth)
     {
@@ -141,15 +144,7 @@ public sealed class AnalisisProveedoresControl : ScrapTabControlBase
             Orientation = Orientation.Horizontal,
             SplitterWidth = 6
         };
-        mainSplit.HandleCreated += (_, _) =>
-        {
-            if (mainSplit.Height > 460)
-            {
-                mainSplit.Panel1MinSize = 210;
-                mainSplit.Panel2MinSize = 210;
-                mainSplit.SplitterDistance = (int)(mainSplit.Height * 0.52);
-            }
-        };
+        UiHelpers.ConfigureSplitter(mainSplit, 0.52, 200, 190);
 
         TableLayoutPanel topGridCharts = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
         topGridCharts.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 64F));
@@ -197,7 +192,13 @@ public sealed class AnalisisProveedoresControl : ScrapTabControlBase
                 UiHelpers.FormatVarianceCell(e);
             }
         };
-        _dgvRanking.SelectionChanged += async (_, _) => await LoadSelectedSupplierDetailAsync();
+        _dgvRanking.SelectionChanged += async (_, _) =>
+        {
+            if (!_suppressSelectionEvents)
+            {
+                await LoadSelectedSupplierDetailAsync();
+            }
+        };
 
         pnlRank.Controls.Add(_dgvRanking);
         pnlRank.Controls.Add(lblRankT);
@@ -218,6 +219,7 @@ public sealed class AnalisisProveedoresControl : ScrapTabControlBase
         _lblProveedorSeleccionado.Text = "Ficha Detallada: Seleccione un proveedor del ranking superior";
         _lblProveedorSeleccionado.Font = AppTheme.FontSection;
         _lblProveedorSeleccionado.ForeColor = AppTheme.AccentBlue;
+        _lblProveedorSeleccionado.UseMnemonic = false;
         _lblProveedorSeleccionado.AutoEllipsis = true;
         _lblProveedorSeleccionado.Dock = DockStyle.Top;
         _lblProveedorSeleccionado.Height = 28;
@@ -385,12 +387,24 @@ public sealed class AnalisisProveedoresControl : ScrapTabControlBase
             _chartTop10.SetBarData("Top 10 Proveedores (Kg)", _lastResult.TopProveedoresPareto);
             _chartAbc.SetDonutData("Segmentación Pareto ABC", _lastResult.DistribucionPorClaseAbc);
 
-            _dgvRanking.DataSource = null;
-            _dgvRanking.DataSource = _lastResult.Ranking;
+            _suppressSelectionEvents = true;
+            try
+            {
+                _dgvRanking.DataSource = null;
+                _dgvRanking.DataSource = _lastResult.Ranking;
+
+                if (_lastResult.Ranking.Count > 0)
+                {
+                    _dgvRanking.Rows[0].Selected = true;
+                }
+            }
+            finally
+            {
+                _suppressSelectionEvents = false;
+            }
 
             if (_lastResult.Ranking.Count > 0)
             {
-                _dgvRanking.Rows[0].Selected = true;
                 await LoadSelectedSupplierDetailAsync(ct);
             }
             else

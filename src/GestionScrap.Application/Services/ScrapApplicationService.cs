@@ -87,7 +87,7 @@ public sealed class ScrapApplicationService(
             allowedCodes = CollectDescendantCodes(nodes, filter.GrupoNodeId.Value);
         }
 
-        IEnumerable<Pesaje> scoped = rawPesajes;
+        IEnumerable<Pesaje> scoped = rawPesajes.Where(p => p.Estado == EstadoPesaje.Confirmado);
         if (filter.TipoPesaje.HasValue)
         {
             scoped = scoped.Where(p => p.TipoPesaje == filter.TipoPesaje.Value);
@@ -221,7 +221,7 @@ public sealed class ScrapApplicationService(
         List<Pesaje> ultimos = [.. ordenadosDesc.Take(40)];
 
         EstadisticaAvanzadaDto estadisticas = BusinessRules.ComputeEstadisticas(actuales, allInScope, startDate, endDate);
-        IReadOnlyList<ComparativoMensualDto> porMes = BusinessRules.BuildComparativoMensual(actuales, filter.ExcluirTotalesCero);
+        IReadOnlyList<ComparativoMensualDto> porMes = BusinessRules.BuildComparativoMensual(allInScope, filter.ExcluirTotalesCero);
         IReadOnlyList<ComparativoAnualDto> porAnio = BusinessRules.BuildComparativoAnual(allInScope, filter.ExcluirTotalesCero);
         IReadOnlyList<SegmentacionItemDto> segmentacion = BusinessRules.BuildSegmentacion(
             filter.Segmentacion, actuales, anteriores, groupMap, filter.ExcluirTotalesCero);
@@ -265,16 +265,20 @@ public sealed class ScrapApplicationService(
         List<WeekComparisonDto> tendencia = [];
         if (rangeDays <= 62)
         {
-            int sliceDays = Math.Max(1, rangeDays / 4);
-            for (int i = 0; i < 4; i++)
+            int buckets = Math.Min(4, Math.Max(1, rangeDays));
+            for (int i = 0; i < buckets; i++)
             {
-                DateOnly sA = startDate.AddDays(i * sliceDays);
-                DateOnly eA = i == 3 ? endDate : sA.AddDays(sliceDays - 1);
-                DateOnly sP = prevStart.AddDays(i * sliceDays);
-                DateOnly eP = i == 3 ? prevEnd : sP.AddDays(sliceDays - 1);
+                int startOffset = (int)Math.Floor(i * rangeDays / (double)buckets);
+                int endOffset = (int)Math.Floor((i + 1) * rangeDays / (double)buckets) - 1;
+                endOffset = Math.Clamp(Math.Max(startOffset, endOffset), 0, rangeDays - 1);
+
+                DateOnly sA = startDate.AddDays(startOffset);
+                DateOnly eA = i == buckets - 1 ? endDate : startDate.AddDays(endOffset);
+                DateOnly sP = prevStart.AddDays(startOffset);
+                DateOnly eP = i == buckets - 1 ? prevEnd : prevStart.AddDays(endOffset);
                 long kA = actuales.Where(p => p.FechaIngreso >= sA && p.FechaIngreso <= eA).Sum(p => (long)p.PesoNeto);
                 long kP = anteriores.Where(p => p.FechaIngreso >= sP && p.FechaIngreso <= eP).Sum(p => (long)p.PesoNeto);
-                tendencia.Add(new WeekComparisonDto($"{sA:dd/MM}-{eA:dd/MM}", kA, kP));
+                tendencia.Add(new WeekComparisonDto(sA == eA ? $"{sA:dd/MM}" : $"{sA:dd/MM}-{eA:dd/MM}", kA, kP));
             }
             return tendencia;
         }
@@ -345,12 +349,13 @@ public sealed class ScrapApplicationService(
             throw new InvalidOperationException("Un nodo no puede moverse dentro de sí mismo.");
         }
 
-        IReadOnlyList<MaterialGroupNode> all = await _repository.GetMaterialNodesAsync(ct).ConfigureAwait(false);
         if (newParentId.HasValue)
         {
+            IReadOnlyList<MaterialGroupNode> all = await _repository.GetMaterialNodesAsync(ct).ConfigureAwait(false);
             Dictionary<long, MaterialGroupNode> byId = all.ToDictionary(n => n.Id);
+            HashSet<long> visited = [];
             long? cursor = newParentId;
-            while (cursor.HasValue && byId.TryGetValue(cursor.Value, out MaterialGroupNode? p))
+            while (cursor.HasValue && visited.Add(cursor.Value) && byId.TryGetValue(cursor.Value, out MaterialGroupNode? p))
             {
                 if (p.Id == nodeId)
                 {
@@ -388,7 +393,8 @@ public sealed class ScrapApplicationService(
         _auth.EnsurePermission(PermisoSistema.VerGrupoMaterial);
         ValidateDateRange(desde, hasta);
 
-        IReadOnlyList<Pesaje> pesajes = await _repository.GetPesajesAsync(planta, desde, hasta, ct).ConfigureAwait(false);
+        IReadOnlyList<Pesaje> rawPesajes = await _repository.GetPesajesAsync(planta, desde, hasta, ct).ConfigureAwait(false);
+        List<Pesaje> pesajes = [.. rawPesajes.Where(p => p.Estado == EstadoPesaje.Confirmado)];
         if (soloRecepciones)
         {
             pesajes = [.. pesajes.Where(p => p.TipoPesaje == TipoPesaje.RecepcionCarga)];
@@ -429,7 +435,7 @@ public sealed class ScrapApplicationService(
             allowedCodes = CollectDescendantCodes(nodes, filterGroupNodeId.Value);
         }
 
-        IEnumerable<Pesaje> filteredAll = allWindow;
+        IEnumerable<Pesaje> filteredAll = allWindow.Where(p => p.Estado == EstadoPesaje.Confirmado);
         if (tipoPesaje.HasValue)
         {
             filteredAll = filteredAll.Where(p => p.TipoPesaje == tipoPesaje.Value);
@@ -475,6 +481,7 @@ public sealed class ScrapApplicationService(
         Dictionary<string, string> prodToRoot = BusinessRules.BuildProductToRootGroupMap(nodes);
 
         List<Pesaje> entregas = [.. pesajes.Where(p =>
+            p.Estado == EstadoPesaje.Confirmado &&
             (!tipoPesaje.HasValue || p.TipoPesaje == tipoPesaje.Value) &&
             (RutChileno.Matches(p.RutCliente, proveedor.Rut) ||
              string.Equals(p.NomCliente.Trim(), proveedor.Nombre.Trim(), StringComparison.OrdinalIgnoreCase)))];
@@ -781,6 +788,15 @@ public sealed class ScrapApplicationService(
         if (perfil.Permisos.Count == 0)
         {
             throw new ArgumentException("Debe asignar al menos un permiso al perfil.");
+        }
+
+        if (perfil.Id > 0)
+        {
+            PerfilUsuario? existing = await _repository.GetPerfilByIdAsync(perfil.Id, ct).ConfigureAwait(false);
+            if (existing is { EsSistema: true } && !perfil.Permisos.Contains(PermisoSistema.AdministrarSeguridadPerfiles))
+            {
+                throw new InvalidOperationException("El perfil principal Administrador debe conservar el permiso de administración de seguridad y perfiles.");
+            }
         }
 
         return await _repository.SavePerfilAsync(perfil, Actor, ct).ConfigureAwait(false);

@@ -67,9 +67,28 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
     private readonly DoubleBufferedDataGridView _dgvVehPesajes = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false };
 
     private readonly List<ContextMenuStrip> _menus = [];
+    private readonly bool[] _subtabDirty = [true, true, true];
+    private bool _matGroupsPopulated;
+    private bool _suppressSelectionEvents;
 
     private sealed record RolOpt(RolEntidadComercial? Rol, string Label) { public override string ToString() => Label; }
     private sealed record ActiveOpt(bool? SoloActivos, string Label) { public override string ToString() => Label; }
+
+    public override void FocusSearch()
+    {
+        switch (_tabs.SelectedIndex)
+        {
+            case 0:
+                _txtCrmBuscar.Focus();
+                break;
+            case 1:
+                _txtMatBuscar.Focus();
+                break;
+            case 2:
+                _txtVehBuscar.Focus();
+                break;
+        }
+    }
 
     public CrmMaestrosControl(
         EnterpriseApplicationService enterprise,
@@ -114,6 +133,7 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         _tabs.TabPages.Add(BuildCrmTab());
         _tabs.TabPages.Add(BuildMaterialesTab());
         _tabs.TabPages.Add(BuildVehiculosTab());
+        _tabs.SelectedIndexChanged += async (_, _) => await EnsureCurrentSubtabLoadedAsync();
 
         Controls.Add(_tabs);
         RefreshPermissions();
@@ -147,6 +167,14 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         AppTheme.ApplyInputStyle(_txtCrmBuscar);
         _txtCrmBuscar.Margin = new Padding(0, 3, 6, 3);
         _txtCrmBuscar.PlaceholderText = "RUT, Razón Social, Ciudad...";
+        _txtCrmBuscar.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                await LoadCrmAsync();
+            }
+        };
 
         Panel filter = UiHelpers.BuildAutoFilterCard(
             UiHelpers.CreateFilterRow(
@@ -170,7 +198,13 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
             UiHelpers.AddTextCol("Email", nameof(Cliente.Email), 105),
             UiHelpers.AddTextCol("Estado", nameof(Cliente.EstadoDescripcion), 64)
         ]);
-        _dgvCrm.SelectionChanged += async (_, _) => await LoadSelectedCrmFichaAsync();
+        _dgvCrm.SelectionChanged += async (_, _) =>
+        {
+            if (!_suppressSelectionEvents)
+            {
+                await LoadSelectedCrmFichaAsync();
+            }
+        };
 
         ContextMenuStrip menu = new();
         menu.Items.Add("Nueva Entidad CRM", null, async (_, _) => await EditCrmAsync(null));
@@ -205,15 +239,7 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         ]);
 
         SplitContainer split = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6 };
-        split.HandleCreated += (_, _) =>
-        {
-            if (split.Height > 320)
-            {
-                split.Panel1MinSize = 160;
-                split.Panel2MinSize = 140;
-                split.SplitterDistance = (int)(split.Height * 0.56);
-            }
-        };
+        UiHelpers.ConfigureSplitter(split, 0.56, 160, 140);
 
         Panel topCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
         topCard.Controls.Add(_dgvCrm);
@@ -250,9 +276,25 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         AppTheme.ApplyInputStyle(_txtMatBuscar);
         _txtMatBuscar.Margin = new Padding(0, 3, 6, 3);
         _txtMatBuscar.PlaceholderText = "Código o nombre...";
+        _txtMatBuscar.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                await LoadMaterialesAsync();
+            }
+        };
         AppTheme.ApplyInputStyle(_txtMatProveedor);
         _txtMatProveedor.Margin = new Padding(0, 3, 6, 3);
         _txtMatProveedor.PlaceholderText = "RUT Prov.";
+        _txtMatProveedor.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                await LoadMaterialesAsync();
+            }
+        };
 
         _cmbMatGrupo.Font = AppTheme.FontBody;
         _cmbMatGrupo.Margin = new Padding(0, 3, 6, 3);
@@ -288,7 +330,13 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
             UiHelpers.AddTextCol("Estado", nameof(Producto.EstadoDescripcion), 66),
             UiHelpers.AddTextCol("Info. Adicional", nameof(Producto.InformacionAdicional), 135)
         ]);
-        _dgvMateriales.SelectionChanged += async (_, _) => await LoadSelectedMaterialHistoryAsync();
+        _dgvMateriales.SelectionChanged += async (_, _) =>
+        {
+            if (!_suppressSelectionEvents)
+            {
+                await LoadSelectedMaterialHistoryAsync();
+            }
+        };
 
         ContextMenuStrip menu = new();
         menu.Items.Add("Nuevo Material", null, async (_, _) => await EditMaterialAsync(null));
@@ -313,15 +361,7 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         ]);
 
         SplitContainer split = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6 };
-        split.HandleCreated += (_, _) =>
-        {
-            if (split.Height > 320)
-            {
-                split.Panel1MinSize = 160;
-                split.Panel2MinSize = 130;
-                split.SplitterDistance = (int)(split.Height * 0.58);
-            }
-        };
+        UiHelpers.ConfigureSplitter(split, 0.58, 160, 130);
 
         Panel topCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
         topCard.Controls.Add(_dgvMateriales);
@@ -351,6 +391,14 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         AppTheme.ApplyInputStyle(_txtVehBuscar);
         _txtVehBuscar.Margin = new Padding(0, 3, 6, 3);
         _txtVehBuscar.PlaceholderText = "Patente exacta/parcial, marca...";
+        _txtVehBuscar.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                await LoadVehiculosAsync();
+            }
+        };
         PopulateActiveCombo(_cmbVehEstado);
 
         Panel filter = UiHelpers.BuildAutoFilterCard(
@@ -372,7 +420,13 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
             UiHelpers.AddTextCol("Entidad Asociada", nameof(Vehiculo.NombreEntidadAsociada), 140),
             UiHelpers.AddTextCol("Estado", nameof(Vehiculo.EstadoDescripcion), 66)
         ]);
-        _dgvVehiculos.SelectionChanged += async (_, _) => await LoadSelectedVehiculoHistoryAsync();
+        _dgvVehiculos.SelectionChanged += async (_, _) =>
+        {
+            if (!_suppressSelectionEvents)
+            {
+                await LoadSelectedVehiculoHistoryAsync();
+            }
+        };
 
         ContextMenuStrip menu = new();
         menu.Items.Add("Nuevo Vehículo / Patente", null, async (_, _) => await EditVehiculoAsync(null));
@@ -398,15 +452,7 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         ]);
 
         SplitContainer split = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6 };
-        split.HandleCreated += (_, _) =>
-        {
-            if (split.Height > 320)
-            {
-                split.Panel1MinSize = 160;
-                split.Panel2MinSize = 130;
-                split.SplitterDistance = (int)(split.Height * 0.58);
-            }
-        };
+        UiHelpers.ConfigureSplitter(split, 0.58, 160, 130);
 
         Panel topCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
         topCard.Controls.Add(_dgvVehiculos);
@@ -457,9 +503,32 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
 
     public override async Task ActivateAsync(CancellationToken ct = default)
     {
-        await LoadCrmAsync(ct);
-        await LoadMaterialesAsync(ct);
-        await LoadVehiculosAsync(ct);
+        Array.Fill(_subtabDirty, true);
+        await EnsureCurrentSubtabLoadedAsync(ct);
+    }
+
+    private async Task EnsureCurrentSubtabLoadedAsync(CancellationToken ct = default)
+    {
+        int idx = Math.Clamp(_tabs.SelectedIndex, 0, _subtabDirty.Length - 1);
+        if (!_subtabDirty[idx])
+        {
+            return;
+        }
+
+        switch (idx)
+        {
+            case 0:
+                await LoadCrmAsync(ct);
+                break;
+            case 1:
+                await LoadMaterialesAsync(ct);
+                break;
+            case 2:
+                await LoadVehiculosAsync(ct);
+                break;
+        }
+
+        _subtabDirty[idx] = false;
     }
 
     // ---- CRM Handlers ----
@@ -471,8 +540,26 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
             RolEntidadComercial? rol = (_cmbCrmRol.SelectedItem as RolOpt)?.Rol;
             bool? act = (_cmbCrmEstado.SelectedItem as ActiveOpt)?.SoloActivos;
             IReadOnlyList<Cliente> list = await _enterprise.GetEntidadesComercialesAsync(rol, act, _txtCrmBuscar.Text, ct);
-            _dgvCrm.DataSource = null;
-            _dgvCrm.DataSource = list;
+            _suppressSelectionEvents = true;
+            try
+            {
+                _dgvCrm.DataSource = null;
+                _dgvCrm.DataSource = list;
+            }
+            finally
+            {
+                _suppressSelectionEvents = false;
+            }
+
+            if (list.Count > 0)
+            {
+                await LoadSelectedCrmFichaAsync();
+            }
+            else
+            {
+                _dgvCrmPesajes.DataSource = null;
+                _dgvCrmDocs.DataSource = null;
+            }
             NotifyStatus($"CRM Entidades: {list.Count:N0} registro(s).");
         }, NotifyStatus);
     }
@@ -505,6 +592,7 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         await UiHelpers.RunSafeAsync(this, async () =>
         {
             await _enterprise.SaveEntidadComercialAsync(dlg.ResultEntity);
+            NotifyDataChanged();
             await LoadCrmAsync();
         }, NotifyStatus, "Guardando entidad CRM...");
     }
@@ -551,6 +639,7 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         await UiHelpers.RunSafeAsync(this, async () =>
         {
             await _enterprise.SetEntidadActivoAsync(c.RutFormateado, !c.Activo);
+            NotifyDataChanged();
             await LoadCrmAsync();
         }, NotifyStatus);
     }
@@ -570,6 +659,7 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         await UiHelpers.RunSafeAsync(this, async () =>
         {
             await _enterprise.DeleteEntidadSafelyAsync(c.RutFormateado);
+            NotifyDataChanged();
             await LoadCrmAsync();
         }, NotifyStatus);
     }
@@ -580,25 +670,52 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
     {
         await UiHelpers.RunSafeAsync(this, async () =>
         {
-            IReadOnlyList<Producto> all = await _enterprise.GetMaterialesAsync(ct: ct);
-            string prevGroup = _cmbMatGrupo.SelectedItem?.ToString() ?? "Todos los Grupos";
-            _cmbMatGrupo.Items.Clear();
-            _cmbMatGrupo.Items.Add("Todos los Grupos");
-            foreach (string g in all.Select(m => m.Grupo).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(s => s, StringComparer.OrdinalIgnoreCase))
-            {
-                _cmbMatGrupo.Items.Add(g);
-            }
-
-            int gIdx = _cmbMatGrupo.Items.IndexOf(prevGroup);
-            _cmbMatGrupo.SelectedIndex = gIdx >= 0 ? gIdx : 0;
-
             string? grpFilter = _cmbMatGrupo.SelectedIndex > 0 ? _cmbMatGrupo.SelectedItem?.ToString() : null;
             string? unitFilter = _cmbMatUnidad.SelectedIndex > 0 ? _cmbMatUnidad.SelectedItem?.ToString() : null;
             bool? actFilter = (_cmbMatEstado.SelectedItem as ActiveOpt)?.SoloActivos;
+            bool noFilterApplied = !actFilter.HasValue
+                && string.IsNullOrWhiteSpace(_txtMatBuscar.Text)
+                && string.IsNullOrWhiteSpace(grpFilter)
+                && string.IsNullOrWhiteSpace(unitFilter)
+                && string.IsNullOrWhiteSpace(_txtMatProveedor.Text);
 
             IReadOnlyList<Producto> filtered = await _enterprise.GetMaterialesAsync(actFilter, _txtMatBuscar.Text, grpFilter, unitFilter, _txtMatProveedor.Text, ct);
-            _dgvMateriales.DataSource = null;
-            _dgvMateriales.DataSource = filtered;
+
+            if (!_matGroupsPopulated)
+            {
+                IReadOnlyList<Producto> allForGroups = noFilterApplied ? filtered : await _enterprise.GetMaterialesAsync(ct: ct);
+                string prevGroup = _cmbMatGrupo.SelectedItem?.ToString() ?? "Todos los Grupos";
+                _cmbMatGrupo.Items.Clear();
+                _cmbMatGrupo.Items.Add("Todos los Grupos");
+                foreach (string g in allForGroups.Select(m => m.Grupo).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(s => s, StringComparer.OrdinalIgnoreCase))
+                {
+                    _cmbMatGrupo.Items.Add(g);
+                }
+
+                int gIdx = _cmbMatGrupo.Items.IndexOf(prevGroup);
+                _cmbMatGrupo.SelectedIndex = gIdx >= 0 ? gIdx : 0;
+                _matGroupsPopulated = true;
+            }
+
+            _suppressSelectionEvents = true;
+            try
+            {
+                _dgvMateriales.DataSource = null;
+                _dgvMateriales.DataSource = filtered;
+            }
+            finally
+            {
+                _suppressSelectionEvents = false;
+            }
+
+            if (filtered.Count > 0)
+            {
+                await LoadSelectedMaterialHistoryAsync();
+            }
+            else
+            {
+                _dgvMatPesajes.DataSource = null;
+            }
         }, NotifyStatus);
     }
 
@@ -630,6 +747,8 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         await UiHelpers.RunSafeAsync(this, async () =>
         {
             await _enterprise.SaveMaterialAsync(dlg.ResultMaterial);
+            _matGroupsPopulated = false;
+            NotifyDataChanged();
             await LoadMaterialesAsync();
         }, NotifyStatus, "Guardando material...");
     }
@@ -655,6 +774,7 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         await UiHelpers.RunSafeAsync(this, async () =>
         {
             await _enterprise.SetMaterialActivoAsync(m.Codigo, !m.Activo);
+            NotifyDataChanged();
             await LoadMaterialesAsync();
         }, NotifyStatus);
     }
@@ -674,6 +794,7 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         await UiHelpers.RunSafeAsync(this, async () =>
         {
             await _enterprise.DeleteMaterialSafelyAsync(m.Codigo);
+            NotifyDataChanged();
             await LoadMaterialesAsync();
         }, NotifyStatus);
     }
@@ -686,8 +807,25 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         {
             bool? act = (_cmbVehEstado.SelectedItem as ActiveOpt)?.SoloActivos;
             IReadOnlyList<Vehiculo> list = await _enterprise.GetVehiculosAsync(act, _txtVehBuscar.Text, ct);
-            _dgvVehiculos.DataSource = null;
-            _dgvVehiculos.DataSource = list;
+            _suppressSelectionEvents = true;
+            try
+            {
+                _dgvVehiculos.DataSource = null;
+                _dgvVehiculos.DataSource = list;
+            }
+            finally
+            {
+                _suppressSelectionEvents = false;
+            }
+
+            if (list.Count > 0)
+            {
+                await LoadSelectedVehiculoHistoryAsync();
+            }
+            else
+            {
+                _dgvVehPesajes.DataSource = null;
+            }
         }, NotifyStatus);
     }
 
@@ -717,6 +855,7 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         await UiHelpers.RunSafeAsync(this, async () =>
         {
             await _enterprise.SaveVehiculoAsync(dlg.ResultVehiculo);
+            NotifyDataChanged();
             await LoadVehiculosAsync();
         }, NotifyStatus, "Guardando vehículo...");
     }

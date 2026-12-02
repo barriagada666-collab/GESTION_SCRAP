@@ -10,9 +10,20 @@ using GestionScrap.Infrastructure.Configuration;
 
 namespace GestionScrap.Desktop.Forms;
 
+public static class AppModuleIndex
+{
+    public const int ResumenAvance = 0;
+    public const int InformesPesajes = 1;
+    public const int AnalisisProveedores = 2;
+    public const int GruposMaterial = 3;
+    public const int PesajesErp = 4;
+    public const int CrmMaestros = 5;
+    public const int ImportadorBd = 6;
+    public const int SeguridadPerfiles = 7;
+}
+
 /// <summary>
-/// Ventana principal Cambiaso con los 8 módulos integrados: Informe Resumen, Centro de Informes Empresariales,
-/// Pesajes Industriales y ERP, CRM y Maestros, Grupos de Material, Análisis Proveedores, Importador BD y Seguridad RBAC.
+/// Ventana principal Cambiaso con los 8 módulos organizados por flujo (Analítica e Informes, Operación y Maestros, Administración).
 /// </summary>
 public sealed class MainForm : Form
 {
@@ -120,26 +131,31 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             AutoScroll = true,
-            Padding = new Padding(8, 12, 8, 10)
+            Padding = new Padding(8, 10, 8, 10)
         };
 
-        RegisterNavItem(navContainer, 0, "Resumen y Avance", "Avance e Informe Recepción de Scrap, KPIs, YoY/MoM y segmentación", IconKind.Dashboard,
+        RegisterNavSectionHeader(navContainer, "ANALÍTICA E INFORMES");
+        RegisterNavItem(navContainer, AppModuleIndex.ResumenAvance, "Resumen y Avance", "Avance e Informe Recepción de Scrap, KPIs, YoY/MoM y segmentación", IconKind.Dashboard,
             () => _auth.HasPermission(PermisoSistema.VerInformeResumen), "Atajo Ctrl+1");
-        RegisterNavItem(navContainer, 1, "Informes Pesajes", "Centro de informes por Patente, Material, Proveedor, Cliente, RUT y Tipo", IconKind.Document,
+        RegisterNavItem(navContainer, AppModuleIndex.InformesPesajes, "Informes Pesajes", "Centro de informes por Patente, Material, Proveedor, Cliente, RUT y Tipo", IconKind.Document,
             () => _auth.HasPermission(PermisoSistema.VerInformeResumen), "Atajo Ctrl+2");
-        RegisterNavItem(navContainer, 2, "Pesajes y ERP", "Pesajes 1/2 mediciones, órdenes comerciales, inventario y tipos de pesaje", IconKind.ShoppingCart,
-            () => _auth.HasPermission(PermisoSistema.GestionarPesajesOperaciones) || _auth.HasPermission(PermisoSistema.VerInformeResumen), "Atajo Ctrl+3");
-        RegisterNavItem(navContainer, 3, "CRM y Maestros", "CRM clientes/proveedores por RUT único, catálogo de materiales y flota", IconKind.User,
+        RegisterNavItem(navContainer, AppModuleIndex.AnalisisProveedores, "Análisis Proveedores", "Ranking Pareto ABC, evolución, flota y detalle de entregas", IconKind.Store,
+            () => _auth.HasPermission(PermisoSistema.VerAnalisisProveedores), "Atajo Ctrl+3");
+        RegisterNavItem(navContainer, AppModuleIndex.GruposMaterial, "Grupos de Material", "Árbol editable (Nodos Padre/Hijo) e informe consolidado", IconKind.Layers,
+            () => _auth.HasPermission(PermisoSistema.VerGrupoMaterial), "Atajo Ctrl+4");
+
+        RegisterNavSectionHeader(navContainer, "OPERACIÓN Y MAESTROS", topGap: 10);
+        RegisterNavItem(navContainer, AppModuleIndex.PesajesErp, "Pesajes y ERP", "Pesajes 1/2 mediciones, órdenes comerciales, inventario y tipos de pesaje", IconKind.ShoppingCart,
+            () => _auth.HasPermission(PermisoSistema.GestionarPesajesOperaciones) || _auth.HasPermission(PermisoSistema.VerInformeResumen), "Atajo Ctrl+5");
+        RegisterNavItem(navContainer, AppModuleIndex.CrmMaestros, "CRM y Maestros", "CRM clientes/proveedores por RUT único, catálogo de materiales y flota", IconKind.User,
             () => _auth.HasPermission(PermisoSistema.AdministrarCrmEntidades)
                   || _auth.HasPermission(PermisoSistema.AdministrarMaterialesVehiculos)
-                  || _auth.HasPermission(PermisoSistema.VerInformeResumen), "Atajo Ctrl+4");
-        RegisterNavItem(navContainer, 4, "Grupos de Material", "Árbol editable (Nodos Padre/Hijo) e informe consolidado", IconKind.Layers,
-            () => _auth.HasPermission(PermisoSistema.VerGrupoMaterial), "Atajo Ctrl+5");
-        RegisterNavItem(navContainer, 5, "Análisis Proveedores", "Ranking Pareto ABC, evolución, flota y detalle de entregas", IconKind.Store,
-            () => _auth.HasPermission(PermisoSistema.VerAnalisisProveedores), "Atajo Ctrl+6");
-        RegisterNavItem(navContainer, 6, "Importador BD", "Conexión directa Firebird WMDBSPC.GDB y migración Access", IconKind.Database,
+                  || _auth.HasPermission(PermisoSistema.VerInformeResumen), "Atajo Ctrl+6");
+        RegisterNavItem(navContainer, AppModuleIndex.ImportadorBd, "Importador BD", "Conexión directa Firebird WMDBSPC.GDB y migración Access", IconKind.Database,
             () => _auth.HasPermission(PermisoSistema.ImportarDatos), "Atajo Ctrl+7");
-        RegisterNavItem(navContainer, 7, "Seguridad y Perfiles", "Gestión de usuarios, perfiles RBAC, auditoría y respaldo SQLite", IconKind.Shield,
+
+        RegisterNavSectionHeader(navContainer, "ADMINISTRACIÓN", topGap: 10);
+        RegisterNavItem(navContainer, AppModuleIndex.SeguridadPerfiles, "Seguridad y Perfiles", "Gestión de usuarios, perfiles RBAC, auditoría y respaldo SQLite", IconKind.Shield,
             () => _auth.HasPermission(PermisoSistema.AdministrarSeguridadPerfiles)
                   || _auth.HasPermission(PermisoSistema.VerAuditoria)
                   || _auth.HasPermission(PermisoSistema.MantenimientoBaseDatos),
@@ -238,6 +254,23 @@ public sealed class MainForm : Form
         ApplySessionToChrome();
     }
 
+    private static void RegisterNavSectionHeader(Panel container, string text, int topGap = 2)
+    {
+        Label lbl = new()
+        {
+            Text = text,
+            Font = AppTheme.FontSmallBold,
+            ForeColor = AppTheme.AccentGold,
+            UseMnemonic = false,
+            Dock = DockStyle.Top,
+            Height = 22 + topGap,
+            Padding = new Padding(14, topGap + 2, 8, 2),
+            TextAlign = ContentAlignment.BottomLeft
+        };
+        container.Controls.Add(lbl);
+        container.Controls.SetChildIndex(lbl, 0);
+    }
+
     private void RegisterNavItem(
         Panel container,
         int index,
@@ -331,6 +364,7 @@ public sealed class MainForm : Form
             {
                 ctrl = CreateTabControl(index);
                 ctrl.StatusChanged += msg => _lblOpStatus.Text = msg;
+                ctrl.DataChanged += () => MarkDataTabsDirty(exceptIndex: index);
                 _tabs[index] = ctrl;
                 _contentHost.Controls.Add(ctrl);
             }
@@ -364,31 +398,48 @@ public sealed class MainForm : Form
 
         if (_tabs.TryGetValue(index, out ScrapTabControlBase? active))
         {
-            await active.ActivateAsync();
+            await active.ActivateOnShowAsync();
         }
     }
 
     private ScrapTabControlBase CreateTabControl(int index) => index switch
     {
-        0 => new InformeResumenControl(_app, _auth, NavigateTo),
-        1 => new CentroInformesEnterpriseControl(_enterprise, _app, _auth),
-        2 => new OperacionesPesajesErpControl(_enterprise, _app, _auth),
-        3 => new CrmMaestrosControl(_enterprise, _app, _auth),
-        4 => new GrupoMaterialControl(_app, _auth),
-        5 => new AnalisisProveedoresControl(_app, _auth),
-        6 => new ImportadorControl(_app, _auth, _settingsStore, _settings, RefreshDataTabsIfLoadedAsync),
-        7 => new SeguridadPerfilesControl(_app, _auth, _settings),
+        AppModuleIndex.ResumenAvance => new InformeResumenControl(_app, _auth, NavigateTo),
+        AppModuleIndex.InformesPesajes => new CentroInformesEnterpriseControl(_enterprise, _app, _auth),
+        AppModuleIndex.AnalisisProveedores => new AnalisisProveedoresControl(_app, _auth),
+        AppModuleIndex.GruposMaterial => new GrupoMaterialControl(_app, _auth),
+        AppModuleIndex.PesajesErp => new OperacionesPesajesErpControl(_enterprise, _app, _auth),
+        AppModuleIndex.CrmMaestros => new CrmMaestrosControl(_enterprise, _app, _auth),
+        AppModuleIndex.ImportadorBd => new ImportadorControl(_app, _auth, _settingsStore, _settings, RefreshDataTabsIfLoadedAsync),
+        AppModuleIndex.SeguridadPerfiles => new SeguridadPerfilesControl(_app, _auth, _settings),
         _ => new InformeResumenControl(_app, _auth, NavigateTo)
     };
 
+    private void MarkDataTabsDirty(int exceptIndex = -1)
+    {
+        foreach (int idx in new[]
+                 {
+                     AppModuleIndex.ResumenAvance,
+                     AppModuleIndex.InformesPesajes,
+                     AppModuleIndex.AnalisisProveedores,
+                     AppModuleIndex.GruposMaterial,
+                     AppModuleIndex.PesajesErp,
+                     AppModuleIndex.CrmMaestros
+                 })
+        {
+            if (idx != exceptIndex && _tabs.TryGetValue(idx, out ScrapTabControlBase? tab))
+            {
+                tab.MarkDirty();
+            }
+        }
+    }
+
     private async Task RefreshDataTabsIfLoadedAsync()
     {
-        foreach (int idx in new[] { 0, 1, 2, 3, 4, 5 })
+        MarkDataTabsDirty();
+        if (_tabs.TryGetValue(_activeTabIndex, out ScrapTabControlBase? active) && active.Visible)
         {
-            if (_tabs.TryGetValue(idx, out ScrapTabControlBase? tab) && tab.Visible)
-            {
-                await tab.ActivateAsync();
-            }
+            await active.ActivateOnShowAsync(forceRefresh: true);
         }
     }
 
@@ -397,7 +448,8 @@ public sealed class MainForm : Form
         if (e.KeyCode == Keys.F5 && _tabs.TryGetValue(_activeTabIndex, out ScrapTabControlBase? active))
         {
             e.SuppressKeyPress = true;
-            _ = active.ActivateAsync();
+            active.MarkDirty();
+            _ = active.ActivateOnShowAsync(forceRefresh: true);
             return;
         }
 
@@ -406,16 +458,23 @@ public sealed class MainForm : Form
             return;
         }
 
+        if (e.KeyCode == Keys.F && _tabs.TryGetValue(_activeTabIndex, out ScrapTabControlBase? currentTab))
+        {
+            e.SuppressKeyPress = true;
+            currentTab.FocusSearch();
+            return;
+        }
+
         int? targetIndex = e.KeyCode switch
         {
-            Keys.D1 => 0,
-            Keys.D2 => 1,
-            Keys.D3 => 2,
-            Keys.D4 => 3,
-            Keys.D5 => 4,
-            Keys.D6 => 5,
-            Keys.D7 => 6,
-            Keys.D8 => 7,
+            Keys.D1 or Keys.NumPad1 => AppModuleIndex.ResumenAvance,
+            Keys.D2 or Keys.NumPad2 => AppModuleIndex.InformesPesajes,
+            Keys.D3 or Keys.NumPad3 => AppModuleIndex.AnalisisProveedores,
+            Keys.D4 or Keys.NumPad4 => AppModuleIndex.GruposMaterial,
+            Keys.D5 or Keys.NumPad5 => AppModuleIndex.PesajesErp,
+            Keys.D6 or Keys.NumPad6 => AppModuleIndex.CrmMaestros,
+            Keys.D7 or Keys.NumPad7 => AppModuleIndex.ImportadorBd,
+            Keys.D8 or Keys.NumPad8 => AppModuleIndex.SeguridadPerfiles,
             _ => null
         };
 

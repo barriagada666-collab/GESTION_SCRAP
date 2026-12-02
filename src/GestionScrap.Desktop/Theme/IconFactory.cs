@@ -184,6 +184,12 @@ public static class IconFactory
                 break;
 
             case IconKind.Backup:
+                g.DrawRectangle(pen, 2.5f * u, 3 * u, 11 * u, 10.5f * u);
+                g.DrawLine(pen, 5 * u, 6.2f * u, 11 * u, 6.2f * u);
+                g.DrawLine(pen, 8 * u, 12.2f * u, 8 * u, 7.6f * u);
+                g.DrawLines(pen, new[] { P(5.6f * u, 9.8f * u), P(8 * u, 7.4f * u), P(10.4f * u, 9.8f * u) });
+                break;
+
             case IconKind.Import:
                 g.DrawLine(pen, 8 * u, 2 * u, 8 * u, 10.5f * u);
                 g.DrawLines(pen, new[] { P(4.8f * u, 7.5f * u), P(8 * u, 10.8f * u), P(11.2f * u, 7.5f * u) });
@@ -191,8 +197,15 @@ public static class IconFactory
                 break;
 
             case IconKind.Settings:
-                g.DrawEllipse(pen, 5.5f * u, 5.5f * u, 5 * u, 5 * u);
-                g.DrawEllipse(pen, 2.5f * u, 2.5f * u, 11 * u, 11 * u);
+                g.DrawEllipse(pen, 5.6f * u, 5.6f * u, 4.8f * u, 4.8f * u);
+                g.DrawEllipse(pen, 3.2f * u, 3.2f * u, 9.6f * u, 9.6f * u);
+                for (int i = 0; i < 8; i++)
+                {
+                    double rad = i * Math.PI / 4.0;
+                    float cos = (float)Math.Cos(rad);
+                    float sin = (float)Math.Sin(rad);
+                    g.DrawLine(pen, (8f + 4.8f * cos) * u, (8f + 4.8f * sin) * u, (8f + 6.6f * cos) * u, (8f + 6.6f * sin) * u);
+                }
                 break;
 
             case IconKind.Lock:

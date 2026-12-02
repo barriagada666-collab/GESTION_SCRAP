@@ -34,6 +34,7 @@ public sealed class TipoPesajeConfigDialog : Form
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(540, 390);
         BackColor = AppTheme.CanvasLight;
+        Icon = AppTheme.LoadAppIcon();
 
         AppTheme.ApplyInputStyle(_txtCodigo);
         AppTheme.ApplyInputStyle(_txtNombre);
@@ -102,6 +103,7 @@ public sealed class TipoPesajeConfigDialog : Form
         Button btnSave = AppTheme.CreateButton("Guardar Tipo", IconKind.Save, ButtonVariant.Success, (_, _) => OnSave(), null, null, 0, 34);
         Panel footer = AppTheme.CreateDialogFooter(btnCancel, btnSave);
 
+        AcceptButton = btnSave;
         CancelButton = btnCancel;
         Controls.Add(body);
         Controls.Add(footer);

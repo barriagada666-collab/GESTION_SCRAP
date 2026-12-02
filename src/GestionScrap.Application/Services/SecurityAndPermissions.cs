@@ -111,10 +111,18 @@ public static class PasswordSecurity
             return false;
         }
 
-        byte[] salt = Convert.FromBase64String(saltBase64);
-        byte[] expected = Convert.FromBase64String(expectedHashBase64);
-        byte[] actual = Rfc2898DeriveBytes.Pbkdf2(password, salt, Iterations, HashAlgorithmName.SHA256, expected.Length);
-        return CryptographicOperations.FixedTimeEquals(actual, expected);
+        byte[] saltBuf = new byte[(saltBase64.Length * 3 / 4) + 4];
+        byte[] expectedBuf = new byte[(expectedHashBase64.Length * 3 / 4) + 4];
+        if (!Convert.TryFromBase64String(saltBase64, saltBuf, out int saltLen) ||
+            !Convert.TryFromBase64String(expectedHashBase64, expectedBuf, out int expectedLen) ||
+            saltLen == 0 ||
+            expectedLen == 0)
+        {
+            return false;
+        }
+
+        byte[] actual = Rfc2898DeriveBytes.Pbkdf2(password, saltBuf.AsSpan(0, saltLen), Iterations, HashAlgorithmName.SHA256, expectedLen);
+        return CryptographicOperations.FixedTimeEquals(actual, expectedBuf.AsSpan(0, expectedLen));
     }
 
     public static (bool Valid, string Message) ValidateComplexity(string password)
@@ -173,12 +181,28 @@ public sealed class SecuritySessionService(IScrapRepository repository) : IAuthS
 
         if (!user.Activo)
         {
+            await _repository.AddAuditLogAsync(new AuditLogEntry
+            {
+                Usuario = user.NombreUsuario,
+                Accion = "LOGIN_RECHAZADO_INACTIVO",
+                Entidad = "SEGURIDAD",
+                RegistroId = user.Id.ToString(CultureInfo.InvariantCulture),
+                Detalle = "Intento de inicio de sesión con cuenta desactivada."
+            }, ct).ConfigureAwait(false);
             return (false, "La cuenta de usuario se encuentra desactivada. Contacte al administrador.", null);
         }
 
         if (user.BloqueadoHastaUtc.HasValue && user.BloqueadoHastaUtc.Value > DateTime.UtcNow)
         {
             int mins = Math.Max(1, (int)Math.Ceiling((user.BloqueadoHastaUtc.Value - DateTime.UtcNow).TotalMinutes));
+            await _repository.AddAuditLogAsync(new AuditLogEntry
+            {
+                Usuario = user.NombreUsuario,
+                Accion = "LOGIN_BLOQUEADO",
+                Entidad = "SEGURIDAD",
+                RegistroId = user.Id.ToString(CultureInfo.InvariantCulture),
+                Detalle = $"Intento de acceso rechazado por bloqueo temporal ({mins} min restantes)."
+            }, ct).ConfigureAwait(false);
             return (false, $"Cuenta bloqueada temporalmente por intentos fallidos. Intente en {mins} minuto(s).", null);
         }
 
@@ -263,7 +287,7 @@ public sealed class SecuritySessionService(IScrapRepository repository) : IAuthS
 
     public bool HasPermission(PermisoSistema permiso)
     {
-        if (CurrentUser is null)
+        if (CurrentUser is null || !CurrentUser.Activo)
         {
             return false;
         }
@@ -291,7 +315,7 @@ public sealed class SecuritySessionService(IScrapRepository repository) : IAuthS
             return usuario.PermisosPersonalizados;
         }
 
-        if (perfil is not null && perfil.Id == usuario.PerfilId && perfil.Permisos.Count > 0)
+        if (perfil is not null && perfil.Id == usuario.PerfilId)
         {
             return perfil.Permisos;
         }
@@ -299,7 +323,7 @@ public sealed class SecuritySessionService(IScrapRepository repository) : IAuthS
         PerfilUsuario? seeded = DefaultRoleProfiles.GetSeededProfiles()
             .FirstOrDefault(p => p.Id == usuario.PerfilId || string.Equals(p.Nombre, usuario.NombrePerfil, StringComparison.OrdinalIgnoreCase));
 
-        return seeded?.Permisos ?? [PermisoSistema.VerInformeResumen];
+        return seeded?.Permisos ?? [];
     }
 
     public async Task<bool> ChangePasswordAsync(string currentPassword, string newPassword, CancellationToken ct = default)

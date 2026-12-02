@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -65,9 +66,10 @@ public sealed class AppSettingsStore
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Respaldo seguro si el archivo de configuración local está dañado
+            // Respaldo seguro si el archivo de configuración local está dañado; registrar traza sin exponer secretos
+            Trace.TraceWarning($"AppSettingsStore.Load: configuración dañada o ilegible, restaurando valores por defecto ({ex.GetType().Name}).");
         }
 
         return new AppSettings
@@ -100,7 +102,19 @@ public sealed class AppSettingsStore
         };
 
         string json = JsonSerializer.Serialize(dto, JsonOptions);
-        File.WriteAllText(_settingsFilePath, json, Encoding.UTF8);
+        string tempFile = _settingsFilePath + $".{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(tempFile, json, Encoding.UTF8);
+            File.Move(tempFile, _settingsFilePath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+            {
+                try { File.Delete(tempFile); } catch { /* Limpieza best-effort de temporal */ }
+            }
+        }
     }
 
     private string GetDefaultSqlitePath() => Path.Combine(SettingsDirectory, "gestion_scrap.db");
@@ -170,15 +184,25 @@ public sealed class AppSettingsStore
         {
             if (stored.StartsWith("DPAPI:", StringComparison.Ordinal) && OperatingSystem.IsWindows())
             {
-                byte[] encrypted = Convert.FromBase64String(stored["DPAPI:".Length..]);
-                byte[] plain = ProtectedData.Unprotect(encrypted, null, DataProtectionScope.CurrentUser);
+                string payload = stored["DPAPI:".Length..];
+                byte[] buffer = new byte[(payload.Length * 3 / 4) + 4];
+                if (!Convert.TryFromBase64String(payload, buffer, out int bytesWritten))
+                {
+                    return string.Empty;
+                }
+
+                byte[] plain = ProtectedData.Unprotect(buffer[..bytesWritten], null, DataProtectionScope.CurrentUser);
                 return Encoding.UTF8.GetString(plain);
             }
 
-            return Encoding.UTF8.GetString(Convert.FromBase64String(stored));
+            byte[] legacyBuffer = new byte[(stored.Length * 3 / 4) + 4];
+            return Convert.TryFromBase64String(stored, legacyBuffer, out int written)
+                ? Encoding.UTF8.GetString(legacyBuffer[..written])
+                : string.Empty;
         }
-        catch
+        catch (CryptographicException ex)
         {
+            Trace.TraceWarning($"AppSettingsStore.UnprotectSecret: no fue posible descifrar credencial DPAPI ({ex.Message}).");
             return string.Empty;
         }
     }

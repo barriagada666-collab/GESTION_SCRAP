@@ -87,7 +87,7 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
         {
             DataSource = dbPath,
             Mode = SqliteOpenMode.ReadWriteCreate,
-            Cache = SqliteCacheMode.Shared,
+            Cache = SqliteCacheMode.Private,
             DefaultTimeout = 10
         };
         _connectionString = builder.ToString();
@@ -98,7 +98,7 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
         SqliteConnection conn = new(_connectionString);
         await conn.OpenAsync(ct).ConfigureAwait(false);
         await using SqliteCommand pragma = conn.CreateCommand();
-        pragma.CommandText = "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;";
+        pragma.CommandText = "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -16000;";
         await pragma.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         return conn;
     }
@@ -312,6 +312,28 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
         {
             await ApplyMigrationV3EnterpriseTxAsync(conn, tx, ct).ConfigureAwait(false);
             await RecordMigrationTxAsync(conn, tx, 3, "v5.0.0 CRM unificado, materiales extendidos, flota/patentes, tipos pesaje, pesajes 2-pasos, ERP operaciones, inventario ledger y documentos", ct).ConfigureAwait(false);
+        }
+
+        if (!applied.Contains(4))
+        {
+            const string perfV4IndexesSql = """
+                CREATE INDEX IF NOT EXISTS idx_pesajes_vehiculo ON pesajes(vehiculo_id);
+                CREATE INDEX IF NOT EXISTS idx_pesajes_operacion_estado ON pesajes(operacion_id, estado_pesaje);
+                CREATE INDEX IF NOT EXISTS idx_operaciones_rut_cli ON operaciones_comerciales(rut_cliente);
+                CREATE INDEX IF NOT EXISTS idx_operaciones_rut_prov ON operaciones_comerciales(rut_proveedor);
+                CREATE INDEX IF NOT EXISTS idx_usuarios_perfil ON usuarios(perfil_id);
+                CREATE INDEX IF NOT EXISTS idx_inv_mov_prod_id ON inventario_movimientos(cod_producto COLLATE NOCASE, id DESC);
+                CREATE INDEX IF NOT EXISTS idx_inv_mov_op_id ON inventario_movimientos(operacion_id, id DESC);
+                CREATE INDEX IF NOT EXISTS idx_clientes_activo_rs ON clientes(activo DESC, razon_social ASC);
+                CREATE INDEX IF NOT EXISTS idx_productos_activo_cod ON productos(activo DESC, codigo ASC);
+                CREATE INDEX IF NOT EXISTS idx_ent_docs_pesaje ON entidades_documentos(pesaje_id, fecha_documento DESC, id DESC);
+                """;
+            await using SqliteCommand idxV4Cmd = conn.CreateCommand();
+            idxV4Cmd.Transaction = tx;
+            idxV4Cmd.CommandText = perfV4IndexesSql;
+            await idxV4Cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+
+            await RecordMigrationTxAsync(conn, tx, 4, "v6.0.0 covering indexes para ERP, CRM, flota, inventario y búsquedas rápidas", ct).ConfigureAwait(false);
         }
 
         await tx.CommitAsync(ct).ConfigureAwait(false);
@@ -582,7 +604,7 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
         cmd.CommandText = """
             SELECT id, parent_id, nombre, tipo_nodo, codigo_producto, color_hex, orden
             FROM material_group_nodes
-            ORDER BY COALESCE(parent_id, 0), orden, nombre
+            ORDER BY parent_id NULLS FIRST, orden, nombre
             """;
 
         List<MaterialGroupNode> list = [];
@@ -618,8 +640,8 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
             {
                 await using SqliteCommand maxOrd = conn.CreateCommand();
                 maxOrd.Transaction = tx;
-                maxOrd.CommandText = "SELECT COALESCE(MAX(orden), 0) + 1 FROM material_group_nodes WHERE COALESCE(parent_id, 0) = @pid";
-                maxOrd.Parameters.AddWithValue("@pid", node.ParentId ?? 0L);
+                maxOrd.CommandText = "SELECT COALESCE(MAX(orden), 0) + 1 FROM material_group_nodes WHERE parent_id IS @pid";
+                maxOrd.Parameters.AddWithValue("@pid", (object?)node.ParentId ?? DBNull.Value);
                 orden = Convert.ToInt32(await maxOrd.ExecuteScalarAsync(ct).ConfigureAwait(false), CultureInfo.InvariantCulture);
             }
 
@@ -684,8 +706,8 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
         {
             await using SqliteCommand maxOrd = conn.CreateCommand();
             maxOrd.Transaction = tx;
-            maxOrd.CommandText = "SELECT COALESCE(MAX(orden), 0) + 1 FROM material_group_nodes WHERE COALESCE(parent_id, 0) = @pid";
-            maxOrd.Parameters.AddWithValue("@pid", newParentId ?? 0L);
+            maxOrd.CommandText = "SELECT COALESCE(MAX(orden), 0) + 1 FROM material_group_nodes WHERE parent_id IS @pid";
+            maxOrd.Parameters.AddWithValue("@pid", (object?)newParentId ?? DBNull.Value);
             resolvedOrden = Convert.ToInt32(await maxOrd.ExecuteScalarAsync(ct).ConfigureAwait(false), CultureInfo.InvariantCulture);
         }
 
@@ -860,6 +882,37 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
         await using SqliteConnection conn = await OpenConnectionAsync(ct).ConfigureAwait(false);
         await using SqliteTransaction tx = conn.BeginTransaction();
 
+        await using SqliteCommand cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            INSERT INTO clientes(rut, digito, nombre, razon_social, giro, comuna, ciudad, direccion, telefono, planta_asociada, rut_normalizado, nombre_comercial)
+            VALUES(@r, @d, @n, @rs, @g, @com, @ci, @dir, @tel, @pl, @rn, @nc)
+            ON CONFLICT(rut) DO UPDATE SET
+                digito = CASE WHEN excluded.digito <> '' THEN excluded.digito ELSE clientes.digito END,
+                nombre = excluded.nombre,
+                razon_social = excluded.razon_social,
+                rut_normalizado = CASE WHEN excluded.rut_normalizado <> '' THEN excluded.rut_normalizado ELSE clientes.rut_normalizado END,
+                nombre_comercial = CASE WHEN clientes.nombre_comercial = '' THEN excluded.nombre_comercial ELSE clientes.nombre_comercial END,
+                giro = CASE WHEN excluded.giro <> '' THEN excluded.giro ELSE clientes.giro END,
+                comuna = CASE WHEN excluded.comuna <> '' THEN excluded.comuna ELSE clientes.comuna END,
+                ciudad = CASE WHEN excluded.ciudad <> '' THEN excluded.ciudad ELSE clientes.ciudad END,
+                direccion = CASE WHEN excluded.direccion <> '' THEN excluded.direccion ELSE clientes.direccion END,
+                telefono = CASE WHEN excluded.telefono <> '' THEN excluded.telefono ELSE clientes.telefono END
+            """;
+        var pR = cmd.Parameters.Add("@r", SqliteType.Text);
+        var pD = cmd.Parameters.Add("@d", SqliteType.Text);
+        var pN = cmd.Parameters.Add("@n", SqliteType.Text);
+        var pRs = cmd.Parameters.Add("@rs", SqliteType.Text);
+        var pG = cmd.Parameters.Add("@g", SqliteType.Text);
+        var pCom = cmd.Parameters.Add("@com", SqliteType.Text);
+        var pCi = cmd.Parameters.Add("@ci", SqliteType.Text);
+        var pDir = cmd.Parameters.Add("@dir", SqliteType.Text);
+        var pTel = cmd.Parameters.Add("@tel", SqliteType.Text);
+        var pPl = cmd.Parameters.Add("@pl", SqliteType.Integer);
+        var pRn = cmd.Parameters.Add("@rn", SqliteType.Text);
+        var pNc = cmd.Parameters.Add("@nc", SqliteType.Text);
+        cmd.Prepare();
+
         int count = 0;
         foreach (Cliente c in clientes)
         {
@@ -868,36 +921,21 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
                 continue;
             }
 
-            await using SqliteCommand cmd = conn.CreateCommand();
-            cmd.Transaction = tx;
-            cmd.CommandText = """
-                INSERT INTO clientes(rut, digito, nombre, razon_social, giro, comuna, ciudad, direccion, telefono, planta_asociada, rut_normalizado, nombre_comercial)
-                VALUES(@r, @d, @n, @rs, @g, @com, @ci, @dir, @tel, @pl, @rn, @nc)
-                ON CONFLICT(rut) DO UPDATE SET
-                    digito = CASE WHEN excluded.digito <> '' THEN excluded.digito ELSE clientes.digito END,
-                    nombre = excluded.nombre,
-                    razon_social = excluded.razon_social,
-                    rut_normalizado = CASE WHEN excluded.rut_normalizado <> '' THEN excluded.rut_normalizado ELSE clientes.rut_normalizado END,
-                    nombre_comercial = CASE WHEN clientes.nombre_comercial = '' THEN excluded.nombre_comercial ELSE clientes.nombre_comercial END,
-                    giro = CASE WHEN excluded.giro <> '' THEN excluded.giro ELSE clientes.giro END,
-                    comuna = CASE WHEN excluded.comuna <> '' THEN excluded.comuna ELSE clientes.comuna END,
-                    ciudad = CASE WHEN excluded.ciudad <> '' THEN excluded.ciudad ELSE clientes.ciudad END,
-                    direccion = CASE WHEN excluded.direccion <> '' THEN excluded.direccion ELSE clientes.direccion END,
-                    telefono = CASE WHEN excluded.telefono <> '' THEN excluded.telefono ELSE clientes.telefono END
-                """;
-            string rutNorm = RutChileno.NormalizeBody(string.IsNullOrWhiteSpace(c.Digito) ? c.Rut : $"{c.Rut}-{c.Digito}");
-            cmd.Parameters.AddWithValue("@r", c.Rut.Trim());
-            cmd.Parameters.AddWithValue("@d", c.Digito.Trim());
-            cmd.Parameters.AddWithValue("@n", c.Nombre.Trim());
-            cmd.Parameters.AddWithValue("@rs", string.IsNullOrWhiteSpace(c.RazonSocial) ? c.Nombre.Trim() : c.RazonSocial.Trim());
-            cmd.Parameters.AddWithValue("@g", c.Giro.Trim());
-            cmd.Parameters.AddWithValue("@com", c.Comuna.Trim());
-            cmd.Parameters.AddWithValue("@ci", c.Ciudad.Trim());
-            cmd.Parameters.AddWithValue("@dir", c.Direccion.Trim());
-            cmd.Parameters.AddWithValue("@tel", c.Telefono.Trim());
-            cmd.Parameters.AddWithValue("@pl", c.PlantaAsociada.HasValue ? (int)c.PlantaAsociada.Value : DBNull.Value);
-            cmd.Parameters.AddWithValue("@rn", rutNorm);
-            cmd.Parameters.AddWithValue("@nc", string.IsNullOrWhiteSpace(c.NombreComercial) ? c.Nombre.Trim() : c.NombreComercial.Trim());
+            string rutTrim = c.Rut.Trim();
+            string nomTrim = c.Nombre.Trim();
+            string rutNorm = RutChileno.NormalizeBody(string.IsNullOrWhiteSpace(c.Digito) ? rutTrim : $"{rutTrim}-{c.Digito}");
+            pR.Value = rutTrim;
+            pD.Value = c.Digito.Trim();
+            pN.Value = nomTrim;
+            pRs.Value = string.IsNullOrWhiteSpace(c.RazonSocial) ? nomTrim : c.RazonSocial.Trim();
+            pG.Value = c.Giro.Trim();
+            pCom.Value = c.Comuna.Trim();
+            pCi.Value = c.Ciudad.Trim();
+            pDir.Value = c.Direccion.Trim();
+            pTel.Value = c.Telefono.Trim();
+            pPl.Value = c.PlantaAsociada.HasValue ? (int)c.PlantaAsociada.Value : DBNull.Value;
+            pRn.Value = rutNorm;
+            pNc.Value = string.IsNullOrWhiteSpace(c.NombreComercial) ? nomTrim : c.NombreComercial.Trim();
             await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             count++;
         }
@@ -913,6 +951,23 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
         await using SqliteConnection conn = await OpenConnectionAsync(ct).ConfigureAwait(false);
         await using SqliteTransaction tx = conn.BeginTransaction();
 
+        await using SqliteCommand cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            INSERT INTO productos(codigo, descripcion, grupo, unidad_medida, nombre)
+            VALUES(@c, @d, @g, @u, @nom)
+            ON CONFLICT(codigo) DO UPDATE SET
+                descripcion = excluded.descripcion,
+                nombre = CASE WHEN productos.nombre = '' THEN excluded.nombre ELSE productos.nombre END,
+                grupo = CASE WHEN excluded.grupo <> 'GENERAL' THEN excluded.grupo ELSE productos.grupo END
+            """;
+        var pC = cmd.Parameters.Add("@c", SqliteType.Text);
+        var pD = cmd.Parameters.Add("@d", SqliteType.Text);
+        var pG = cmd.Parameters.Add("@g", SqliteType.Text);
+        var pU = cmd.Parameters.Add("@u", SqliteType.Text);
+        var pNom = cmd.Parameters.Add("@nom", SqliteType.Text);
+        cmd.Prepare();
+
         int count = 0;
         foreach (Producto p in productos)
         {
@@ -921,22 +976,12 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
                 continue;
             }
 
-            await using SqliteCommand cmd = conn.CreateCommand();
-            cmd.Transaction = tx;
-            cmd.CommandText = """
-                INSERT INTO productos(codigo, descripcion, grupo, unidad_medida, nombre)
-                VALUES(@c, @d, @g, @u, @nom)
-                ON CONFLICT(codigo) DO UPDATE SET
-                    descripcion = excluded.descripcion,
-                    nombre = CASE WHEN productos.nombre = '' THEN excluded.nombre ELSE productos.nombre END,
-                    grupo = CASE WHEN excluded.grupo <> 'GENERAL' THEN excluded.grupo ELSE productos.grupo END
-                """;
             string descUpper = p.Descripcion.Trim().ToUpperInvariant();
-            cmd.Parameters.AddWithValue("@c", p.Codigo.Trim().ToUpperInvariant());
-            cmd.Parameters.AddWithValue("@d", descUpper);
-            cmd.Parameters.AddWithValue("@g", string.IsNullOrWhiteSpace(p.Grupo) ? "GENERAL" : p.Grupo.Trim().ToUpperInvariant());
-            cmd.Parameters.AddWithValue("@u", p.UnidadMedida);
-            cmd.Parameters.AddWithValue("@nom", string.IsNullOrWhiteSpace(p.Nombre) ? descUpper : p.Nombre.Trim().ToUpperInvariant());
+            pC.Value = p.Codigo.Trim().ToUpperInvariant();
+            pD.Value = descUpper;
+            pG.Value = string.IsNullOrWhiteSpace(p.Grupo) ? "GENERAL" : p.Grupo.Trim().ToUpperInvariant();
+            pU.Value = p.UnidadMedida;
+            pNom.Value = string.IsNullOrWhiteSpace(p.Nombre) ? descUpper : p.Nombre.Trim().ToUpperInvariant();
             await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             count++;
         }
@@ -964,6 +1009,17 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
         cmd.CommandText = "DELETE FROM pesajes";
         int totalDeleted = await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
 
+        await using (SqliteCommand resetOps = conn.CreateCommand())
+        {
+            resetOps.Transaction = tx;
+            resetOps.CommandText = """
+                UPDATE operaciones_comerciales
+                SET cantidad_real_kg = 0,
+                    estado = CASE WHEN estado IN (2, 3) THEN 1 ELSE estado END
+                """;
+            await resetOps.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
         await AddAuditTxAsync(conn, tx, usuario, "PURGA_TABLAS", "SISTEMA",
             totalDeleted.ToString(CultureInfo.InvariantCulture),
             $"Purga confirmada ejecutada ({totalDeleted} pesajes eliminados).", ct).ConfigureAwait(false);
@@ -990,8 +1046,8 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
 
         if (!string.IsNullOrWhiteSpace(usuario))
         {
-            filters.Add("LOWER(usuario) LIKE @u");
-            cmd.Parameters.AddWithValue("@u", $"%{usuario.Trim().ToLowerInvariant()}%");
+            filters.Add("usuario LIKE @u");
+            cmd.Parameters.AddWithValue("@u", $"%{usuario.Trim()}%");
         }
 
         string clause = filters.Count > 0 ? "WHERE " + string.Join(" AND ", filters) : string.Empty;
@@ -1294,8 +1350,26 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
     public async Task SaveUsuarioAsync(Usuario usuario, string actor, CancellationToken ct = default)
     {
         await InitializeAsync(ct).ConfigureAwait(false);
+        string cleanUsername = usuario.NombreUsuario.Trim();
+        if (string.IsNullOrWhiteSpace(cleanUsername))
+        {
+            throw new ArgumentException("El nombre de usuario no puede estar vacío.");
+        }
+
         await using SqliteConnection conn = await OpenConnectionAsync(ct).ConfigureAwait(false);
         await using SqliteTransaction tx = conn.BeginTransaction();
+
+        await using (SqliteCommand dupCmd = conn.CreateCommand())
+        {
+            dupCmd.Transaction = tx;
+            dupCmd.CommandText = "SELECT COUNT(*) FROM usuarios WHERE LOWER(nombre_usuario) = LOWER(@u) AND id <> @id";
+            dupCmd.Parameters.AddWithValue("@u", cleanUsername);
+            dupCmd.Parameters.AddWithValue("@id", usuario.Id);
+            if (Convert.ToInt64(await dupCmd.ExecuteScalarAsync(ct).ConfigureAwait(false), CultureInfo.InvariantCulture) > 0)
+            {
+                throw new InvalidOperationException($"Ya existe otro usuario registrado con el nombre '{cleanUsername}'.");
+            }
+        }
 
         string permJson = JsonSerializer.Serialize(usuario.PermisosPersonalizados);
 
@@ -1323,7 +1397,7 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
             cmd.Parameters.AddWithValue("@ts", usuario.CreadoEnUtc.ToString("O", CultureInfo.InvariantCulture));
         }
 
-        cmd.Parameters.AddWithValue("@u", usuario.NombreUsuario.Trim());
+        cmd.Parameters.AddWithValue("@u", cleanUsername);
         cmd.Parameters.AddWithValue("@nc", usuario.NombreCompleto.Trim());
         cmd.Parameters.AddWithValue("@pid", usuario.PerfilId);
         cmd.Parameters.AddWithValue("@h", usuario.PasswordHash);
@@ -1365,7 +1439,19 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
     public async Task<string> BackupDatabaseAsync(string destinationPath, CancellationToken ct = default)
     {
         await InitializeAsync(ct).ConfigureAwait(false);
-        string? dir = Path.GetDirectoryName(destinationPath);
+        if (string.IsNullOrWhiteSpace(destinationPath))
+        {
+            throw new ArgumentException("Debe indicar una ruta válida para el respaldo.");
+        }
+
+        string fullDest = Path.GetFullPath(destinationPath);
+        string fullSrc = Path.GetFullPath(DatabasePath);
+        if (string.Equals(fullDest, fullSrc, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException("La ruta de respaldo debe ser diferente al archivo de base de datos activo.");
+        }
+
+        string? dir = Path.GetDirectoryName(fullDest);
         if (!string.IsNullOrWhiteSpace(dir))
         {
             Directory.CreateDirectory(dir);
@@ -1373,7 +1459,7 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
 
         string destCs = new SqliteConnectionStringBuilder
         {
-            DataSource = destinationPath,
+            DataSource = fullDest,
             Pooling = false
         }.ToString();
 

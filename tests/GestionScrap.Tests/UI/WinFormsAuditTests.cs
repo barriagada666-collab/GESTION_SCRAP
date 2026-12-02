@@ -7,6 +7,7 @@ using GestionScrap.Desktop.Forms.Dialogs;
 using GestionScrap.Desktop.Theme;
 using GestionScrap.Domain.Entities;
 using GestionScrap.Domain.Enums;
+using GestionScrap.Domain.ValueObjects;
 using GestionScrap.Infrastructure.Configuration;
 using GestionScrap.Infrastructure.Export;
 using GestionScrap.Infrastructure.Firebird;
@@ -436,14 +437,14 @@ public sealed class WinFormsAuditTests
 
                 auth.LoginAsync("analista1", "Analista2026").GetAwaiter().GetResult();
                 using MainForm mainAnalista = new(app, enterprise, auth, store, settings);
-                Assert.True(mainAnalista.NavigationButtons[0].Enabled);  // Informe Resumen
-                Assert.True(mainAnalista.NavigationButtons[1].Enabled);  // Informes Pesajes
-                Assert.True(mainAnalista.NavigationButtons[2].Enabled);  // Pesajes y ERP (consulta)
-                Assert.True(mainAnalista.NavigationButtons[3].Enabled);  // CRM y Maestros (consulta)
-                Assert.True(mainAnalista.NavigationButtons[4].Enabled);  // Grupos de Material
-                Assert.True(mainAnalista.NavigationButtons[5].Enabled);  // Análisis Proveedores
-                Assert.False(mainAnalista.NavigationButtons[6].Enabled); // Importador BD
-                Assert.False(mainAnalista.NavigationButtons[7].Enabled); // Seguridad y Perfiles
+                Assert.True(mainAnalista.NavigationButtons[AppModuleIndex.ResumenAvance].Enabled);        // 0: Resumen y Avance
+                Assert.True(mainAnalista.NavigationButtons[AppModuleIndex.InformesPesajes].Enabled);      // 1: Informes Pesajes
+                Assert.True(mainAnalista.NavigationButtons[AppModuleIndex.AnalisisProveedores].Enabled);  // 2: Análisis Proveedores
+                Assert.True(mainAnalista.NavigationButtons[AppModuleIndex.GruposMaterial].Enabled);       // 3: Grupos de Material
+                Assert.True(mainAnalista.NavigationButtons[AppModuleIndex.PesajesErp].Enabled);           // 4: Pesajes y ERP (consulta)
+                Assert.True(mainAnalista.NavigationButtons[AppModuleIndex.CrmMaestros].Enabled);          // 5: CRM y Maestros (consulta)
+                Assert.False(mainAnalista.NavigationButtons[AppModuleIndex.ImportadorBd].Enabled);        // 6: Importador BD
+                Assert.False(mainAnalista.NavigationButtons[AppModuleIndex.SeguridadPerfiles].Enabled);   // 7: Seguridad y Perfiles
             }
             finally
             {
@@ -460,5 +461,49 @@ public sealed class WinFormsAuditTests
                 }
             }
         });
+    }
+
+    [Fact]
+    public void EntidadComercialDialog_PreservesPlacillaWithoutMatchingSantiagoSubstring()
+    {
+        RunInSta(() =>
+        {
+            Cliente placillaEntity = new()
+            {
+                Rut = "76218764",
+                Digito = RutChileno.ComputeDv("76218764"),
+                RazonSocial = "Proveedor Placilla Real",
+                EsCliente = true,
+                EsProveedor = true,
+                PlantaAsociada = Planta.Placilla
+            };
+
+            using EntidadComercialDialog dlg = new(placillaEntity);
+            ComboBox? plantaCombo = FindChild<ComboBox>(dlg);
+            Assert.NotNull(plantaCombo);
+            Assert.Equal(Planta.Placilla, UiHelpers.GetSelectedNullablePlanta(plantaCombo!));
+        });
+    }
+
+    private static T? FindChild<T>(Control root) where T : Control
+    {
+        foreach (Control c in root.Controls)
+        {
+            if (c is T match)
+            {
+                return match;
+            }
+
+            if (c.HasChildren)
+            {
+                T? nested = FindChild<T>(c);
+                if (nested is not null)
+                {
+                    return nested;
+                }
+            }
+        }
+
+        return null;
     }
 }

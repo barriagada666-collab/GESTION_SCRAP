@@ -86,7 +86,7 @@ public sealed class MultiSelectSlicerButton : IDisposable
     {
         if (_selectedKeys.Count == 0)
         {
-            Button.Text = $" {_title} ▾";
+            Button.Text = $"{_title} ▾";
             Button.BackColor = Color.White;
             Button.ForeColor = AppTheme.TextPrimary;
             Button.FlatAppearance.BorderColor = AppTheme.CardBorder;
@@ -95,7 +95,7 @@ public sealed class MultiSelectSlicerButton : IDisposable
         }
         else
         {
-            Button.Text = $" {_title} ({_selectedKeys.Count}) ▾";
+            Button.Text = $"{_title} ({_selectedKeys.Count}) ▾";
             Button.BackColor = AppTheme.AccentCyan;
             Button.ForeColor = Color.White;
             Button.FlatAppearance.BorderColor = AppTheme.AccentCyan;
@@ -238,7 +238,7 @@ public sealed class MultiSelectSlicerButton : IDisposable
             }
         }, "Limpiar toda la selección de esta categoría", null, 0, 30, AppTheme.FontButtonCompact);
 
-        Button btnAplicar = AppTheme.CreateButton("Aplicar", IconKind.Search, ButtonVariant.Primary, (_, _) =>
+        Button btnAplicar = AppTheme.CreateButton("Aplicar", IconKind.Check, ButtonVariant.Primary, (_, _) =>
         {
             _selectedKeys.Clear();
             foreach (string k in working)

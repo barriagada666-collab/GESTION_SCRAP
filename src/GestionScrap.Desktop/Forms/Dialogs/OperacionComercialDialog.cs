@@ -53,6 +53,7 @@ public sealed class OperacionComercialDialog : Form
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(680, 520);
         BackColor = AppTheme.CanvasLight;
+        Icon = AppTheme.LoadAppIcon();
 
         foreach (TextBox tb in new[] { _txtCodigo, _txtDocumento, _txtObservaciones })
         {
@@ -157,6 +158,7 @@ public sealed class OperacionComercialDialog : Form
         Button btnSave = AppTheme.CreateButton("Guardar Operación", IconKind.Save, ButtonVariant.Success, (_, _) => OnSave(), null, null, 0, 34);
         Panel footer = AppTheme.CreateDialogFooter(btnCancel, btnSave);
 
+        AcceptButton = btnSave;
         CancelButton = btnCancel;
         Controls.Add(body);
         Controls.Add(footer);

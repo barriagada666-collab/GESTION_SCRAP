@@ -28,56 +28,70 @@ public static class RutChileno
 
     /// <summary>
     /// Normaliza el cuerpo numérico sin ceros a la izquierda para comparaciones consistentes.
-    /// Si se entrega con dígito verificador separado por guión (ej. "76218764-5"), extrae el cuerpo antes del guión.
+    /// Extrae el cuerpo antes del guión o separa el dígito verificador concatenado en RUT históricos.
     /// </summary>
-    public static string NormalizeBody(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return string.Empty;
-        }
-
-        string trimmed = raw.Trim().ToUpperInvariant();
-        int dashIdx = trimmed.IndexOf('-');
-        string bodyPart = dashIdx > 0 ? trimmed[..dashIdx] : trimmed;
-
-        string cleaned = Clean(bodyPart).TrimStart('0');
-        return cleaned;
-    }
+    public static string NormalizeBody(string? raw) => ExtractBodyAndDv(raw).Body;
 
     public static bool Matches(string? left, string? right)
     {
-        string lFull = Clean(left).TrimStart('0');
-        string rFull = Clean(right).TrimStart('0');
-        if (string.IsNullOrEmpty(lFull) || string.IsNullOrEmpty(rFull))
+        (string lBody, string lDv) = ExtractBodyAndDv(left);
+        (string rBody, string rDv) = ExtractBodyAndDv(right);
+        if (string.IsNullOrEmpty(lBody) || string.IsNullOrEmpty(rBody))
         {
             return false;
         }
 
-        if (string.Equals(lFull, rFull, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        string lBody = NormalizeBody(left);
-        string rBody = NormalizeBody(right);
         if (string.Equals(lBody, rBody, StringComparison.OrdinalIgnoreCase))
         {
-            return true;
+            // Si ambos entregaron dígito verificador, deben coincidir exactamente
+            return string.IsNullOrEmpty(lDv) || string.IsNullOrEmpty(rDv)
+                || string.Equals(lDv, rDv, StringComparison.OrdinalIgnoreCase);
         }
 
-        // Handle legacy Placilla RUTs stored as body+DV concatenated (e.g. 150713757 vs 15071375)
+        // Compatibilidad histórica cuando un sistema almacenó cuerpo+DV concatenados y el otro solo cuerpo
+        string lFull = Clean(left).TrimStart('0');
+        string rFull = Clean(right).TrimStart('0');
         if (lFull.Length == rFull.Length + 1 && lFull.StartsWith(rFull, StringComparison.Ordinal))
         {
-            return true;
+            return string.Equals(lFull[^1..], ComputeDv(rFull), StringComparison.OrdinalIgnoreCase);
         }
 
         if (rFull.Length == lFull.Length + 1 && rFull.StartsWith(lFull, StringComparison.Ordinal))
         {
-            return true;
+            return string.Equals(rFull[^1..], ComputeDv(lFull), StringComparison.OrdinalIgnoreCase);
         }
 
         return false;
+    }
+
+    private static (string Body, string Dv) ExtractBodyAndDv(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return (string.Empty, string.Empty);
+        }
+
+        string trimmed = raw.Trim().ToUpperInvariant();
+        int dashIdx = trimmed.IndexOf('-');
+        if (dashIdx > 0)
+        {
+            string b = Clean(trimmed[..dashIdx]).TrimStart('0');
+            string d = Clean(trimmed[(dashIdx + 1)..]);
+            return (b, d);
+        }
+
+        string cleaned = Clean(trimmed).TrimStart('0');
+        if (cleaned.Length >= 8)
+        {
+            string candidateBody = cleaned[..^1];
+            string candidateDv = cleaned[^1..];
+            if (candidateDv == "K" || (cleaned.Length == 9 && string.Equals(candidateDv, ComputeDv(candidateBody), StringComparison.OrdinalIgnoreCase)))
+            {
+                return (candidateBody, candidateDv);
+            }
+        }
+
+        return (cleaned, string.Empty);
     }
 
     /// <summary>
@@ -123,10 +137,19 @@ public static class RutChileno
         string? providedDv = null;
 
         int dashIdx = trimmed.IndexOf('-');
-        if (dashIdx > 0)
+        if (dashIdx >= 0)
         {
+            if (dashIdx == 0)
+            {
+                return (false, string.Empty, string.Empty, string.Empty, "Falta el cuerpo numérico del RUT antes del guión.");
+            }
+
             body = Clean(trimmed[..dashIdx]).TrimStart('0');
             providedDv = Clean(trimmed[(dashIdx + 1)..]);
+            if (string.IsNullOrEmpty(providedDv))
+            {
+                return (false, body, string.Empty, string.Empty, "Debe ingresar el dígito verificador después del guión.");
+            }
         }
         else
         {

@@ -67,6 +67,8 @@ public sealed class CentroInformesEnterpriseControl : ScrapTabControlBase
     private readonly List<ContextMenuStrip> _menus = [];
     private EnterpriseReportResultDto? _lastReport;
 
+    public override void FocusSearch() => _txtFolio.Focus();
+
     public CentroInformesEnterpriseControl(
         EnterpriseApplicationService enterprise,
         ScrapApplicationService scrap,
@@ -375,15 +377,7 @@ public sealed class CentroInformesEnterpriseControl : ScrapTabControlBase
     {
         TabPage tp = new("Por Material") { BackColor = AppTheme.CanvasLight, Padding = new Padding(6) };
         SplitContainer split = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6 };
-        split.HandleCreated += (_, _) =>
-        {
-            if (split.Height > 320)
-            {
-                split.Panel1MinSize = 150;
-                split.Panel2MinSize = 140;
-                split.SplitterDistance = (int)(split.Height * 0.62);
-            }
-        };
+        UiHelpers.ConfigureSplitter(split, 0.62, 150, 140);
 
         Panel topCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
         topCard.Controls.Add(_dgvMaterial);

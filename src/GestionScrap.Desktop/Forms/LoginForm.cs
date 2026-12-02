@@ -90,7 +90,7 @@ public sealed class LoginForm : Form
         _txtUser.SetBounds(28, 42, 444, 28);
         _txtUser.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         _txtUser.AccessibleName = "Usuario";
-        _txtUser.PlaceholderText = "Ingrese nombre de usuario (ej: barriagada)";
+        _txtUser.PlaceholderText = "Ingrese nombre de usuario";
         AppTheme.ApplyInputStyle(_txtUser);
 
         Label lblPass = new() { Text = "Contraseña:", Font = AppTheme.FontBodyBold, ForeColor = AppTheme.TextPrimary, Location = new Point(28, 84), AutoSize = true };

@@ -209,8 +209,8 @@ public static class BusinessRules
                 .Count();
         }
 
-        DateOnly yoyStart = startDate.AddYears(-1);
-        DateOnly yoyEnd = endDate.AddYears(-1);
+        DateOnly yoyStart = ShiftBackOneYear(startDate, alignMonthEnd: false);
+        DateOnly yoyEnd = ShiftBackOneYear(endDate, alignMonthEnd: true);
         long yoyKilos = scopeAllDates
             .Where(p => p.FechaIngreso >= yoyStart && p.FechaIngreso <= yoyEnd)
             .Sum(p => (long)p.PesoNeto);
@@ -243,6 +243,21 @@ public static class BusinessRules
             bestMonth?.Kilos ?? 0,
             bestYear?.Label ?? "-",
             bestYear?.Kilos ?? 0);
+    }
+
+    private static DateOnly ShiftBackOneYear(DateOnly date, bool alignMonthEnd)
+    {
+        DateOnly shifted = date.AddYears(-1);
+        if (alignMonthEnd && date.Day == DateTime.DaysInMonth(date.Year, date.Month))
+        {
+            int targetDays = DateTime.DaysInMonth(shifted.Year, shifted.Month);
+            if (shifted.Day < targetDays)
+            {
+                return new DateOnly(shifted.Year, shifted.Month, targetDays);
+            }
+        }
+
+        return shifted;
     }
 
     public static IReadOnlyList<ComparativoMensualDto> BuildComparativoMensual(
@@ -338,7 +353,7 @@ public static class BusinessRules
         {
             SegmentacionDimension.Planta => (p.Planta.ToString(), p.Planta.ToShortTitle()),
             SegmentacionDimension.TipoPesaje => (p.TipoPesaje.ToString(), p.TipoPesaje.ToDisplayName()),
-            SegmentacionDimension.Proveedor =>
+            SegmentacionDimension.Proveedor or SegmentacionDimension.Cliente =>
                 (string.IsNullOrWhiteSpace(RutChileno.NormalizeBody(p.RutCliente)) ? p.NomCliente.Trim().ToUpperInvariant() : RutChileno.NormalizeBody(p.RutCliente),
                  string.IsNullOrWhiteSpace(p.NomCliente) ? p.RutCliente : $"{p.NomCliente.Trim()} ({p.RutCliente.Trim()})"),
             SegmentacionDimension.Producto =>
@@ -346,6 +361,13 @@ public static class BusinessRules
             SegmentacionDimension.Origen =>
                 (string.IsNullOrWhiteSpace(p.Origen) ? "SIN ORIGEN" : p.Origen.Trim().ToUpperInvariant(),
                  string.IsNullOrWhiteSpace(p.Origen) ? "Sin origen registrado" : p.Origen.Trim()),
+            SegmentacionDimension.Patente =>
+                (string.IsNullOrWhiteSpace(PatenteChilena.Normalize(p.Patente)) ? "S/P" : PatenteChilena.Normalize(p.Patente),
+                 string.IsNullOrWhiteSpace(p.Patente) || string.Equals(p.Patente.Trim(), "S/P", StringComparison.OrdinalIgnoreCase)
+                    ? "Sin Patente"
+                    : PatenteChilena.FormatDisplay(p.Patente)),
+            SegmentacionDimension.EstadoPesaje =>
+                (((int)p.Estado).ToString(CultureInfo.InvariantCulture), p.EstadoDisplay),
             SegmentacionDimension.Mes =>
                 ($"{p.FechaIngreso.Year:D4}-{p.FechaIngreso.Month:D2}",
                  new DateOnly(p.FechaIngreso.Year, p.FechaIngreso.Month, 1).ToString("MMM yyyy", EsCl)),
@@ -417,21 +439,27 @@ public static class BusinessRules
         long totalPeriodKilos = filteredPesajes.Sum(p => (long)p.PesoNeto);
         int totalPeriodViajes = filteredPesajes.Count;
 
+        Dictionary<long, MaterialGroupNode> nodesById = nodes.ToDictionary(n => n.Id);
+        Dictionary<string, Producto> catalogByCode = catalogProductos
+            .GroupBy(p => p.Codigo.Trim().ToUpperInvariant(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
         Dictionary<long, List<MaterialGroupNode>> childrenByParent = nodes
             .GroupBy(n => n.ParentId ?? 0L)
             .ToDictionary(
                 g => g.Key,
                 g => g.OrderBy(n => n.Orden).ThenBy(n => n.Nombre, StringComparer.OrdinalIgnoreCase).ToList());
 
-        (int Viajes, long Kilos) ComputeSubtreeStats(long nodeId, HashSet<long> guard)
+        Dictionary<long, (int Viajes, long Kilos)> subtreeMemo = [];
+
+        (int Viajes, long Kilos) ComputeSubtreeStats(long nodeId, HashSet<long> activePath)
         {
-            if (!guard.Add(nodeId))
+            if (subtreeMemo.TryGetValue(nodeId, out (int Viajes, long Kilos) cached))
             {
-                return (0, 0);
+                return cached;
             }
 
-            MaterialGroupNode? current = nodes.FirstOrDefault(n => n.Id == nodeId);
-            if (current is null)
+            if (!activePath.Add(nodeId) || !nodesById.TryGetValue(nodeId, out MaterialGroupNode? current))
             {
                 return (0, 0);
             }
@@ -452,16 +480,20 @@ public static class BusinessRules
             {
                 foreach (MaterialGroupNode child in kids)
                 {
-                    (int cv, long ck) = ComputeSubtreeStats(child.Id, guard);
+                    (int cv, long ck) = ComputeSubtreeStats(child.Id, activePath);
                     v += cv;
                     k += ck;
                 }
             }
 
-            return (v, k);
+            activePath.Remove(nodeId);
+            (int Viajes, long Kilos) result = (v, k);
+            subtreeMemo[nodeId] = result;
+            return result;
         }
 
         List<MaterialTreeFlatRowDto> flatRows = [];
+        HashSet<long> traversed = [];
         void Traverse(long parentKey, int level)
         {
             if (!childrenByParent.TryGetValue(parentKey, out List<MaterialGroupNode>? list))
@@ -471,6 +503,11 @@ public static class BusinessRules
 
             foreach (MaterialGroupNode node in list)
             {
+                if (!traversed.Add(node.Id))
+                {
+                    continue;
+                }
+
                 (int viajes, long kilos) = ComputeSubtreeStats(node.Id, []);
                 if (excluirTotalesCero && kilos <= 0)
                 {
@@ -534,7 +571,7 @@ public static class BusinessRules
 
             foreach (KeyValuePair<string, (int Viajes, long Kilos)> u in unassignedWithActivity)
             {
-                string prodName = catalogProductos.FirstOrDefault(p => string.Equals(p.Codigo, u.Key, StringComparison.OrdinalIgnoreCase))?.Descripcion ?? u.Key;
+                string prodName = catalogByCode.TryGetValue(u.Key, out Producto? cp) ? cp.Descripcion : u.Key;
                 double pct = totalPeriodKilos > 0 ? Math.Round(u.Value.Kilos * 100.0 / totalPeriodKilos, 2) : 0.0;
                 double prom = u.Value.Viajes > 0 ? Math.Round((double)u.Value.Kilos / u.Value.Viajes, 1) : 0.0;
                 flatRows.Add(new MaterialTreeFlatRowDto(
@@ -559,7 +596,7 @@ public static class BusinessRules
             .Select(r => new GrupoKilosItem(r.Nombre, r.TotalKilos, r.Viajes, r.Porcentaje))];
 
         List<BarChartItemDto> selectedProducts = BuildSelectedNodeProductBreakdown(
-            filterSelectedNodeId, nodes, childrenByParent, statsByCode, catalogProductos);
+            filterSelectedNodeId, nodesById, childrenByParent, statsByCode, catalogByCode);
 
         int rootCount = nodes.Count(n => n.ParentId is null && n.TipoNodo == NodoGrupoTipo.CarpetaGrupo);
 
@@ -577,19 +614,19 @@ public static class BusinessRules
 
     private static List<BarChartItemDto> BuildSelectedNodeProductBreakdown(
         long? selectedNodeId,
-        IReadOnlyList<MaterialGroupNode> nodes,
+        Dictionary<long, MaterialGroupNode> nodesById,
         Dictionary<long, List<MaterialGroupNode>> childrenByParent,
         Dictionary<string, (int Viajes, long Kilos)> statsByCode,
-        IReadOnlyList<Producto> catalogProductos)
+        Dictionary<string, Producto> catalogByCode)
     {
         HashSet<string> targetCodes = new(StringComparer.OrdinalIgnoreCase);
 
         if (selectedNodeId.HasValue && selectedNodeId.Value > 0)
         {
+            HashSet<long> visited = [];
             void Collect(long id)
             {
-                MaterialGroupNode? n = nodes.FirstOrDefault(x => x.Id == id);
-                if (n is null)
+                if (!visited.Add(id) || !nodesById.TryGetValue(id, out MaterialGroupNode? n))
                 {
                     return;
                 }
@@ -622,7 +659,7 @@ public static class BusinessRules
             .Select(code =>
             {
                 long k = statsByCode.TryGetValue(code, out (int Viajes, long Kilos) st) ? st.Kilos : 0L;
-                string desc = catalogProductos.FirstOrDefault(p => string.Equals(p.Codigo, code, StringComparison.OrdinalIgnoreCase))?.Descripcion ?? code;
+                string desc = catalogByCode.TryGetValue(code, out Producto? cp) ? cp.Descripcion : code;
                 return new BarChartItemDto($"{code} · {desc}", k);
             })
             .Where(b => b.Value > 0)
@@ -695,7 +732,9 @@ public static class BusinessRules
                     Key = g.Key,
                     Rut = cli?.RutFormateado ?? rutRaw,
                     Nombre = string.IsNullOrWhiteSpace(nombre) ? rutRaw : nombre,
-                    Ciudad = cli?.Ciudad ?? first.CiudadCliente ?? first.Origen,
+                    Ciudad = !string.IsNullOrWhiteSpace(cli?.Ciudad)
+                        ? cli.Ciudad
+                        : (!string.IsNullOrWhiteSpace(first.CiudadCliente) ? first.CiudadCliente : first.Origen),
                     Giro = cli?.Giro ?? string.Empty,
                     Telefono = cli?.Telefono ?? string.Empty,
                     Viajes = viajes,
@@ -715,16 +754,20 @@ public static class BusinessRules
 
         long totalKilos = grouped.Sum(x => x.Kilos);
         int totalViajes = grouped.Sum(x => x.Viajes);
-        double runningPct = 0.0;
+        long cumulativeKilos = 0;
 
         List<ProveedorRankingRowDto> ranking = new(grouped.Count);
         foreach (var item in grouped)
         {
+            cumulativeKilos += item.Kilos;
             double share = totalKilos > 0 ? Math.Round(item.Kilos * 100.0 / totalKilos, 2) : 0.0;
-            runningPct = Math.Min(100.0, Math.Round(runningPct + share, 2));
-            string abc = runningPct <= 80.0 || ranking.Count == 0
-                ? "A"
-                : runningPct <= 95.0 ? "B" : "C";
+            double rawRunningPct = totalKilos > 0 ? cumulativeKilos * 100.0 / totalKilos : 0.0;
+            double runningPct = Math.Min(100.0, Math.Round(rawRunningPct, 2));
+            string abc = item.Kilos <= 0 || totalKilos <= 0
+                ? "C"
+                : (rawRunningPct <= 80.0 || ranking.Count == 0
+                    ? "A"
+                    : rawRunningPct <= 95.0 ? "B" : "C");
 
             ranking.Add(new ProveedorRankingRowDto(
                 item.Rut,
@@ -892,7 +935,9 @@ public static class BusinessRules
 
         (Dictionary<string, string> cityByRut, Dictionary<string, string> cityByName) = BuildClienteCityLookups(clientes);
 
-        List<Pesaje> scopedPesajes = [.. allPesajes.Where(p => !plantaFilter.HasValue || p.Planta == plantaFilter.Value)];
+        List<Pesaje> scopedPesajes = [.. allPesajes.Where(p =>
+            p.Estado == EstadoPesaje.Confirmado &&
+            (!plantaFilter.HasValue || p.Planta == plantaFilter.Value))];
         List<Pesaje> recepciones = [.. scopedPesajes.Where(p => p.TipoPesaje == TipoPesaje.RecepcionCarga)];
 
         Dictionary<(string Bloque, string ProveedorKey), (string DisplayName, string Ciudad, long Yoy, long Prev, long DayBefore, long Cut)> blockMap = [];

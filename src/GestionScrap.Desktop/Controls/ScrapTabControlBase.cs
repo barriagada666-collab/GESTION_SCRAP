@@ -3,10 +3,14 @@ using GestionScrap.Domain.Enums;
 namespace GestionScrap.Desktop.Controls;
 
 /// <summary>
-/// Clase base para las vistas modulares de pestaña con soporte unificado de ToolTip, permisos y notificaciones de estado.
+/// Clase base para las vistas modulares de pestaña con caché de recarga perezosa, atajos de búsqueda y notificaciones.
 /// </summary>
 public abstract class ScrapTabControlBase : UserControl
 {
+    private bool _isDirty = true;
+    private bool _hasActivatedOnce;
+    private bool _isActivating;
+
     protected ToolTip Tip { get; } = new()
     {
         AutoPopDelay = 6000,
@@ -15,36 +19,47 @@ public abstract class ScrapTabControlBase : UserControl
     };
 
     public event Action<string>? StatusChanged;
+    public event Action? DataChanged;
+
+    public void MarkDirty() => _isDirty = true;
 
     public virtual Task ActivateAsync(CancellationToken ct = default) => Task.CompletedTask;
+
+    public async Task ActivateOnShowAsync(bool forceRefresh = false, CancellationToken ct = default)
+    {
+        if (_isActivating)
+        {
+            return;
+        }
+
+        if (!forceRefresh && !_isDirty && _hasActivatedOnce)
+        {
+            return;
+        }
+
+        _isActivating = true;
+        try
+        {
+            await ActivateAsync(ct);
+            _isDirty = false;
+            _hasActivatedOnce = true;
+        }
+        finally
+        {
+            _isActivating = false;
+        }
+    }
 
     public virtual void RefreshPermissions()
     {
     }
 
-    protected void NotifyStatus(string message) => StatusChanged?.Invoke(message);
-
-    protected static Button? FindButtonByTextFragment(Control root, string textFragment)
+    public virtual void FocusSearch()
     {
-        foreach (Control c in root.Controls)
-        {
-            if (c is Button btn && btn.Text.Contains(textFragment, StringComparison.OrdinalIgnoreCase))
-            {
-                return btn;
-            }
-
-            if (c.HasChildren)
-            {
-                Button? nested = FindButtonByTextFragment(c, textFragment);
-                if (nested is not null)
-                {
-                    return nested;
-                }
-            }
-        }
-
-        return null;
     }
+
+    protected void NotifyStatus(string message) => StatusChanged?.Invoke(message);
+    protected void NotifyDataChanged() => DataChanged?.Invoke();
 
     protected override void Dispose(bool disposing)
     {

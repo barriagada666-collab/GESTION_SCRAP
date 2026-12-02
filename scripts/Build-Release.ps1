@@ -46,12 +46,12 @@ $pubMsi = Join-Path $pubRoot "win-x64-msi"
 $pubPort = Join-Path $pubRoot "win-x64-portable"
 
 # Publicación 1 (SingleFile sin doble compresión): maximiza ratio LZX sólido dentro del MSI WiX (~39 MB)
-dotnet publish src\GestionScrap.Desktop\GestionScrap.Desktop.csproj -c Release -r win-x64 --self-contained true --no-restore -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=false -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -p:SatelliteResourceLanguages=es -p:DebugType=none -p:DebugSymbols=false -o $pubMsi
+dotnet publish src\GestionScrap.Desktop\GestionScrap.Desktop.csproj -c Release -r win-x64 --self-contained true --no-restore -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=false -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -p:SatelliteResourceLanguages=es -p:DebuggerSupport=false -p:EventSourceSupport=false -p:UseSystemResourceKeys=true -p:EnableUnsafeUTF7Encoding=false -p:HttpActivityPropagationSupport=false -p:MetadataUpdaterSupport=false -p:MetricsSupport=false -p:DebugType=none -p:DebugSymbols=false -o $pubMsi
 Assert-LastExitCode "dotnet publish SelfContained MSI"
 if (-not (Test-Path (Join-Path $pubMsi "GestionScrap.exe"))) { throw "Falta GestionScrap.exe en $pubMsi" }
 
 # Publicación 2 (SingleFile comprimido nativo): paquete Portable en un solo ejecutable compacto
-dotnet publish src\GestionScrap.Desktop\GestionScrap.Desktop.csproj -c Release -r win-x64 --self-contained true --no-restore -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -p:SatelliteResourceLanguages=es -p:DebugType=none -p:DebugSymbols=false -o $pubPort
+dotnet publish src\GestionScrap.Desktop\GestionScrap.Desktop.csproj -c Release -r win-x64 --self-contained true --no-restore -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -p:SatelliteResourceLanguages=es -p:DebuggerSupport=false -p:EventSourceSupport=false -p:UseSystemResourceKeys=true -p:EnableUnsafeUTF7Encoding=false -p:HttpActivityPropagationSupport=false -p:MetadataUpdaterSupport=false -p:MetricsSupport=false -p:DebugType=none -p:DebugSymbols=false -o $pubPort
 Assert-LastExitCode "dotnet publish SelfContained Portable"
 if (-not (Test-Path (Join-Path $pubPort "GestionScrap.exe"))) { throw "Falta GestionScrap.exe en $pubPort" }
 

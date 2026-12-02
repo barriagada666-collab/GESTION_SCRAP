@@ -73,7 +73,9 @@ public sealed class EnterpriseApplicationService(
             RutNormalizado = body,
             Nombre = string.IsNullOrWhiteSpace(entidad.Nombre) ? entidad.RazonSocial.Trim() : entidad.Nombre.Trim(),
             RazonSocial = string.IsNullOrWhiteSpace(entidad.RazonSocial) ? entidad.Nombre.Trim() : entidad.RazonSocial.Trim(),
-            NombreComercial = string.IsNullOrWhiteSpace(entidad.NombreComercial) ? entidad.Nombre.Trim() : entidad.NombreComercial.Trim(),
+            NombreComercial = string.IsNullOrWhiteSpace(entidad.NombreComercial)
+                ? (string.IsNullOrWhiteSpace(entidad.Nombre) ? entidad.RazonSocial.Trim() : entidad.Nombre.Trim())
+                : entidad.NombreComercial.Trim(),
             Giro = entidad.Giro.Trim(),
             Comuna = entidad.Comuna.Trim(),
             Ciudad = entidad.Ciudad.Trim(),
@@ -110,12 +112,7 @@ public sealed class EnterpriseApplicationService(
         Cliente entidad = await _repo.GetEntidadByRutAsync(rut, ct).ConfigureAwait(false)
             ?? throw new InvalidOperationException($"No se encontró la entidad comercial con RUT '{rut}'.");
 
-        IReadOnlyList<Pesaje> allPesajes = await _scrapRepo.GetPesajesAsync(ct: ct).ConfigureAwait(false);
-        List<Pesaje> matchedPesajes = [.. allPesajes
-            .Where(p => RutChileno.Matches(p.RutCliente, entidad.RutFormateado))
-            .OrderByDescending(p => p.FechaIngreso)
-            .ThenByDescending(p => p.Folio)];
-
+        IReadOnlyList<Pesaje> matchedPesajes = await _repo.GetPesajesByRutAsync(entidad.RutFormateado, ct).ConfigureAwait(false);
         List<Pesaje> confirmed = [.. matchedPesajes.Where(p => p.Estado == EstadoPesaje.Confirmado)];
 
         IReadOnlyList<OperacionComercial> allOps = await _repo.GetOperacionesAsync(ct: ct).ConfigureAwait(false);
@@ -158,7 +155,11 @@ public sealed class EnterpriseApplicationService(
         string? proveedorRut = null,
         CancellationToken ct = default)
     {
-        _auth.EnsurePermission(PermisoSistema.VerGrupoMaterial);
+        EnsureAnyPermission(
+            PermisoSistema.VerGrupoMaterial,
+            PermisoSistema.VerInformeResumen,
+            PermisoSistema.GestionarPesajesOperaciones,
+            PermisoSistema.AdministrarMaterialesVehiculos);
         IReadOnlyList<Producto> all = await _repo.GetMaterialesAsync(soloActivos, ct).ConfigureAwait(false);
         IEnumerable<Producto> query = all;
 
@@ -186,10 +187,8 @@ public sealed class EnterpriseApplicationService(
 
         if (!string.IsNullOrWhiteSpace(proveedorRut))
         {
-            IReadOnlyList<Pesaje> pesajes = await _scrapRepo.GetPesajesAsync(ct: ct).ConfigureAwait(false);
-            HashSet<string> codesBySupplier = [.. pesajes
-                .Where(p => RutChileno.Matches(p.RutCliente, proveedorRut))
-                .Select(p => p.CodProducto.Trim().ToUpperInvariant())];
+            IReadOnlyList<string> codes = await _repo.GetDistinctProductCodesByProveedorRutAsync(proveedorRut, ct).ConfigureAwait(false);
+            HashSet<string> codesBySupplier = new(codes, StringComparer.OrdinalIgnoreCase);
             query = query.Where(p => codesBySupplier.Contains(p.Codigo.Trim().ToUpperInvariant()));
         }
 
@@ -229,15 +228,15 @@ public sealed class EnterpriseApplicationService(
 
     public async Task<MaterialHistorialDto> GetMaterialHistorialAsync(string codigo, CancellationToken ct = default)
     {
-        _auth.EnsurePermission(PermisoSistema.VerGrupoMaterial);
+        EnsureAnyPermission(
+            PermisoSistema.VerGrupoMaterial,
+            PermisoSistema.VerInformeResumen,
+            PermisoSistema.GestionarPesajesOperaciones,
+            PermisoSistema.AdministrarMaterialesVehiculos);
         Producto mat = await _repo.GetMaterialByCodigoAsync(codigo, ct).ConfigureAwait(false)
             ?? throw new InvalidOperationException($"Material '{codigo}' no encontrado.");
 
-        IReadOnlyList<Pesaje> allPesajes = await _scrapRepo.GetPesajesAsync(ct: ct).ConfigureAwait(false);
-        List<Pesaje> matPesajes = [.. allPesajes
-            .Where(p => string.Equals(p.CodProducto.Trim(), mat.Codigo, StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(p => p.FechaIngreso)
-            .ThenByDescending(p => p.Folio)];
+        IReadOnlyList<Pesaje> matPesajes = await _repo.GetPesajesByMaterialAsync(mat.Codigo, ct).ConfigureAwait(false);
         List<Pesaje> confirmed = [.. matPesajes.Where(p => p.Estado == EstadoPesaje.Confirmado)];
 
         IReadOnlyList<InventarioExistencia> stockAll = await _repo.GetExistenciasInventarioAsync(ct).ConfigureAwait(false);
@@ -289,11 +288,7 @@ public sealed class EnterpriseApplicationService(
         Vehiculo veh = await _repo.GetVehiculoByPatenteAsync(patente, ct).ConfigureAwait(false)
             ?? throw new InvalidOperationException($"No se encontró un vehículo registrado para la patente '{patente}'.");
 
-        IReadOnlyList<Pesaje> all = await _scrapRepo.GetPesajesAsync(ct: ct).ConfigureAwait(false);
-        List<Pesaje> matched = [.. all
-            .Where(p => PatenteChilena.MatchesExact(p.Patente, veh.PatenteNormalizada))
-            .OrderByDescending(p => p.FechaIngreso)
-            .ThenByDescending(p => p.Folio)];
+        IReadOnlyList<Pesaje> matched = await _repo.GetPesajesByPatenteAsync(veh.PatenteNormalizada, ct).ConfigureAwait(false);
         List<Pesaje> confirmed = [.. matched.Where(p => p.Estado == EstadoPesaje.Confirmado)];
 
         return new VehiculoHistorialDto(
@@ -334,6 +329,10 @@ public sealed class EnterpriseApplicationService(
     public async Task<Pesaje> RegistrarPesajeCompletoAsync(PesajeRegistroRequestDto req, CancellationToken ct = default)
     {
         _auth.EnsurePermission(PermisoSistema.GestionarPesajesOperaciones);
+        if (req.Id > 0)
+        {
+            throw new ArgumentException("Para editar un pesaje ya registrado utilice ModificarPesajeAutorizadoAsync.");
+        }
 
         if (req.AjusteManualAutorizado || req.AutorizacionExcepcionTolerancia)
         {
@@ -393,12 +392,19 @@ public sealed class EnterpriseApplicationService(
             ajusteManual: calc.UsoAjusteManualAutorizado,
             motivo: motivoFinal);
 
-        Pesaje saved = await _repo.SavePesajeIndustrialAsync(entity, Actor, "PESAJE_CREAR_COMPLETO", motivoFinal, ct).ConfigureAwait(false);
+        InventoryImpactResult impact = estado == EstadoPesaje.Confirmado
+            ? WeighingRules.ResolveInventoryImpact(tipo, cfg, calc.PesoNeto)
+            : new InventoryImpactResult(false, TipoMovimientoInventario.Entrada, 0);
 
-        if (saved.Estado == EstadoPesaje.Confirmado)
-        {
-            await PostInventoryIfApplicableAsync(saved, cfg, ct).ConfigureAwait(false);
-        }
+        (Pesaje saved, _) = await _repo.SavePesajeWithInventoryAtomicAsync(
+            entity,
+            Actor,
+            "PESAJE_CREAR_COMPLETO",
+            motivoFinal,
+            reverseExistingInventory: false,
+            postTipo: impact.AfectaInventario ? impact.TipoMovimiento : null,
+            postCantidadFirmadaKg: impact.AfectaInventario ? impact.CantidadFirmadaKg : 0,
+            ct).ConfigureAwait(false);
 
         return saved;
     }
@@ -406,6 +412,10 @@ public sealed class EnterpriseApplicationService(
     public async Task<Pesaje> IniciarPesajeDosMedicionesAsync(PesajeRegistroRequestDto req, CancellationToken ct = default)
     {
         _auth.EnsurePermission(PermisoSistema.GestionarPesajesOperaciones);
+        if (req.Id > 0)
+        {
+            throw new ArgumentException("Para modificar un pesaje existente utilice el flujo autorizado correspondiente.");
+        }
 
         (Producto mat, Vehiculo veh, Cliente? ent, TipoPesajeConfig? cfg, string grupoMat) =
             await ValidateAndResolveWeighingReferencesAsync(req, ct).ConfigureAwait(false);
@@ -546,12 +556,19 @@ public sealed class EnterpriseApplicationService(
             MotivoAjusteOAnulacion = disc.RequiereAutorizacion && !autorizacionExcepcionTolerancia ? disc.Resumen : "2ª medición completada."
         };
 
-        Pesaje saved = await _repo.SavePesajeIndustrialAsync(completed, Actor, "PESAJE_COMPLETAR_2DA_MEDICION", completed.MotivoAjusteOAnulacion, ct).ConfigureAwait(false);
+        InventoryImpactResult impact = newState == EstadoPesaje.Confirmado
+            ? WeighingRules.ResolveInventoryImpact(completed.TipoPesaje, cfg, completed.PesoNeto)
+            : new InventoryImpactResult(false, TipoMovimientoInventario.Entrada, 0);
 
-        if (saved.Estado == EstadoPesaje.Confirmado)
-        {
-            await PostInventoryIfApplicableAsync(saved, cfg, ct).ConfigureAwait(false);
-        }
+        (Pesaje saved, _) = await _repo.SavePesajeWithInventoryAtomicAsync(
+            completed,
+            Actor,
+            "PESAJE_COMPLETAR_2DA_MEDICION",
+            completed.MotivoAjusteOAnulacion,
+            reverseExistingInventory: false,
+            postTipo: impact.AfectaInventario ? impact.TipoMovimiento : null,
+            postCantidadFirmadaKg: impact.AfectaInventario ? impact.CantidadFirmadaKg : 0,
+            ct).ConfigureAwait(false);
 
         return saved;
     }
@@ -572,13 +589,21 @@ public sealed class EnterpriseApplicationService(
             throw new InvalidOperationException($"El pesaje Folio {existing.FolioDisplay} no está pendiente de autorización (estado: {existing.EstadoDisplay}).");
         }
 
-        Pesaje approved = CloneWithState(existing, EstadoPesaje.Confirmado, $"Autorizado: {motivo.Trim()}");
-        Pesaje saved = await _repo.SavePesajeIndustrialAsync(approved, Actor, "PESAJE_AUTORIZAR", motivo.Trim(), ct).ConfigureAwait(false);
-
-        TipoPesajeConfig? cfg = saved.TipoPesajeConfigId.HasValue
-            ? (await _repo.GetTiposPesajeConfigAsync(ct: ct).ConfigureAwait(false)).FirstOrDefault(t => t.Id == saved.TipoPesajeConfigId.Value)
+        TipoPesajeConfig? cfg = existing.TipoPesajeConfigId.HasValue
+            ? (await _repo.GetTiposPesajeConfigAsync(ct: ct).ConfigureAwait(false)).FirstOrDefault(t => t.Id == existing.TipoPesajeConfigId.Value)
             : null;
-        await PostInventoryIfApplicableAsync(saved, cfg, ct).ConfigureAwait(false);
+        Pesaje approved = CloneWithState(existing, EstadoPesaje.Confirmado, $"Autorizado: {motivo.Trim()}");
+        InventoryImpactResult impact = WeighingRules.ResolveInventoryImpact(approved.TipoPesaje, cfg, approved.PesoNeto);
+
+        (Pesaje saved, _) = await _repo.SavePesajeWithInventoryAtomicAsync(
+            approved,
+            Actor,
+            "PESAJE_AUTORIZAR",
+            motivo.Trim(),
+            reverseExistingInventory: false,
+            postTipo: impact.AfectaInventario ? impact.TipoMovimiento : null,
+            postCantidadFirmadaKg: impact.AfectaInventario ? impact.CantidadFirmadaKg : 0,
+            ct).ConfigureAwait(false);
 
         return saved;
     }
@@ -642,8 +667,18 @@ public sealed class EnterpriseApplicationService(
             existingFolio: existing.Folio,
             existingFolioCodigo: string.IsNullOrWhiteSpace(req.FolioCodigo) ? existing.FolioDisplay : req.FolioCodigo);
 
-        Pesaje saved = await _repo.SavePesajeIndustrialAsync(updated, Actor, "PESAJE_CORRECCION_AUTORIZADA", motivo.Trim(), ct).ConfigureAwait(false);
-        await PostInventoryIfApplicableAsync(saved, cfg, ct).ConfigureAwait(false);
+        InventoryImpactResult impact = WeighingRules.ResolveInventoryImpact(updated.TipoPesaje, cfg, updated.PesoNeto);
+        bool reverseOnly = !impact.AfectaInventario || impact.CantidadFirmadaKg == 0;
+
+        (Pesaje saved, _) = await _repo.SavePesajeWithInventoryAtomicAsync(
+            updated,
+            Actor,
+            "PESAJE_CORRECCION_AUTORIZADA",
+            motivo.Trim(),
+            reverseExistingInventory: reverseOnly,
+            postTipo: !reverseOnly ? impact.TipoMovimiento : null,
+            postCantidadFirmadaKg: !reverseOnly ? impact.CantidadFirmadaKg : 0,
+            ct).ConfigureAwait(false);
 
         return saved;
     }
@@ -665,10 +700,16 @@ public sealed class EnterpriseApplicationService(
         }
 
         Pesaje annulled = CloneWithState(existing, EstadoPesaje.Anulado, $"Anulado: {motivo.Trim()}");
-        Pesaje saved = await _repo.SavePesajeIndustrialAsync(annulled, Actor, "PESAJE_ANULAR", motivo.Trim(), ct).ConfigureAwait(false);
+        (Pesaje saved, _) = await _repo.SavePesajeWithInventoryAtomicAsync(
+            annulled,
+            Actor,
+            "PESAJE_ANULAR",
+            motivo.Trim(),
+            reverseExistingInventory: true,
+            postTipo: null,
+            postCantidadFirmadaKg: 0,
+            ct).ConfigureAwait(false);
 
-        // Reverso automático e idempotente en el libro de inventario (sin eliminar historial)
-        await _repo.RevertirInventarioParaPesajeAnuladoAsync(saved, motivo.Trim(), Actor, ct).ConfigureAwait(false);
         _logger.Log(DiagnosticLogLevel.Warning, nameof(EnterpriseApplicationService),
             $"Pesaje Folio {saved.FolioDisplay} anulado por {Actor}. Motivo: {motivo.Trim()}");
 
@@ -698,7 +739,15 @@ public sealed class EnterpriseApplicationService(
 
     public async Task<OperacionComercial> SaveOperacionAsync(OperacionComercial op, CancellationToken ct = default)
     {
-        _auth.EnsurePermission(PermisoSistema.GestionarPesajesOperaciones);
+        if (op.Estado == EstadoOperacion.Anulada)
+        {
+            _auth.EnsurePermission(PermisoSistema.AutorizarAnularPesajesInventario);
+        }
+        else
+        {
+            _auth.EnsurePermission(PermisoSistema.GestionarPesajesOperaciones);
+        }
+
         if (string.IsNullOrWhiteSpace(op.CodProducto))
         {
             throw new ArgumentException("Debe seleccionar un material para la operación comercial.");
@@ -709,6 +758,14 @@ public sealed class EnterpriseApplicationService(
 
         string unit = WeighingRules.NormalizeUnit(op.UnidadMedida);
         WeighingRules.ValidateUnitConsistency(unit, mat.UnidadMedida);
+
+        OperacionComercial? existing = op.Id > 0
+            ? await _repo.GetOperacionByIdAsync(op.Id, ct).ConfigureAwait(false)
+            : null;
+        if (op.Id > 0 && existing is null)
+        {
+            throw new InvalidOperationException($"Operación #{op.Id} no encontrada.");
+        }
 
         OperacionComercial normalized = new()
         {
@@ -723,14 +780,14 @@ public sealed class EnterpriseApplicationService(
             CodProducto = mat.Codigo,
             NombreProducto = mat.NombreVisible,
             CantidadEsperadaKg = op.CantidadEsperadaKg,
-            CantidadRealConfirmadaKg = op.CantidadRealConfirmadaKg,
+            CantidadRealConfirmadaKg = existing?.CantidadRealConfirmadaKg ?? 0,
             UnidadMedida = unit,
             Patente = op.Patente.Trim(),
             DocumentoAsociado = op.DocumentoAsociado.Trim(),
             Estado = op.Estado,
             Observaciones = op.Observaciones.Trim(),
-            CreadoPor = string.IsNullOrWhiteSpace(op.CreadoPor) ? Actor : op.CreadoPor,
-            CreadoEnUtc = op.CreadoEnUtc
+            CreadoPor = existing is not null ? existing.CreadoPor : (string.IsNullOrWhiteSpace(op.CreadoPor) ? Actor : op.CreadoPor),
+            CreadoEnUtc = existing?.CreadoEnUtc ?? op.CreadoEnUtc
         };
 
         return await _repo.SaveOperacionAsync(normalized, Actor, ct).ConfigureAwait(false);
@@ -760,8 +817,7 @@ public sealed class EnterpriseApplicationService(
         OperacionComercial op = await _repo.GetOperacionByIdAsync(operacionId, ct).ConfigureAwait(false)
             ?? throw new InvalidOperationException($"Operación #{operacionId} no encontrada.");
 
-        IReadOnlyList<Pesaje> allPes = await _scrapRepo.GetPesajesAsync(ct: ct).ConfigureAwait(false);
-        List<Pesaje> linkedPes = [.. allPes.Where(p => p.OperacionId == operacionId).OrderByDescending(p => p.FechaIngreso).ThenByDescending(p => p.Folio)];
+        IReadOnlyList<Pesaje> linkedPes = await _repo.GetPesajesByOperacionAsync(operacionId, ct).ConfigureAwait(false);
         IReadOnlyList<InventarioMovimiento> movs = await _repo.GetMovimientosInventarioAsync(operacionId: operacionId, limit: 500, ct: ct).ConfigureAwait(false);
         IReadOnlyList<DocumentoAsociado> docs = await _repo.GetDocumentosAsync(operacionId: operacionId, ct: ct).ConfigureAwait(false);
 
@@ -1041,6 +1097,10 @@ public sealed class EnterpriseApplicationService(
         if (!string.IsNullOrWhiteSpace(req.RutEntidad))
         {
             ent = await _repo.GetEntidadByRutAsync(req.RutEntidad, ct).ConfigureAwait(false);
+            if (ent is { Activo: false })
+            {
+                throw new InvalidOperationException($"La entidad comercial '{ent.RutFormateado} · {ent.RazonSocial}' se encuentra inactiva y no puede registrar nuevos pesajes.");
+            }
         }
 
         TipoPesajeConfig? cfg = null;
@@ -1177,20 +1237,17 @@ public sealed class EnterpriseApplicationService(
         MotivoAjusteOAnulacion = motivo
     };
 
-    private async Task PostInventoryIfApplicableAsync(Pesaje confirmedPesaje, TipoPesajeConfig? cfg, CancellationToken ct)
+    private void EnsureAnyPermission(params PermisoSistema[] permisos)
     {
-        InventoryImpactResult impact = WeighingRules.ResolveInventoryImpact(confirmedPesaje.TipoPesaje, cfg, confirmedPesaje.PesoNeto);
-        if (!impact.AfectaInventario)
+        if (_auth.CurrentUser is null)
         {
-            return;
+            throw new UnauthorizedAccessException("Debe iniciar sesión para ejecutar esta operación.");
         }
 
-        await _repo.PostInventarioParaPesajeConfirmadoAsync(
-            confirmedPesaje,
-            impact.TipoMovimiento,
-            impact.CantidadFirmadaKg,
-            Actor,
-            ct).ConfigureAwait(false);
+        if (!permisos.Any(_auth.HasPermission))
+        {
+            throw new UnauthorizedAccessException($"El perfil '{_auth.CurrentUser.NombrePerfil}' no cuenta con permiso suficiente para consultar esta vista.");
+        }
     }
 
     private static Dictionary<string, Cliente> BuildEntityLookup(IReadOnlyList<Cliente> entidades)
@@ -1439,11 +1496,14 @@ public sealed class EnterpriseApplicationService(
                     ? ent.RolDescripcion
                     : (first.TipoPesaje.EsSalidaInventario() ? "Cliente" : "Proveedor");
                 string matTop = g.GroupBy(x => x.NomProducto).OrderByDescending(mg => mg.Sum(z => (long)z.PesoNeto)).First().Key;
+                string ciudad = !string.IsNullOrWhiteSpace(ent?.Ciudad)
+                    ? ent.Ciudad
+                    : (!string.IsNullOrWhiteSpace(first.CiudadCliente) ? first.CiudadCliente : first.Origen);
                 return new InformeEntidadRowDto(
                     ent?.RutFormateado ?? first.RutCliente,
                     ent?.RazonSocial ?? first.NomCliente,
                     rol,
-                    ent?.Ciudad ?? first.CiudadCliente ?? first.Origen,
+                    ciudad,
                     g.Count(),
                     g.Sum(x => (long)x.PesoBruto),
                     g.Sum(x => (long)x.PesoTara),

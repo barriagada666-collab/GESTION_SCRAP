@@ -69,10 +69,20 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
     private readonly DoubleBufferedDataGridView _dgvTipos = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false };
 
     private readonly List<ContextMenuStrip> _menus = [];
+    private readonly bool[] _subtabDirty = [true, true, true, true];
+    private bool _suppressSelectionEvents;
 
     private sealed record NullableEstadoPesajeOpt(EstadoPesaje? Estado, string Label) { public override string ToString() => Label; }
     private sealed record NullableTipoOpOpt(TipoOperacionComercial? Tipo, string Label) { public override string ToString() => Label; }
     private sealed record NullableEstadoOpOpt(EstadoOperacion? Estado, string Label) { public override string ToString() => Label; }
+
+    public override void FocusSearch()
+    {
+        if (_tabs.SelectedIndex == 0)
+        {
+            _txtPesBuscar.Focus();
+        }
+    }
 
     public OperacionesPesajesErpControl(
         EnterpriseApplicationService enterprise,
@@ -125,6 +135,7 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         _tabs.TabPages.Add(BuildOperacionesTab());
         _tabs.TabPages.Add(BuildInventarioTab());
         _tabs.TabPages.Add(BuildTiposPesajeTab());
+        _tabs.SelectedIndexChanged += async (_, _) => await EnsureCurrentSubtabLoadedAsync();
 
         Controls.Add(_tabs);
         RefreshPermissions();
@@ -158,6 +169,14 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         AppTheme.ApplyInputStyle(_txtPesBuscar);
         _txtPesBuscar.Margin = new Padding(0, 3, 6, 3);
         _txtPesBuscar.PlaceholderText = "Folio, Patente o RUT...";
+        _txtPesBuscar.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                await LoadPesajesAsync();
+            }
+        };
 
         Panel filter = UiHelpers.BuildAutoFilterCard(
             UiHelpers.CreateFilterRow(
@@ -189,7 +208,13 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
             UiHelpers.AddTextCol("Un.", nameof(Pesaje.UnidadMedida), 40),
             UiHelpers.AddTextCol("Operador", nameof(Pesaje.Operador), 72)
         ]);
-        _dgvPesajes.SelectionChanged += async (_, _) => await LoadSelectedPesajeHistoryAsync();
+        _dgvPesajes.SelectionChanged += async (_, _) =>
+        {
+            if (!_suppressSelectionEvents)
+            {
+                await LoadSelectedPesajeHistoryAsync();
+            }
+        };
 
         ContextMenuStrip menu = new();
         menu.Items.Add("Nuevo Pesaje Completo (1 paso)", null, async (_, _) => await CreatePesajeAsync(PesajeDialogMode.SingleStepCreate));
@@ -218,15 +243,7 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         ]);
 
         SplitContainer split = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6 };
-        split.HandleCreated += (_, _) =>
-        {
-            if (split.Height > 300)
-            {
-                split.Panel1MinSize = 160;
-                split.Panel2MinSize = 110;
-                split.SplitterDistance = (int)(split.Height * 0.68);
-            }
-        };
+        UiHelpers.ConfigureSplitter(split, 0.68, 160, 110);
 
         Panel topCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
         topCard.Controls.Add(_dgvPesajes);
@@ -289,7 +306,13 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
             UiHelpers.AddTextCol("Patente", nameof(OperacionComercial.Patente), 68),
             UiHelpers.AddTextCol("Documento", nameof(OperacionComercial.DocumentoAsociado), 80)
         ]);
-        _dgvOperaciones.SelectionChanged += async (_, _) => await LoadSelectedOperacionTraceabilityAsync();
+        _dgvOperaciones.SelectionChanged += async (_, _) =>
+        {
+            if (!_suppressSelectionEvents)
+            {
+                await LoadSelectedOperacionTraceabilityAsync();
+            }
+        };
 
         ContextMenuStrip menu = new();
         menu.Items.Add("Nueva Operación ERP", null, async (_, _) => await SaveOperacionAsync(null));
@@ -325,15 +348,7 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         ]);
 
         SplitContainer split = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6 };
-        split.HandleCreated += (_, _) =>
-        {
-            if (split.Height > 320)
-            {
-                split.Panel1MinSize = 150;
-                split.Panel2MinSize = 140;
-                split.SplitterDistance = (int)(split.Height * 0.56);
-            }
-        };
+        UiHelpers.ConfigureSplitter(split, 0.56, 150, 140);
 
         Panel topCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
         topCard.Controls.Add(_dgvOperaciones);
@@ -384,7 +399,13 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
             UiHelpers.AddNumberCol("Stock Actual", nameof(InventarioExistencia.StockActualKg), "N0", 86),
             UiHelpers.AddNumberCol("Movs.", nameof(InventarioExistencia.CantidadMovimientos), "N0", 54)
         ]);
-        _dgvStock.SelectionChanged += async (_, _) => await LoadMovimientosForSelectedMaterialAsync();
+        _dgvStock.SelectionChanged += async (_, _) =>
+        {
+            if (!_suppressSelectionEvents)
+            {
+                await LoadMovimientosForSelectedMaterialAsync();
+            }
+        };
 
         ContextMenuStrip stockMenu = new();
         stockMenu.Items.Add("Registrar Ajuste Autorizado para este material", null, async (_, _) => await RegisterAdjustmentAsync());
@@ -415,15 +436,7 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         UiHelpers.AttachGridContextMenu(_dgvMovimientos, movMenu);
 
         SplitContainer split = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6 };
-        split.HandleCreated += (_, _) =>
-        {
-            if (split.Height > 320)
-            {
-                split.Panel1MinSize = 140;
-                split.Panel2MinSize = 150;
-                split.SplitterDistance = (int)(split.Height * 0.45);
-            }
-        };
+        UiHelpers.ConfigureSplitter(split, 0.45, 140, 150);
 
         Panel topCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
         Label lblStock = new() { Text = "Existencias Derivadas Exclusivamente de Movimientos Confirmados (sin edición directa de stock)", Font = AppTheme.FontSmallBold, ForeColor = AppTheme.SidebarDark, Dock = DockStyle.Top, Height = 22 };
@@ -506,10 +519,41 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
 
     public override async Task ActivateAsync(CancellationToken ct = default)
     {
-        await LoadPesajesAsync(ct);
-        await LoadOperacionesAsync(ct);
-        await LoadInventarioAsync(ct);
-        await LoadTiposPesajeAsync(ct);
+        Array.Fill(_subtabDirty, true);
+        await EnsureCurrentSubtabLoadedAsync(ct);
+    }
+
+    private async Task EnsureCurrentSubtabLoadedAsync(CancellationToken ct = default)
+    {
+        int idx = Math.Clamp(_tabs.SelectedIndex, 0, _subtabDirty.Length - 1);
+        if (!_subtabDirty[idx])
+        {
+            return;
+        }
+
+        switch (idx)
+        {
+            case 0:
+                await LoadPesajesAsync(ct);
+                break;
+            case 1:
+                await LoadOperacionesAsync(ct);
+                break;
+            case 2:
+                await LoadInventarioAsync(ct);
+                break;
+            case 3:
+                await LoadTiposPesajeAsync(ct);
+                break;
+        }
+
+        _subtabDirty[idx] = false;
+    }
+
+    private void MarkAllSubtabsDirtyAfterMutation()
+    {
+        Array.Fill(_subtabDirty, true);
+        NotifyDataChanged();
     }
 
     private async Task LoadPesajesAsync(CancellationToken ct = default)
@@ -537,8 +581,25 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
                     p.NomCliente.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                     p.NomProducto.Contains(search, StringComparison.OrdinalIgnoreCase))];
 
-            _dgvPesajes.DataSource = null;
-            _dgvPesajes.DataSource = rows;
+            _suppressSelectionEvents = true;
+            try
+            {
+                _dgvPesajes.DataSource = null;
+                _dgvPesajes.DataSource = rows;
+            }
+            finally
+            {
+                _suppressSelectionEvents = false;
+            }
+
+            if (rows.Count > 0)
+            {
+                await LoadSelectedPesajeHistoryAsync();
+            }
+            else
+            {
+                _dgvPesHistorial.DataSource = null;
+            }
             NotifyStatus($"Pesajes industriales: {rows.Count:N0} registro(s).");
         }, NotifyStatus);
     }
@@ -582,6 +643,7 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
                 ? await _enterprise.IniciarPesajeDosMedicionesAsync(dlg.ResultRequest)
                 : await _enterprise.RegistrarPesajeCompletoAsync(dlg.ResultRequest);
 
+            MarkAllSubtabsDirtyAfterMutation();
             await ActivateAsync();
             NotifyStatus($"Pesaje Folio {saved.FolioDisplay} registrado ({saved.EstadoDisplay}, Neto {saved.PesoNeto:N0} {saved.UnidadMedida}).");
         }, NotifyStatus, "Guardando pesaje industrial...");
@@ -617,6 +679,7 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         {
             Pesaje saved = await _enterprise.CompletarSegundaMedicionAsync(
                 p.Id, dlg.SegundaMedicionKg, dlg.FechaSalida, dlg.HoraSalida, dlg.ObservacionTexto, dlg.AutorizacionExcepcion);
+            MarkAllSubtabsDirtyAfterMutation();
             await ActivateAsync();
             NotifyStatus($"2ª medición completada para Folio {saved.FolioDisplay}: Neto {saved.PesoNeto:N0} {saved.UnidadMedida} ({saved.EstadoDisplay}).");
         }, NotifyStatus, "Calculando peso neto y actualizando inventario...");
@@ -639,6 +702,7 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         await UiHelpers.RunSafeAsync(this, async () =>
         {
             await _enterprise.AutorizarPesajePendienteAsync(p.Id, motivo);
+            MarkAllSubtabsDirtyAfterMutation();
             await ActivateAsync();
         }, NotifyStatus, "Autorizando pesaje...");
     }
@@ -666,6 +730,7 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         await UiHelpers.RunSafeAsync(this, async () =>
         {
             await _enterprise.ModificarPesajeAutorizadoAsync(dlg.ResultRequest, dlg.MotivoCambio);
+            MarkAllSubtabsDirtyAfterMutation();
             await ActivateAsync();
         }, NotifyStatus, "Aplicando corrección autorizada...");
     }
@@ -687,6 +752,7 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         await UiHelpers.RunSafeAsync(this, async () =>
         {
             await _enterprise.AnularPesajeAsync(p.Id, motivo);
+            MarkAllSubtabsDirtyAfterMutation();
             await ActivateAsync();
         }, NotifyStatus, "Anulando pesaje...");
     }
@@ -700,8 +766,26 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
             TipoOperacionComercial? tipo = (_cmbOpTipo.SelectedItem as NullableTipoOpOpt)?.Tipo;
             EstadoOperacion? est = (_cmbOpEstado.SelectedItem as NullableEstadoOpOpt)?.Estado;
             IReadOnlyList<OperacionComercial> ops = await _enterprise.GetOperacionesAsync(tipo, est, ct: ct);
-            _dgvOperaciones.DataSource = null;
-            _dgvOperaciones.DataSource = ops;
+            _suppressSelectionEvents = true;
+            try
+            {
+                _dgvOperaciones.DataSource = null;
+                _dgvOperaciones.DataSource = ops;
+            }
+            finally
+            {
+                _suppressSelectionEvents = false;
+            }
+
+            if (ops.Count > 0)
+            {
+                await LoadSelectedOperacionTraceabilityAsync();
+            }
+            else
+            {
+                _dgvOpPesajes.DataSource = null;
+                _dgvOpMovs.DataSource = null;
+            }
         }, NotifyStatus);
     }
 
@@ -737,6 +821,7 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         await UiHelpers.RunSafeAsync(this, async () =>
         {
             await _enterprise.SaveOperacionAsync(dlg.ResultOperacion);
+            MarkAllSubtabsDirtyAfterMutation();
             await LoadOperacionesAsync();
         }, NotifyStatus, "Guardando operación ERP...");
     }
@@ -816,8 +901,16 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         await UiHelpers.RunSafeAsync(this, async () =>
         {
             IReadOnlyList<InventarioExistencia> stock = await _enterprise.GetExistenciasInventarioAsync(ct);
-            _dgvStock.DataSource = null;
-            _dgvStock.DataSource = stock;
+            _suppressSelectionEvents = true;
+            try
+            {
+                _dgvStock.DataSource = null;
+                _dgvStock.DataSource = stock;
+            }
+            finally
+            {
+                _suppressSelectionEvents = false;
+            }
             await LoadMovimientosAsync(null, ct);
         }, NotifyStatus);
     }
@@ -849,6 +942,7 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         await UiHelpers.RunSafeAsync(this, async () =>
         {
             await _enterprise.RegistrarAjusteInventarioAsync(dlg.SelectedCodProducto, dlg.SignedCantidadKg, dlg.DocumentoReferencia, dlg.Motivo);
+            MarkAllSubtabsDirtyAfterMutation();
             await LoadInventarioAsync();
         }, NotifyStatus, "Registrando ajuste autorizado...");
     }

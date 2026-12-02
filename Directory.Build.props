@@ -9,15 +9,15 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Deterministic>true</Deterministic>
-    <Version>5.2.0</Version>
-    <AssemblyVersion>5.2.0.0</AssemblyVersion>
-    <FileVersion>5.2.0.0</FileVersion>
+    <Version>6.0.0</Version>
+    <AssemblyVersion>6.0.0.0</AssemblyVersion>
+    <FileVersion>6.0.0.0</FileVersion>
     <Product>Gestión de Scrap</Product>
     <Company>Cambiaso Hnos. S.A.C.</Company>
     <Description>Sistema corporativo para gestión de scrap, pesajes industriales, inventario, CRM e informes (.NET 10).</Description>
     <Copyright>Copyright © 2026 Cambiaso Hnos. S.A.C.</Copyright>
   </PropertyGroup>
   <ItemGroup>
-    <AssemblyMetadata Include="ReleaseDate" Value="01-12-2026" />
+    <AssemblyMetadata Include="ReleaseDate" Value="02-12-2026" />
   </ItemGroup>
 </Project>

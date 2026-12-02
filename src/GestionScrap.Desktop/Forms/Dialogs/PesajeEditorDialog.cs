@@ -87,8 +87,9 @@ public sealed class PesajeEditorDialog : Form
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(790, 625);
+        ClientSize = new Size(790, 660);
         BackColor = AppTheme.CanvasLight;
+        Icon = AppTheme.LoadAppIcon();
 
         foreach (TextBox tb in new[] { _txtFolioCodigo, _txtBascula, _txtGuia, _txtChofer, _txtOrigen, _txtDestino, _txtObservacion, _txtMotivo })
         {
@@ -222,6 +223,11 @@ public sealed class PesajeEditorDialog : Form
             _cmbEntidad.Enabled = false;
             _cmbOperacion.Enabled = false;
             _numEsperado.Enabled = false;
+            _txtBascula.ReadOnly = true;
+            _txtGuia.ReadOnly = true;
+            _txtChofer.ReadOnly = true;
+            _txtOrigen.ReadOnly = true;
+            _txtDestino.ReadOnly = true;
         }
 
         UpdateNetPreview();
@@ -230,7 +236,7 @@ public sealed class PesajeEditorDialog : Form
         {
             Dock = DockStyle.Fill,
             ColumnCount = 4,
-            RowCount = 12,
+            RowCount = 13,
             Padding = new Padding(16, 12, 16, 8),
             AutoScroll = true
         };
@@ -258,6 +264,7 @@ public sealed class PesajeEditorDialog : Form
         AddRow(body, 8, "PESO NETO CALC.:", _lblNetoCalc, "Peso Esperado:", _numEsperado);
         AddRow(body, 9, "Báscula:", _txtBascula, "Guía / Doc.:", _txtGuia);
         AddRow(body, 10, "Chofer:", _txtChofer, "Origen:", _txtOrigen);
+        AddSpanRow(body, 11, "Destino:", _txtDestino);
         body.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
         TableLayoutPanel extra = new()
@@ -310,6 +317,7 @@ public sealed class PesajeEditorDialog : Form
         Button btnOk = AppTheme.CreateButton(okText, IconKind.Check, ButtonVariant.Success, (_, _) => OnSave(), null, null, 0, 34);
         Panel footer = AppTheme.CreateDialogFooter(btnCancel, btnOk);
 
+        AcceptButton = btnOk;
         CancelButton = btnCancel;
         Controls.Add(body);
         Controls.Add(extra);
@@ -368,6 +376,23 @@ public sealed class PesajeEditorDialog : Form
 
         int m1 = (int)_numBruto.Value;
         int m2 = (int)_numTara.Value;
+        if (_mode == PesajeDialogMode.TwoStepComplete)
+        {
+            if (m2 <= 0)
+            {
+                _lblNetoCalc.Text = "Pendiente 2ª medición...";
+                _lblNetoCalc.ForeColor = AppTheme.AccentAmber;
+                return;
+            }
+
+            if (m1 == m2)
+            {
+                _lblNetoCalc.Text = "INVÁLIDO (1ª = 2ª, neto 0)";
+                _lblNetoCalc.ForeColor = AppTheme.AccentRed;
+                return;
+            }
+        }
+
         int neto = _mode == PesajeDialogMode.TwoStepComplete
             ? Math.Abs(m1 - m2)
             : m1 - m2;
@@ -392,6 +417,13 @@ public sealed class PesajeEditorDialog : Form
             if (_numTara.Value <= 0)
             {
                 MessageBox.Show(this, "La segunda medición debe ser mayor que cero.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                _numTara.Focus();
+                return;
+            }
+
+            if ((int)_numTara.Value == (int)_numBruto.Value)
+            {
+                MessageBox.Show(this, "La primera y segunda medición son idénticas (peso neto 0 Kg). Verifique la lectura en báscula.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 _numTara.Focus();
                 return;
             }

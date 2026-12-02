@@ -173,6 +173,11 @@ public static class WeighingRules
             throw new ArgumentException($"Tanto la primera como la segunda medición deben ser mayores que cero ({unit}).");
         }
 
+        if (primeraMedicionKg == segundaMedicionKg)
+        {
+            throw new ArgumentException($"La primera y segunda medición son idénticas ({primeraMedicionKg:N0} {unit}); verifique el peso en báscula.");
+        }
+
         int bruto = Math.Max(primeraMedicionKg, segundaMedicionKg);
         int tara = Math.Min(primeraMedicionKg, segundaMedicionKg);
         int neto = bruto - tara;
@@ -190,10 +195,16 @@ public static class WeighingRules
             return new WeightDiscrepancyResult(true, 0, 0.0, false, "Sin peso esperado de referencia.");
         }
 
+        if (double.IsNaN(toleranciaPct) || double.IsInfinity(toleranciaPct))
+        {
+            throw new ArgumentOutOfRangeException(nameof(toleranciaPct), "La tolerancia porcentual debe ser un valor finito.");
+        }
+
         int diffKg = pesoNetoRealKg - pesoEsperadoKg.Value;
-        double diffPct = Math.Round(Math.Abs(diffKg) * 100.0 / pesoEsperadoKg.Value, 2);
+        double rawDiffPct = Math.Abs(diffKg) * 100.0 / pesoEsperadoKg.Value;
+        double diffPct = Math.Round(rawDiffPct, 2);
         double tol = Math.Max(0.0, toleranciaPct);
-        bool exceeds = diffPct > tol;
+        bool exceeds = rawDiffPct > tol;
 
         string summary = exceeds
             ? $"Diferencia de {diffKg:+#,##0;-#,##0;0} Kg ({diffPct:0.##}%) excede la tolerancia permitida ({tol:0.##}%): requiere autorización."

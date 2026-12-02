@@ -9,7 +9,7 @@ using GestionScrap.Domain.Interfaces;
 namespace GestionScrap.Desktop.Controls;
 
 /// <summary>
-/// Módulo 2: Informe por Grupo de Material con CRUD completo en árbol jerárquico,
+/// Módulo de Grupos de Material con CRUD completo en árbol jerárquico,
 /// exclusión de totales en cero y exportación completa o por rama/selección.
 /// </summary>
 public sealed class GrupoMaterialControl : ScrapTabControlBase
@@ -53,6 +53,7 @@ public sealed class GrupoMaterialControl : ScrapTabControlBase
     private IReadOnlyList<MaterialGroupNode> _nodes = [];
     private GrupoMaterialReportResultDto? _lastReport;
     private long? _selectedNodeId;
+    private bool _suppressTreeEvents;
 
     public GrupoMaterialControl(ScrapApplicationService app, IAuthService auth)
     {
@@ -116,15 +117,7 @@ public sealed class GrupoMaterialControl : ScrapTabControlBase
             Orientation = Orientation.Vertical,
             SplitterWidth = 6
         };
-        split.HandleCreated += (_, _) =>
-        {
-            if (split.Width > 860)
-            {
-                split.Panel1MinSize = 360;
-                split.Panel2MinSize = 460;
-                split.SplitterDistance = 445;
-            }
-        };
+        UiHelpers.ConfigureSplitter(split, 0.35, 320, 440);
 
         Panel pnlLeft = new()
         {
@@ -171,7 +164,7 @@ public sealed class GrupoMaterialControl : ScrapTabControlBase
         _btnAddSubgrupo = AppTheme.CreateButton("Subgrupo", IconKind.Layers, ButtonVariant.Primary,
             async (_, _) => await AddNodeAsync(NodoGrupoTipo.CarpetaGrupo, atRoot: false),
             "Agregar carpeta Subgrupo como nodo hijo del seleccionado", Tip, 0, 30, AppTheme.FontButtonCompact);
-        _btnAddProducto = AppTheme.CreateButton("Producto", IconKind.Import, ButtonVariant.Gold,
+        _btnAddProducto = AppTheme.CreateButton("Producto", IconKind.Plus, ButtonVariant.Gold,
             async (_, _) => await AddNodeAsync(NodoGrupoTipo.ProductoAsignado, atRoot: false),
             "Asignar un código de producto como nodo hijo del grupo elegido", Tip, 0, 30, AppTheme.FontButtonCompact);
         _btnEditar = AppTheme.CreateButton("Editar", IconKind.Edit, ButtonVariant.Secondary,
@@ -206,6 +199,11 @@ public sealed class GrupoMaterialControl : ScrapTabControlBase
         _tree.AllowDrop = true;
         _tree.AfterSelect += async (_, _) =>
         {
+            if (_suppressTreeEvents)
+            {
+                return;
+            }
+
             _selectedNodeId = _tree.SelectedNode?.Tag is MaterialGroupNode mn ? mn.Id : null;
             await LoadReportOnlyAsync();
         };
@@ -247,6 +245,7 @@ public sealed class GrupoMaterialControl : ScrapTabControlBase
             {
                 await _app.MoveMaterialNodeAsync(srcNode.Id, targetParentId);
                 await RefreshTreeAndReportAsync();
+                NotifyDataChanged();
             }, NotifyStatus, "Moviendo nodo...");
         };
 
@@ -416,6 +415,7 @@ public sealed class GrupoMaterialControl : ScrapTabControlBase
 
     private void PopulateTree(IReadOnlyList<MaterialGroupNode> nodes, long? selectId)
     {
+        _suppressTreeEvents = true;
         _tree.BeginUpdate();
         try
         {
@@ -473,6 +473,7 @@ public sealed class GrupoMaterialControl : ScrapTabControlBase
         finally
         {
             _tree.EndUpdate();
+            _suppressTreeEvents = false;
         }
     }
 
@@ -520,6 +521,7 @@ public sealed class GrupoMaterialControl : ScrapTabControlBase
             MaterialGroupNode saved = await _app.SaveMaterialNodeAsync(dlg.ResultNode);
             _selectedNodeId = saved.Id;
             await RefreshTreeAndReportAsync();
+            NotifyDataChanged();
         }, NotifyStatus, "Guardando nuevo nodo...");
     }
 
@@ -548,6 +550,7 @@ public sealed class GrupoMaterialControl : ScrapTabControlBase
             await _app.SaveMaterialNodeAsync(dlg.ResultNode);
             _selectedNodeId = sel.Id;
             await RefreshTreeAndReportAsync();
+            NotifyDataChanged();
         }, NotifyStatus, "Actualizando nodo...");
     }
 
@@ -571,6 +574,7 @@ public sealed class GrupoMaterialControl : ScrapTabControlBase
             await _app.MoveMaterialNodeAsync(sel.Id, dlg.SelectedParentId);
             _selectedNodeId = sel.Id;
             await RefreshTreeAndReportAsync();
+            NotifyDataChanged();
         }, NotifyStatus, "Moviendo nodo...");
     }
 
@@ -588,6 +592,7 @@ public sealed class GrupoMaterialControl : ScrapTabControlBase
             await _app.ReorderMaterialNodeAsync(sel.Id, moveUp);
             _selectedNodeId = sel.Id;
             await RefreshTreeAndReportAsync();
+            NotifyDataChanged();
         }, NotifyStatus);
     }
 
@@ -639,6 +644,7 @@ public sealed class GrupoMaterialControl : ScrapTabControlBase
             await _app.DeleteMaterialNodeAsync(sel.Id, deleteSubtree);
             _selectedNodeId = null;
             await RefreshTreeAndReportAsync();
+            NotifyDataChanged();
         }, NotifyStatus, "Eliminando nodo...");
     }
 

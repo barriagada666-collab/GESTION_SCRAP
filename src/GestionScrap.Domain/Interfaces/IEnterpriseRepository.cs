@@ -48,8 +48,22 @@ public interface IEnterpriseRepository
 
     // Pesajes Industriales (CRUD, 2 mediciones, correcciones y anulaciones auditadas)
     Task<Pesaje?> GetPesajeByIdAsync(long id, CancellationToken ct = default);
+    Task<IReadOnlyList<Pesaje>> GetPesajesByOperacionAsync(long operacionId, CancellationToken ct = default);
+    Task<IReadOnlyList<Pesaje>> GetPesajesByMaterialAsync(string codProducto, CancellationToken ct = default);
+    Task<IReadOnlyList<Pesaje>> GetPesajesByPatenteAsync(string patente, CancellationToken ct = default);
+    Task<IReadOnlyList<Pesaje>> GetPesajesByRutAsync(string rutNormalizedOrRaw, CancellationToken ct = default);
+    Task<IReadOnlyList<string>> GetDistinctProductCodesByProveedorRutAsync(string rutNormalizedOrRaw, CancellationToken ct = default);
     Task<long> GetNextFolioAsync(Planta planta, CancellationToken ct = default);
     Task<Pesaje> SavePesajeIndustrialAsync(Pesaje pesaje, string actor, string accionAuditoria, string? motivoCambio = null, CancellationToken ct = default);
+    Task<(Pesaje Saved, InventarioMovimiento? Movement)> SavePesajeWithInventoryAtomicAsync(
+        Pesaje pesaje,
+        string actor,
+        string accionAuditoria,
+        string? motivoCambio,
+        bool reverseExistingInventory,
+        TipoMovimientoInventario? postTipo,
+        long postCantidadFirmadaKg,
+        CancellationToken ct = default);
     Task<IReadOnlyList<PesajeHistorialCambio>> GetPesajeHistorialAsync(long pesajeId, CancellationToken ct = default);
 
     // Inventario y Movimientos (Ledger Inmutable + Idempotencia por Pesaje)

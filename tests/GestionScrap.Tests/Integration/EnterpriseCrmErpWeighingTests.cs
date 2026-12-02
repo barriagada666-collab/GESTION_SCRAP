@@ -490,7 +490,7 @@ public sealed class EnterpriseCrmErpWeighingTests : IDisposable
 
         var integrity = await repo.VerifyIntegrityAsync();
         Assert.True(integrity.IsHealthy, integrity.Summary);
-        Assert.Equal(3, integrity.AppliedSchemaVersion);
+        Assert.True(integrity.AppliedSchemaVersion >= 4, $"Se esperaba esquema v4+, actual v{integrity.AppliedSchemaVersion}");
         Assert.Equal(0, integrity.ForeignKeyViolations);
 
         IReadOnlyList<TipoPesajeConfig> tipos = await repo.GetTiposPesajeConfigAsync();
@@ -505,5 +505,84 @@ public sealed class EnterpriseCrmErpWeighingTests : IDisposable
         {
             Assert.True(auth.HasPermission(p), $"El perfil Administrador migrado debe incluir el permiso {p}.");
         }
+    }
+
+    [Fact]
+    public async Task AtomicInventoryReversal_RbacGuards_AndFirebirdDriveNormalization_WorkCleanly()
+    {
+        Assert.Equal(@"D:\bdwm\thno\PWAREHOUSE.FDB", FirebirdSyncService.NormalizeDatabasePath(@"192.168.2.56:D:\bdwm\thno\PWAREHOUSE.FDB"));
+
+        string dbPath = Path.Combine(_tempDir, "atomic_ledger_rbac.db");
+        using SqliteScrapRepository repo = new(dbPath);
+        await repo.InitializeAsync();
+        SecuritySessionService auth = new(repo);
+        ScrapApplicationService scrap = new(repo, auth, new FirebirdSyncService(), new ClosedXmlExcelExportService(), new MdbMigrationService(repo));
+        EnterpriseApplicationService enterprise = new(repo, repo, auth, new ClosedXmlExcelExportService());
+
+        Assert.True((await auth.LoginAsync("barriagada", "Cambias0")).Success);
+        await enterprise.SaveEntidadComercialAsync(new Cliente { Rut = "76555444", Digito = RutChileno.ComputeDv("76555444"), RazonSocial = "Prov Ledger", EsProveedor = true, EsCliente = true });
+        await enterprise.SaveVehiculoAsync(new Vehiculo { PatenteOriginal = "GH-IJ-89" });
+        await enterprise.SaveMaterialAsync(new Producto { Codigo = "REV01", Nombre = "TEST REVERSO", Grupo = "GENERAL", UnidadMedida = "KG" });
+
+        // 1. Pesaje recepción confirma entrada +5.000 Kg
+        Pesaje created = await enterprise.RegistrarPesajeCompletoAsync(new PesajeRegistroRequestDto
+        {
+            Planta = Planta.Placilla,
+            TipoPesaje = TipoPesaje.RecepcionCarga,
+            Patente = "GH-IJ-89",
+            CodProducto = "REV01",
+            RutEntidad = "76555444-" + RutChileno.ComputeDv("76555444"),
+            PesoBruto = 15000,
+            PesoTara = 10000
+        });
+        Assert.Single(await enterprise.GetExistenciasInventarioAsync());
+        Assert.Equal(5000, (await enterprise.GetExistenciasInventarioAsync())[0].StockActualKg);
+
+        // 2. Modificar autorizado a Movimiento Interno (no afecta inventario) -> debe revertir el asiento previo a 0
+        await enterprise.ModificarPesajeAutorizadoAsync(new PesajeRegistroRequestDto
+        {
+            Id = created.Id,
+            Planta = Planta.Placilla,
+            TipoPesaje = TipoPesaje.MovimientoInterno,
+            Patente = "GH-IJ-89",
+            CodProducto = "REV01",
+            RutEntidad = created.RutCliente,
+            PesoBruto = 15000,
+            PesoTara = 10000
+        }, "Corrección de tipo a traslado interno");
+        Assert.Equal(0, (await enterprise.GetExistenciasInventarioAsync())[0].StockActualKg);
+
+        // 3. RegistrarPesajeCompletoAsync rechaza req.Id > 0 para evitar bypass RBAC de ModificarPesajeAutorizadoAsync
+        await Assert.ThrowsAsync<ArgumentException>(() => enterprise.RegistrarPesajeCompletoAsync(new PesajeRegistroRequestDto
+        {
+            Id = created.Id,
+            Planta = Planta.Placilla,
+            TipoPesaje = TipoPesaje.RecepcionCarga,
+            Patente = "GH-IJ-89",
+            CodProducto = "REV01",
+            PesoBruto = 12000,
+            PesoTara = 2000
+        }));
+
+        // 4. Operador no puede anular una operación vía SaveOperacionAsync(EstadoOperacion.Anulada)
+        OperacionComercial op = await enterprise.SaveOperacionAsync(new OperacionComercial
+        {
+            TipoOperacion = TipoOperacionComercial.OrdenCompra,
+            CodProducto = "REV01",
+            CantidadEsperadaKg = 5000
+        });
+        await scrap.SaveUsuarioAsync(new Usuario { NombreUsuario = "op_rbac", NombreCompleto = "Operador", PerfilId = 4, Activo = true }, "Operador2026");
+        auth.Logout();
+        Assert.True((await auth.LoginAsync("op_rbac", "Operador2026")).Success);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => enterprise.SaveOperacionAsync(new OperacionComercial
+        {
+            Id = op.Id,
+            Codigo = op.Codigo,
+            TipoOperacion = op.TipoOperacion,
+            CodProducto = op.CodProducto,
+            CantidadEsperadaKg = op.CantidadEsperadaKg,
+            Estado = EstadoOperacion.Anulada
+        }));
     }
 }

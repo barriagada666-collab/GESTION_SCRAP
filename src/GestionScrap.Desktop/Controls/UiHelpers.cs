@@ -21,15 +21,6 @@ public static class UiHelpers
         public override string ToString() => Label;
     }
 
-    public static Panel BuildFilterCard(int height = 64) => new()
-    {
-        Dock = DockStyle.Top,
-        Height = height,
-        BackColor = AppTheme.CardSurface,
-        Padding = new Padding(12, 8, 12, 8),
-        Margin = new Padding(0, 0, 0, 10)
-    };
-
     /// <summary>
     /// Crea una tarjeta de filtros autoajustable en altura que envuelve controles y botones sin recortes en cualquier DPI.
     /// </summary>
@@ -117,6 +108,7 @@ public static class UiHelpers
         card.Controls.Add(stack);
         card.HandleCreated += (_, _) => SyncCardHeight(force: true);
         card.SizeChanged += (_, _) => SyncCardHeight(force: false);
+        stack.SizeChanged += (_, _) => SyncCardHeight(force: true);
         return card;
     }
 
@@ -189,6 +181,66 @@ public static class UiHelpers
     public static Planta? GetSelectedNullablePlanta(ComboBox cmb) =>
         (cmb.SelectedItem as NullablePlantaOpt)?.Planta;
 
+    public static void SelectNullablePlanta(ComboBox cmb, Planta? planta)
+    {
+        for (int i = 0; i < cmb.Items.Count; i++)
+        {
+            if (cmb.Items[i] is NullablePlantaOpt opt && opt.Planta == planta)
+            {
+                cmb.SelectedIndex = i;
+                return;
+            }
+        }
+
+        if (cmb.Items.Count > 0)
+        {
+            cmb.SelectedIndex = 0;
+        }
+    }
+
+    public static void ConfigureSplitter(SplitContainer split, double ratio, int min1 = 130, int min2 = 120)
+    {
+        bool userMoved = false;
+        void Apply()
+        {
+            if (userMoved || split.IsDisposed)
+            {
+                return;
+            }
+
+            int total = split.Orientation == Orientation.Horizontal ? split.ClientSize.Height : split.ClientSize.Width;
+            if (total <= 60)
+            {
+                return;
+            }
+
+            int usable = Math.Max(40, total - split.SplitterWidth);
+            int safeMin1 = Math.Min(min1, usable / 3);
+            int safeMin2 = Math.Min(min2, usable / 3);
+            split.Panel1MinSize = safeMin1;
+            split.Panel2MinSize = safeMin2;
+
+            int desired = (int)Math.Round(total * ratio);
+            int minDist = safeMin1;
+            int maxDist = Math.Max(minDist, total - safeMin2 - split.SplitterWidth);
+            int clamped = Math.Clamp(desired, minDist, maxDist);
+            if (split.SplitterDistance != clamped)
+            {
+                split.SplitterDistance = clamped;
+            }
+        }
+
+        split.SplitterMoved += (_, e) =>
+        {
+            if (split.Focused || Control.MouseButtons != MouseButtons.None)
+            {
+                userMoved = true;
+            }
+        };
+        split.HandleCreated += (_, _) => Apply();
+        split.SizeChanged += (_, _) => Apply();
+    }
+
     public static void PopulateTipoFilterCombo(ComboBox cmb, bool defaultRecepcion = false)
     {
         cmb.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -205,8 +257,16 @@ public static class UiHelpers
             cmb.Items.Add(new NullableTipoOpt(TipoPesaje.RecepcionCarga, "Recepción / Compras"));
         }
 
-        cmb.Items.Add(new NullableTipoOpt(TipoPesaje.DespachoCarga, "Despacho de Carga"));
-        cmb.Items.Add(new NullableTipoOpt(TipoPesaje.MovimientoInterno, "Movimiento Interno"));
+        foreach (TipoPesaje tp in Enum.GetValues<TipoPesaje>())
+        {
+            if (tp == TipoPesaje.RecepcionCarga)
+            {
+                continue;
+            }
+
+            cmb.Items.Add(new NullableTipoOpt(tp, tp.ToDisplayName()));
+        }
+
         cmb.SelectedIndex = 0;
     }
 
@@ -258,6 +318,7 @@ public static class UiHelpers
             Text = title,
             Font = AppTheme.FontSmallBold,
             ForeColor = AppTheme.TextSecondary,
+            UseMnemonic = false,
             AutoEllipsis = true,
             Dock = DockStyle.Top,
             Height = 20
@@ -268,6 +329,7 @@ public static class UiHelpers
             Text = "0",
             Font = AppTheme.FontKpiValue,
             ForeColor = AppTheme.TextPrimary,
+            UseMnemonic = false,
             AutoEllipsis = true,
             Dock = DockStyle.Top,
             Height = 34
@@ -278,6 +340,7 @@ public static class UiHelpers
             Text = "Sin datos",
             Font = AppTheme.FontSmall,
             ForeColor = AppTheme.TextSecondary,
+            UseMnemonic = false,
             AutoEllipsis = true,
             Dock = DockStyle.Fill
         };
@@ -428,7 +491,8 @@ public static class UiHelpers
             MinimizeBox = false,
             StartPosition = FormStartPosition.CenterParent,
             ClientSize = new Size(470, 210),
-            BackColor = AppTheme.CanvasLight
+            BackColor = AppTheme.CanvasLight,
+            Icon = AppTheme.LoadAppIcon()
         };
 
         Label lbl = new()
@@ -481,6 +545,7 @@ public static class UiHelpers
         }, null, null, 0, 34);
 
         Panel footer = AppTheme.CreateDialogFooter(btnCancel, btnOk);
+        dlg.AcceptButton = btnOk;
         dlg.CancelButton = btnCancel;
         dlg.Controls.Add(body);
         dlg.Controls.Add(footer);

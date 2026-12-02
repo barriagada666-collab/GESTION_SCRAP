@@ -2,6 +2,7 @@ using GestionScrap.Application.DTOs;
 using GestionScrap.Application.Services;
 using GestionScrap.Domain.Entities;
 using GestionScrap.Domain.Enums;
+using GestionScrap.Domain.Interfaces;
 using GestionScrap.Domain.ValueObjects;
 
 namespace GestionScrap.Tests.Unit;
@@ -203,5 +204,83 @@ public sealed class BusinessRulesAndSecurityTests
         // GIAIER consolidado (Tipo 1: 76,060 + 2,830 = 78,890; Tipo 2: 107,740; Tipo 3: 42,130 => 228,760 Kg exactos)
         Assert.Equal(228_760, dto.TotalGiaierKilos);
         Assert.Equal(4, dto.TotalGiaierViajes);
+    }
+
+    [Fact]
+    public void RutChileno_ValidatesMismatchDvHistoricalBodyAndTrailingHyphen()
+    {
+        Assert.Equal("7629801", RutChileno.NormalizeBody("7629801K"));
+        Assert.Equal("15071375", RutChileno.NormalizeBody("150713757"));
+        Assert.True(RutChileno.Matches("15071375-K", "15071375"));
+        Assert.False(RutChileno.Matches("76218764-5", "76218764-9"));
+        Assert.False(RutChileno.ValidateAndFormat("76218764-").IsValid);
+    }
+
+    [Fact]
+    public void WeighingRules_DetectsSubBasisPointOverToleranceAndRejectsEqualTwoStep()
+    {
+        WeightDiscrepancyResult tiny = WeighingRules.EvaluateWeightDiscrepancy(100_001, 100_000, 0.0);
+        Assert.True(tiny.RequiereAutorizacion);
+
+        Assert.Throws<ArgumentException>(() => WeighingRules.ResolveTwoStepMeasurements(12_500, 12_500, "KG", "KG"));
+    }
+
+    [Fact]
+    public void SecurityRules_VerifyPasswordInvalidBase64AndEmptyProfileNoFallback()
+    {
+        Assert.False(PasswordSecurity.VerifyPassword("Secret123", "not-valid-base64!", "bad+salt="));
+
+        PersistenceMockRepoStub stub = new();
+        SecuritySessionService svc = new(stub);
+        Usuario customUser = new()
+        {
+            Id = 99,
+            NombreUsuario = "custom_zero",
+            PerfilId = 77,
+            NombrePerfil = "SinPermisos",
+            Activo = true,
+            PermisosPersonalizados = []
+        };
+        PerfilUsuario emptyProfile = new()
+        {
+            Id = 77,
+            Nombre = "SinPermisos",
+            EsSistema = false,
+            Permisos = []
+        };
+        Assert.Empty(svc.GetEffectivePermissions(customUser, emptyProfile));
+    }
+
+    private sealed class PersistenceMockRepoStub : IScrapRepository
+    {
+        public string DatabasePath => ":memory:";
+        public Task InitializeAsync(CancellationToken ct = default) => Task.CompletedTask;
+        public Task<IReadOnlyList<Pesaje>> GetPesajesAsync(Planta? planta = null, DateOnly? desde = null, DateOnly? hasta = null, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Pesaje>>([]);
+        public Task<IReadOnlyList<Cliente>> GetClientesAsync(Planta? planta = null, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Cliente>>([]);
+        public Task<IReadOnlyList<Producto>> GetProductosAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Producto>>([]);
+        public Task<IReadOnlyList<MaterialGroupNode>> GetMaterialNodesAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<MaterialGroupNode>>([]);
+        public Task<MaterialGroupNode> SaveMaterialNodeAsync(MaterialGroupNode node, string usuario, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task MoveMaterialNodeAsync(long nodeId, long? newParentId, int newOrden, string usuario, CancellationToken ct = default) => Task.CompletedTask;
+        public Task SwapMaterialNodeOrderAsync(long nodeId, bool moveUp, string usuario, CancellationToken ct = default) => Task.CompletedTask;
+        public Task DeleteMaterialNodeAsync(long nodeId, bool deleteSubtree, string usuario, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<(int Imported, int Duplicates)> ImportPesajesAsync(IEnumerable<Pesaje> pesajes, Planta planta, string usuario, CancellationToken ct = default) => Task.FromResult((0, 0));
+        public Task UpsertClientesAsync(IEnumerable<Cliente> clientes, string usuario, CancellationToken ct = default) => Task.CompletedTask;
+        public Task UpsertProductosAsync(IEnumerable<Producto> productos, string usuario, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<int> PurgeAllPesajesAsync(string usuario, CancellationToken ct = default) => Task.FromResult(0);
+        public Task<IReadOnlyList<AuditLogEntry>> GetAuditLogsAsync(int limit = 500, string? accion = null, string? usuario = null, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<AuditLogEntry>>([]);
+        public Task AddAuditLogAsync(AuditLogEntry entry, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<IReadOnlyList<ImportacionHistorial>> GetImportHistoryAsync(int limit = 200, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<ImportacionHistorial>>([]);
+        public Task AddImportHistoryAsync(ImportacionHistorial item, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<DatabaseSummaryMetrics> GetDatabaseSummaryMetricsAsync(CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<PerfilUsuario>> GetPerfilesAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<PerfilUsuario>>([]);
+        public Task<PerfilUsuario?> GetPerfilByIdAsync(long id, CancellationToken ct = default) => Task.FromResult<PerfilUsuario?>(null);
+        public Task<PerfilUsuario> SavePerfilAsync(PerfilUsuario perfil, string actor, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task DeletePerfilAsync(long id, string actor, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<IReadOnlyList<Usuario>> GetUsuariosAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Usuario>>([]);
+        public Task<Usuario?> GetUsuarioByNombreAsync(string nombreUsuario, CancellationToken ct = default) => Task.FromResult<Usuario?>(null);
+        public Task SaveUsuarioAsync(Usuario usuario, string actor, CancellationToken ct = default) => Task.CompletedTask;
+        public Task DeleteUsuarioAsync(long id, string actor, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<string> BackupDatabaseAsync(string destinationPath, CancellationToken ct = default) => Task.FromResult(destinationPath);
+        public Task<DatabaseIntegrityReport> VerifyIntegrityAsync(CancellationToken ct = default) => throw new NotSupportedException();
     }
 }

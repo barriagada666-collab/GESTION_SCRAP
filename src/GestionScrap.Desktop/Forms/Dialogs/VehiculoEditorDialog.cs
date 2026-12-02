@@ -36,6 +36,7 @@ public sealed class VehiculoEditorDialog : Form
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(560, 420);
         BackColor = AppTheme.CanvasLight;
+        Icon = AppTheme.LoadAppIcon();
 
         foreach (TextBox tb in new[] { _txtPatente, _txtMarca, _txtModelo, _txtObservaciones })
         {
@@ -100,6 +101,7 @@ public sealed class VehiculoEditorDialog : Form
         Button btnSave = AppTheme.CreateButton("Guardar Vehículo", IconKind.Save, ButtonVariant.Success, (_, _) => OnSave(), null, null, 0, 34);
         Panel footer = AppTheme.CreateDialogFooter(btnCancel, btnSave);
 
+        AcceptButton = btnSave;
         CancelButton = btnCancel;
         Controls.Add(body);
         Controls.Add(footer);

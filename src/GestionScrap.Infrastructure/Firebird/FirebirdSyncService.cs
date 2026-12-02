@@ -50,9 +50,9 @@ public sealed class FirebirdSyncService : IFirebirdSyncService
         }
 
         int colonIdx = trimmed.IndexOf(":\\", StringComparison.Ordinal);
-        if (colonIdx > 1 && char.IsDigit(trimmed[0]))
+        if (colonIdx > 1 && char.IsLetter(trimmed[colonIdx - 1]))
         {
-            return "C" + trimmed[colonIdx..];
+            return char.ToUpperInvariant(trimmed[colonIdx - 1]) + trimmed[colonIdx..];
         }
 
         return trimmed;
@@ -215,9 +215,17 @@ public sealed class FirebirdSyncService : IFirebirdSyncService
         }
 
         // 3. Pesajes activos (DBPESAJES excluyendo anulados)
-        string dateFilter = desde.HasValue && hasta.HasValue
-            ? "AND p.fechaing >= @desde AND p.fechaing <= @hasta"
-            : string.Empty;
+        List<string> pesConditions = ["COALESCE(p.anulado, '0') <> '1'"];
+        if (desde.HasValue)
+        {
+            pesConditions.Add("p.fechaing >= @desde");
+        }
+        if (hasta.HasValue)
+        {
+            pesConditions.Add("p.fechaing < @hastaExcl");
+        }
+        string dateFilter = string.Join(" AND ", pesConditions.Skip(1));
+        string dateClause = pesConditions.Count > 1 ? $"AND {dateFilter}" : string.Empty;
 
         string sqlPes = $"""
             SELECT p.flpesaje, COALESCE(p.tpesaje, 1), COALESCE(TRIM(p.patente), ''), COALESCE(TRIM(p.acoplado), ''),
@@ -235,15 +243,18 @@ public sealed class FirebirdSyncService : IFirebirdSyncService
             LEFT JOIN dbdestinos d ON d.destino = p.destino
             LEFT JOIN dbtransp tr ON tr.transp = p.transp
             WHERE COALESCE(p.anulado, '0') <> '1'
-              {dateFilter}
+              {dateClause}
             ORDER BY p.flpesaje
             """;
 
         await using FbCommand pesCmd = new(sqlPes, conn);
-        if (desde.HasValue && hasta.HasValue)
+        if (desde.HasValue)
         {
             pesCmd.Parameters.AddWithValue("@desde", desde.Value.ToDateTime(TimeOnly.MinValue));
-            pesCmd.Parameters.AddWithValue("@hasta", hasta.Value.ToDateTime(TimeOnly.MaxValue));
+        }
+        if (hasta.HasValue)
+        {
+            pesCmd.Parameters.AddWithValue("@hastaExcl", hasta.Value.AddDays(1).ToDateTime(TimeOnly.MinValue));
         }
 
         List<FirebirdRemotePesaje> pesajes = [];
@@ -328,7 +339,16 @@ public sealed class FirebirdSyncService : IFirebirdSyncService
             }
         }
 
-        string dateFilter = desde.HasValue && hasta.HasValue ? "WHERE pi.FECHA >= @desde AND pi.FECHA <= @hasta" : string.Empty;
+        List<string> thnoConditions = [];
+        if (desde.HasValue)
+        {
+            thnoConditions.Add("pi.FECHA >= @desde");
+        }
+        if (hasta.HasValue)
+        {
+            thnoConditions.Add("pi.FECHA < @hastaExcl");
+        }
+        string dateFilter = thnoConditions.Count > 0 ? "WHERE " + string.Join(" AND ", thnoConditions) : string.Empty;
         string sql = $"""
             SELECT pi.IDPSJ, pi.FECHA, COALESCE(TRIM(pi.RUT), ''), COALESCE(TRIM(cp.NOMBRE), TRIM(pi.RUT)),
                    COALESCE(TRIM(pi.CDGPRODUCTO), ''), COALESCE(TRIM(pr.PRODUCTO), TRIM(pi.CDGPRODUCTO)),
@@ -343,10 +363,13 @@ public sealed class FirebirdSyncService : IFirebirdSyncService
             """;
 
         await using FbCommand cmd = new(sql, conn);
-        if (desde.HasValue && hasta.HasValue)
+        if (desde.HasValue)
         {
             cmd.Parameters.AddWithValue("@desde", desde.Value.ToDateTime(TimeOnly.MinValue));
-            cmd.Parameters.AddWithValue("@hasta", hasta.Value.ToDateTime(TimeOnly.MaxValue));
+        }
+        if (hasta.HasValue)
+        {
+            cmd.Parameters.AddWithValue("@hastaExcl", hasta.Value.AddDays(1).ToDateTime(TimeOnly.MinValue));
         }
 
         List<FirebirdRemotePesaje> list = [];
@@ -405,15 +428,32 @@ public sealed class FirebirdSyncService : IFirebirdSyncService
 
     private static TimeOnly ParseFlexibleTime(object? val)
     {
-        if (val is null)
+        switch (val)
+        {
+            case null or DBNull:
+                return new TimeOnly(8, 0);
+            case TimeOnly to:
+                return to;
+            case TimeSpan ts:
+                return TimeOnly.FromTimeSpan(TimeSpan.FromTicks(Math.Clamp(ts.Ticks, 0, TimeSpan.TicksPerDay - 1)));
+            case DateTime dt:
+                return TimeOnly.FromDateTime(dt);
+        }
+
+        string s = val.ToString()?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(s))
         {
             return new TimeOnly(8, 0);
         }
 
-        string s = val.ToString()?.Trim() ?? string.Empty;
         if (TimeOnly.TryParse(s, CultureInfo.InvariantCulture, out TimeOnly t))
         {
             return t;
+        }
+
+        if (DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out DateTime parsedDt))
+        {
+            return TimeOnly.FromDateTime(parsedDt);
         }
 
         return new TimeOnly(8, 0);
