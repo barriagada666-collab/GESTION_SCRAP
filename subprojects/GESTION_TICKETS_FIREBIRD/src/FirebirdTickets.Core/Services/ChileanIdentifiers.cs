@@ -121,6 +121,61 @@ public static partial class ChileanIdentifiers
         return $"{body}-{dv}";
     }
 
+    /// <summary>Valida RUT chileno y retorna cuerpo numérico, dígito verificador esperado y texto formateado.</summary>
+    public static (bool IsValid, string BodyDigits, string Dv, string Formatted, string ErrorMessage) ValidateRut(
+        string? rawBodyOrFull,
+        string? explicitDv = null)
+    {
+        string input = (rawBodyOrFull ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(input))
+        {
+            return (false, string.Empty, string.Empty, string.Empty, "El RUT es obligatorio.");
+        }
+
+        string body;
+        string? suppliedDv = !string.IsNullOrWhiteSpace(explicitDv)
+            ? RutCharsRegex().Replace(explicitDv.Trim().ToUpperInvariant(), string.Empty)
+            : null;
+
+        int dash = input.LastIndexOf('-');
+        if (dash > 0)
+        {
+            string beforeDash = RutCharsRegex().Replace(input[..dash].ToUpperInvariant(), string.Empty);
+            string afterDash = RutCharsRegex().Replace(input[(dash + 1)..].ToUpperInvariant(), string.Empty);
+            body = new string([.. beforeDash.Where(char.IsDigit)]).TrimStart('0');
+            if (string.IsNullOrWhiteSpace(suppliedDv) && afterDash.Length > 0)
+            {
+                suppliedDv = afterDash[..1];
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(suppliedDv))
+        {
+            body = new string([.. CleanRut(input).Where(char.IsDigit)]).TrimStart('0');
+        }
+        else
+        {
+            body = ExtractRutBody(input);
+            string clean = CleanRut(input);
+            if (clean.Length > body.Length && clean.StartsWith(body, StringComparison.Ordinal))
+            {
+                suppliedDv = clean[^1..];
+            }
+        }
+
+        if (string.IsNullOrEmpty(body) || body.Length < 5 || body.Length > 10 || !body.All(char.IsDigit))
+        {
+            return (false, string.Empty, string.Empty, string.Empty, "Ingrese un RUT numérico válido (5 a 10 dígitos).");
+        }
+
+        string expectedDv = ComputeRutDv(body);
+        if (!string.IsNullOrWhiteSpace(suppliedDv) && !string.Equals(suppliedDv, expectedDv, StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, body, expectedDv, $"{body}-{expectedDv}", $"El dígito verificador '{suppliedDv}' no corresponde al RUT {body} (esperado: {expectedDv}).");
+        }
+
+        return (true, body, expectedDv, $"{body}-{expectedDv}", string.Empty);
+    }
+
     public static (string Guia, int Fardos) ParseObservationMetadata(string? obs1, string? obs2, string? explicitGuia, int netoinf)
     {
         string combined = $"{obs1} {obs2}".Trim();

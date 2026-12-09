@@ -71,6 +71,11 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
     private readonly Button _btnTipoActualizar;
     private readonly DoubleBufferedDataGridView _dgvTipos = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false };
 
+    private Label _lblHoyRecVal = null!;
+    private Label _lblHoyMovIntVal = null!;
+    private Label _lblHoyDespVal = null!;
+    private Label _lblHoyTotVal = null!;
+
     private readonly List<ContextMenuStrip> _menus = [];
     private readonly bool[] _subtabDirty = [true, true, true, true];
     private bool _suppressSelectionEvents;
@@ -278,9 +283,12 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         botCard.Controls.Add(_dgvPesHistorial);
         botCard.Controls.Add(lblHist);
 
+        Panel todayStrip = UiHelpers.CreateTodayKpiStrip(out _lblHoyRecVal, out _lblHoyMovIntVal, out _lblHoyDespVal, out _lblHoyTotVal);
+
         split.Panel1.Controls.Add(topCard);
         split.Panel2.Controls.Add(botCard);
         tp.Controls.Add(split);
+        tp.Controls.Add(todayStrip);
         tp.Controls.Add(filter);
         return tp;
     }
@@ -402,9 +410,12 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         botCard.Controls.Add(traceGrid);
         botCard.Controls.Add(_lblOpTrazabilidad);
 
+        Panel todayStrip = UiHelpers.CreateTodayKpiStrip(out _lblHoyRecVal, out _lblHoyMovIntVal, out _lblHoyDespVal, out _lblHoyTotVal);
+
         split.Panel1.Controls.Add(topCard);
         split.Panel2.Controls.Add(botCard);
         tp.Controls.Add(split);
+        tp.Controls.Add(todayStrip);
         tp.Controls.Add(filter);
         return tp;
     }
@@ -611,6 +622,7 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
             };
 
             EnterpriseReportResultDto rep = await _enterprise.GetEnterpriseReportAsync(filter, ct);
+            UiHelpers.BindTodayKpiStrip(rep.MovimientosHoy, _lblHoyRecVal, _lblHoyMovIntVal, _lblHoyDespVal, _lblHoyTotVal, Tip);
             IReadOnlyList<Pesaje> rows = string.IsNullOrWhiteSpace(search)
                 ? rep.DetallePesajes
                 : [.. rep.DetallePesajes.Where(p =>

@@ -1,14 +1,14 @@
-# Manual Funcional · Gestión de Scrap v6.6.0
+# Manual Funcional · Gestión de Scrap v6.7.0
 
 ## 1. Inicio de Sesión y Navegación (`Ctrl+1` .. `Ctrl+8`)
 
-Al abrir **Gestión de Scrap v6.6.0**, el sistema ejecuta automáticamente las migraciones versionadas SQLite WAL (`v6`), verifica integridad (`PRAGMA quick_check` y `PRAGMA foreign_key_check`), presenta `SplashForm` y solicita autenticación en `LoginForm`. Tras **5 intentos fallidos consecutivos**, la cuenta se bloquea por **5 minutos** y todo intento fallido o usuario inactivo queda registrado en `audit_log`.
+Al abrir **Gestión de Scrap v6.7.0**, el sistema ejecuta automáticamente las migraciones versionadas SQLite WAL (`v7`), verifica integridad (`PRAGMA quick_check` y `PRAGMA foreign_key_check`), presenta `SplashForm` y solicita autenticación en `LoginForm`. Tras **5 intentos fallidos consecutivos**, la cuenta se bloquea por **5 minutos** y todo intento fallido o usuario inactivo queda registrado en `audit_log`.
 
 ### Atajos de Teclado y Menú Reorganizado (`3` Secciones)
 - **Barra Global Superior (`MainForm`)**: Buscador rápido **`Folio:` (`Ctrl+B`)** + botón **`Ticket PDF` (`Ctrl+T`)** disponible desde cualquier pantalla para consultar y abrir inmediatamente el comprobante PDF de pesaje.
 - **`ANALÍTICA E INFORMES`**
-  - `Ctrl+1` (`Ctrl+NumPad1`): **Resumen y Avance** (Pestaña principal **`Avance Recepción Scrap`** con selector integrado de Planta, exportación Excel de 4 hojas sin columna `Avance Día (Kg)`, **5 tarjetas KPI enfocadas** en Peso Neto, Mismo Mes Año Ant. + Var %, Proveedor líder, Material líder y Comparativo Año, gráficos ejecutivos, YoY/MoM y segmentación de `11` dimensiones)
-  - `Ctrl+2` (`Ctrl+NumPad2`): **Informes Pesajes** (Centro de Informes Empresariales con barra de **5 KPIs enfocados**, 9 segmentadores multi-selección, los 9 tipos de pesaje y exportación Excel nítida sin truncamientos)
+  - `Ctrl+1` (`Ctrl+NumPad1`): **Resumen y Avance** (Pestaña principal **`Avance Recepción Scrap`** con selector integrado de Planta, exportación Excel de 4 hojas sin columna `Avance Día (Kg)`, **5 tarjetas KPI enfocadas** + **franja operativa del día `Hoy` con `N° Tickets Hoy · Recepción`, `N° Hoy · Mov. Interno` y `N° Hoy · Despacho`**, gráficos ejecutivos, YoY/MoM y segmentación de `11` dimensiones)
+  - `Ctrl+2` (`Ctrl+NumPad2`): **Informes Pesajes** (Centro de Informes Empresariales con barra de **5 KPIs enfocados** + **franja de movimientos `Hoy`**, 9 segmentadores multi-selección, los 9 tipos de pesaje y exportación Excel nítida sin truncamientos)
   - `Ctrl+3` (`Ctrl+NumPad3`): **Análisis Proveedores** (Ranking Pareto ABC exacto, mix de materiales, flota y entregas)
   - `Ctrl+4` (`Ctrl+NumPad4`): **Grupos de Material** (Árbol CRUD jerárquico Padre / Subgrupo / Producto Hijo con protección anti-ciclos)
 - **`OPERACIÓN Y MAESTROS`**
@@ -41,7 +41,7 @@ Al abrir **Gestión de Scrap v6.6.0**, el sistema ejecuta automáticamente las m
 - **Tipos de Pesaje Configurables:** CRUD y activación/desactivación de tipos de pesaje con definición de 1 o 2 mediciones e impacto en inventario (`+`, `-` o neutro).
 
 ### 2.3 CRM y Maestros (`Ctrl+6`)
-- **CRM Clientes y Proveedores (RUT Único):** Un único registro por RUT validado con Módulo 11 (`Cliente`, `Proveedor` o `Cliente y Proveedor`), contacto, dirección, giro, condiciones comerciales, documentos asociados y **Ficha 360°** inferior de carga diferida. Entidades con historial están protegidas contra eliminación física (se desactivan para conservar trazabilidad).
+- **CRM Clientes y Proveedores (RUT Único + Sync Firebird):** Un único registro por RUT validado con Módulo 11 (`Cliente`, `Proveedor` o `Cliente y Proveedor`), contacto, dirección, giro, **`Fax`**, **`Casilla`**, condiciones comerciales, **opción directa de sincronización hacia `DBCLIENTES` / `CLI_PROV` en Firebird**, alta rápida inline desde **`Nuevo`** en `PesajeEditorDialog`, documentos asociados y **Ficha 360°** inferior de carga diferida. Entidades con historial están protegidas contra eliminación física (se desactivan para conservar trazabilidad).
 - **Catálogo de Materiales:** Filtros combinados (texto, grupo, unidad, estado y RUT proveedor), configuración de tolerancia `%` por material e historial de stock y pesajes.
 - **Vehículos y Patentes (Flota):** Normalización automática evitando duplicados (`AB-CD-12` == `abcd12`), búsqueda exacta/parcial e historial completo de pesajes por patente.
 

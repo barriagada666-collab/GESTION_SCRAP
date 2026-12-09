@@ -13,6 +13,16 @@ public sealed record PlantaResumenItem(Planta Planta, string NombrePlanta, int V
 
 public sealed record TipoPesajeResumenItem(TipoPesaje Tipo, string NombreTipo, int Viajes, long Kilos, double Porcentaje);
 
+/// <summary>Conteo diario de tickets/pesajes activos clasificados por Recepción, Movimiento Interno y Despacho.</summary>
+public sealed record MovimientosHoyKpiDto(
+    DateOnly Fecha,
+    int RecepcionHoyCount,
+    int MovimientoInternoHoyCount,
+    int DespachoHoyCount,
+    int PendienteSegundaMedicionHoyCount,
+    int TotalActivosHoyCount,
+    string AlcancePlantaLabel);
+
 /// <summary>
 /// Criterios avanzados de filtrado y segmentación del Módulo Informes.
 /// </summary>
@@ -124,7 +134,8 @@ public sealed record InformeResumenDto(
     IReadOnlyList<ComparativoMensualDto> PorMes,
     IReadOnlyList<ComparativoAnualDto> PorAnio,
     IReadOnlyList<SegmentacionItemDto> Segmentacion,
-    IReadOnlyList<Pesaje> MovimientosFiltrados);
+    IReadOnlyList<Pesaje> MovimientosFiltrados,
+    MovimientosHoyKpiDto? MovimientosHoy = null);
 
 public sealed record MaterialTreeFlatRowDto(
     long NodeId,

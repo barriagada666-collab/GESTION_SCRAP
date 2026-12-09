@@ -332,6 +332,16 @@ public sealed record FolioSnapshot(
     long NextAvailableFolio,
     string Message);
 
+/// <summary>Conteo diario de tickets en Firebird clasificados por tipo de movimiento.</summary>
+public sealed record DailyTicketKpiSummary(
+    DateOnly Fecha,
+    int HoyRecepcionCount,
+    int HoyMovimientoInternoCount,
+    int HoyDespachoCount,
+    int EnTransitoActivosCount,
+    int AnuladosHoyCount,
+    int TotalHoyCount);
+
 /// <summary>Encabezado corporativo de báscula con RUT institucional fijo de Cambiaso Hnos.</summary>
 public sealed record BasculaHeaderInfo(
     string EmpresaNombre,
@@ -344,14 +354,23 @@ public sealed record BasculaHeaderInfo(
         : $"{DireccionBascula} | RUT: {CorporateConstants.CompanyRut}";
 }
 
-/// <summary>Elemento de catálogo Cliente/Proveedor en Firebird.</summary>
+/// <summary>Elemento de catálogo Cliente/Proveedor completo en Firebird (`DBCLIENTES` / `CLI_PROV`).</summary>
 public sealed record CatalogClienteItem(
     string RutSinDv,
     string Digito,
     string RutCompleto,
     string Nombre,
     string Direccion,
-    string Ciudad)
+    string Ciudad,
+    string Giro = "",
+    string Comuna = "",
+    string Telefono = "",
+    string Fax = "",
+    string Casilla = "",
+    short UsuaIng = 0,
+    short UsuaMod = 0,
+    string IngresadoPorNombre = "",
+    string ModificadoPorNombre = "")
 {
     public string DisplayLabel => string.IsNullOrWhiteSpace(RutCompleto)
         ? Nombre

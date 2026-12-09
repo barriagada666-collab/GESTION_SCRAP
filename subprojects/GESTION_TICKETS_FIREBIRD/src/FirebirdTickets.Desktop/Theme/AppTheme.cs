@@ -27,7 +27,8 @@ public enum IconKind
     FitWidth,
     Swap,
     Clock,
-    OpenExternal
+    OpenExternal,
+    Users
 }
 
 /// <summary>Paleta visual corporativa y utilidades High-DPI para WinForms.</summary>
@@ -405,6 +406,13 @@ public static class IconFactory
                 g.DrawLines(pen, [P(7 * u, 3 * u), P(2.8f * u, 3 * u), P(2.8f * u, 13.2f * u), P(13 * u, 13.2f * u), P(13 * u, 9 * u)]);
                 g.DrawLine(pen, 8 * u, 8 * u, 13.5f * u, 2.5f * u);
                 g.DrawLines(pen, [P(9.5f * u, 2.5f * u), P(13.5f * u, 2.5f * u), P(13.5f * u, 6.5f * u)]);
+                break;
+
+            case IconKind.Users:
+                g.DrawEllipse(pen, 4.5f * u, 2.4f * u, 5.2f * u, 5.2f * u);
+                g.DrawArc(pen, 2 * u, 8.8f * u, 10.2f * u, 5.4f * u, 180, 180);
+                g.DrawLine(pen, 11.8f * u, 6.2f * u, 14.4f * u, 6.2f * u);
+                g.DrawLine(pen, 13.1f * u, 4.9f * u, 13.1f * u, 7.5f * u);
                 break;
         }
 

@@ -237,7 +237,8 @@ public sealed record EnterpriseReportResultDto(
     IReadOnlyList<Pesaje> DetallePesajes,
     EnterpriseSlicerFacetsDto Facets,
     IReadOnlyList<BarChartItemDto> TopChartItems,
-    EnterpriseKpiSummaryDto? KpisAvanzados = null);
+    EnterpriseKpiSummaryDto? KpisAvanzados = null,
+    MovimientosHoyKpiDto? MovimientosHoy = null);
 
 /// <summary>
 /// Previsualización completa con resultado de prueba previa (Dry-Run en SQLite y Firebird)

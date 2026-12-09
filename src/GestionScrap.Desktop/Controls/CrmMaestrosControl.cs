@@ -211,9 +211,9 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
             UiHelpers.AddTextCol("Rol CRM", nameof(Cliente.RolDescripcion), 100),
             UiHelpers.AddTextCol("Giro", nameof(Cliente.Giro), 105),
             UiHelpers.AddTextCol("Ciudad", nameof(Cliente.Ciudad), 82),
-            UiHelpers.AddTextCol("Contacto", nameof(Cliente.ContactoNombre), 95),
             UiHelpers.AddTextCol("Teléfono", nameof(Cliente.Telefono), 82),
-            UiHelpers.AddTextCol("Email", nameof(Cliente.Email), 105),
+            UiHelpers.AddTextCol("Fax", nameof(Cliente.Fax), 70),
+            UiHelpers.AddTextCol("Contacto", nameof(Cliente.ContactoNombre), 95),
             UiHelpers.AddTextCol("Estado", nameof(Cliente.EstadoDescripcion), 64)
         ]);
         _dgvCrm.SelectionChanged += async (_, _) =>
@@ -617,7 +617,7 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
 
     private async Task EditCrmAsync(Cliente? existing)
     {
-        using EntidadComercialDialog dlg = new(existing);
+        using EntidadComercialDialog dlg = new(existing, showFirebirdSyncOption: _enterprise.HasFirebirdDualSync);
         if (dlg.ShowDialog(this) != DialogResult.OK || dlg.ResultEntity is null)
         {
             return;
@@ -625,9 +625,10 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
 
         await UiHelpers.RunSafeAsync(this, async () =>
         {
-            await _enterprise.SaveEntidadComercialAsync(dlg.ResultEntity);
+            (_, string syncResumen) = await _enterprise.SaveEntidadComercialConFirebirdAsync(dlg.ResultEntity, dlg.SincronizarConFirebird);
             NotifyDataChanged();
             await LoadCrmAsync();
+            NotifyStatus(syncResumen);
         }, NotifyStatus, "Guardando entidad CRM...");
     }
 

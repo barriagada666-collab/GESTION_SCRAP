@@ -464,14 +464,14 @@ public sealed partial class FirebirdSyncService
             string rutThno = ResolveTalcahuanoRut(cliente?.RutFormateado ?? pesaje.RutCliente);
             if (!string.IsNullOrWhiteSpace(rutThno))
             {
-                long hasCli = await ExecuteLongScalarWithParamAsync(conn, tx, "SELECT COUNT(*) FROM CLI_PROV WHERE TRIM(RUT) = @r", "@r", rutThno, ct).ConfigureAwait(false);
-                if (hasCli == 0)
+                await UpsertClienteInFirebirdTxAsync(conn, tx, planta, cliente ?? new Cliente
                 {
-                    await using FbCommand insC = new("INSERT INTO CLI_PROV(RUT, NOMBRE) VALUES (@r, @n)", conn, tx);
-                    insC.Parameters.AddWithValue("@r", rutThno);
-                    insC.Parameters.AddWithValue("@n", TruncateByUtf8Bytes(cliente?.RazonSocial ?? pesaje.NomCliente, 50));
-                    await insC.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-                }
+                    Rut = RutChileno.NormalizeBody(rutThno),
+                    Digito = RutChileno.ComputeDv(RutChileno.NormalizeBody(rutThno)),
+                    Nombre = pesaje.NomCliente,
+                    RazonSocial = pesaje.NomCliente,
+                    Ciudad = pesaje.CiudadCliente ?? string.Empty
+                }, updateIfExists: false, actor, ct).ConfigureAwait(false);
             }
 
             string codThno = TruncateByUtf8Bytes((producto?.Codigo ?? pesaje.CodProducto).Trim().ToUpperInvariant(), 14);
@@ -494,28 +494,14 @@ public sealed partial class FirebirdSyncService
         string rutBody = ResolveWmdbspcRutBody(cliente?.Rut ?? pesaje.RutCliente);
         if (!string.IsNullOrWhiteSpace(rutBody))
         {
-            long hasCli = await ExecuteLongScalarWithParamAsync(conn, tx, "SELECT COUNT(*) FROM DBCLIENTES WHERE TRIM(RUT) = @r", "@r", rutBody, ct).ConfigureAwait(false);
-            if (hasCli == 0)
+            await UpsertClienteInFirebirdTxAsync(conn, tx, planta, cliente ?? new Cliente
             {
-                string dv = cliente is not null && !string.IsNullOrWhiteSpace(cliente.Digito)
-                    ? cliente.Digito.Trim()[..1]
-                    : RutChileno.ComputeDv(rutBody);
-                string nomCli = string.IsNullOrWhiteSpace(cliente?.RazonSocial) ? pesaje.NomCliente : cliente.RazonSocial;
-                await using FbCommand insC = new("""
-                    INSERT INTO DBCLIENTES(RUT, DIGITO, NOMBRE, DIRECCION, GIRO, COMUNA, CIUDAD, TELEFONO, USUAING, USUAMOD)
-                    VALUES (@r, @d, @n, @dir, @gir, @com, @ciu, @tel, @us, 0)
-                    """, conn, tx);
-                insC.Parameters.AddWithValue("@r", rutBody);
-                insC.Parameters.AddWithValue("@d", TruncateByUtf8Bytes(dv, 1));
-                insC.Parameters.AddWithValue("@n", TruncateByUtf8Bytes(nomCli, 40));
-                insC.Parameters.AddWithValue("@dir", TruncateByUtf8Bytes(cliente?.Direccion, 40));
-                insC.Parameters.AddWithValue("@gir", TruncateByUtf8Bytes(cliente?.Giro, 30));
-                insC.Parameters.AddWithValue("@com", TruncateByUtf8Bytes(cliente?.Comuna, 40));
-                insC.Parameters.AddWithValue("@ciu", TruncateByUtf8Bytes(cliente?.Ciudad ?? pesaje.CiudadCliente, 20));
-                insC.Parameters.AddWithValue("@tel", TruncateByUtf8Bytes(cliente?.Telefono, 20));
-                insC.Parameters.AddWithValue("@us", fbUser);
-                await insC.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-            }
+                Rut = rutBody,
+                Digito = RutChileno.ComputeDv(rutBody),
+                Nombre = pesaje.NomCliente,
+                RazonSocial = pesaje.NomCliente,
+                Ciudad = pesaje.CiudadCliente ?? string.Empty
+            }, updateIfExists: false, actor, ct).ConfigureAwait(false);
         }
 
         string codProd = TruncateByUtf8Bytes((producto?.Codigo ?? pesaje.CodProducto).Trim().ToUpperInvariant(), 10);
@@ -531,6 +517,172 @@ public sealed partial class FirebirdSyncService
                 insP.Parameters.AddWithValue("@us", fbUser);
                 await insP.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             }
+        }
+    }
+
+    public async Task SyncClienteDirectAsync(
+        FirebirdPlantaEndpoint endpoint,
+        Cliente cliente,
+        string actor,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(endpoint);
+        ArgumentNullException.ThrowIfNull(cliente);
+        if (!await ProbeTcpAsync(endpoint.ServidorIp, endpoint.Puerto, 2500, ct).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException($"Sin respuesta TCP de Firebird en {endpoint.ServidorIp}:{endpoint.Puerto}.");
+        }
+
+        await using FbConnection conn = new(BuildConnectionString(endpoint));
+        await conn.OpenAsync(ct).ConfigureAwait(false);
+        await using FbTransaction tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct).ConfigureAwait(false);
+
+        try
+        {
+            await UpsertClienteInFirebirdTxAsync(conn, tx, endpoint.Planta, cliente, updateIfExists: true, actor, ct).ConfigureAwait(false);
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            try { await tx.RollbackAsync(ct).ConfigureAwait(false); } catch { /* Best effort */ }
+            throw;
+        }
+    }
+
+    public async Task DeleteClienteDirectIfUnusedAsync(
+        FirebirdPlantaEndpoint endpoint,
+        string rutRaw,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(endpoint);
+        if (!await ProbeTcpAsync(endpoint.ServidorIp, endpoint.Puerto, 2500, ct).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException($"Sin respuesta TCP de Firebird en {endpoint.ServidorIp}:{endpoint.Puerto}.");
+        }
+
+        await using FbConnection conn = new(BuildConnectionString(endpoint));
+        await conn.OpenAsync(ct).ConfigureAwait(false);
+        await using FbTransaction tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct).ConfigureAwait(false);
+
+        try
+        {
+            if (endpoint.Planta == Planta.Talcahuano)
+            {
+                string formatted = ResolveTalcahuanoRut(rutRaw);
+                if (string.IsNullOrWhiteSpace(formatted))
+                {
+                    await tx.RollbackAsync(ct).ConfigureAwait(false);
+                    return;
+                }
+
+                long refs = await ExecuteLongScalarWithParamAsync(conn, tx, "SELECT COUNT(*) FROM PESAJES_ITEMS WHERE TRIM(RUT) = @r", "@r", formatted, ct).ConfigureAwait(false);
+                if (refs > 0)
+                {
+                    throw new InvalidOperationException($"El cliente {formatted} tiene {refs} registro(s) en Firebird Talcahuano y no puede eliminarse.");
+                }
+
+                await using FbCommand del = new("DELETE FROM CLI_PROV WHERE TRIM(RUT) = @r", conn, tx);
+                del.Parameters.AddWithValue("@r", formatted);
+                await del.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+            else
+            {
+                string rutBody = ResolveWmdbspcRutBody(rutRaw);
+                if (string.IsNullOrWhiteSpace(rutBody))
+                {
+                    await tx.RollbackAsync(ct).ConfigureAwait(false);
+                    return;
+                }
+
+                long rP = await ExecuteLongScalarWithParamAsync(conn, tx, "SELECT COUNT(*) FROM DBPESAJES WHERE TRIM(CLIENTE) = @r", "@r", rutBody, ct).ConfigureAwait(false);
+                long rT = await ExecuteLongScalarWithParamAsync(conn, tx, "SELECT COUNT(*) FROM DBTRANSITO WHERE TRIM(CLIENTE) = @r", "@r", rutBody, ct).ConfigureAwait(false);
+                if (rP + rT > 0)
+                {
+                    throw new InvalidOperationException($"El cliente RUT {rutBody} posee {rP + rT} pesaje(s)/tránsito(s) en Firebird y no puede eliminarse.");
+                }
+
+                await using FbCommand del = new("DELETE FROM DBCLIENTES WHERE TRIM(RUT) = @r", conn, tx);
+                del.Parameters.AddWithValue("@r", rutBody);
+                await del.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            try { await tx.RollbackAsync(ct).ConfigureAwait(false); } catch { /* Best effort */ }
+            throw;
+        }
+    }
+
+    private static async Task UpsertClienteInFirebirdTxAsync(
+        FbConnection conn,
+        FbTransaction tx,
+        Planta planta,
+        Cliente cliente,
+        bool updateIfExists,
+        string actor,
+        CancellationToken ct)
+    {
+        if (planta == Planta.Talcahuano)
+        {
+            string rutThno = ResolveTalcahuanoRut(cliente.RutFormateado);
+            if (string.IsNullOrWhiteSpace(rutThno)) return;
+
+            string nomThno = TruncateByUtf8Bytes((string.IsNullOrWhiteSpace(cliente.RazonSocial) ? cliente.Nombre : cliente.RazonSocial).ToUpperInvariant(), 50);
+            long hasCli = await ExecuteLongScalarWithParamAsync(conn, tx, "SELECT COUNT(*) FROM CLI_PROV WHERE TRIM(RUT) = @r", "@r", rutThno, ct).ConfigureAwait(false);
+            if (hasCli == 0)
+            {
+                await using FbCommand insC = new("INSERT INTO CLI_PROV(RUT, NOMBRE) VALUES (@r, @n)", conn, tx);
+                insC.Parameters.AddWithValue("@r", rutThno);
+                insC.Parameters.AddWithValue("@n", nomThno);
+                await insC.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+            else if (updateIfExists)
+            {
+                await using FbCommand updC = new("UPDATE CLI_PROV SET NOMBRE = @n WHERE TRIM(RUT) = @r", conn, tx);
+                updC.Parameters.AddWithValue("@r", rutThno);
+                updC.Parameters.AddWithValue("@n", nomThno);
+                await updC.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+            return;
+        }
+
+        short fbUser = await ResolveWmdbspcUserIdTxAsync(conn, tx, actor, ct).ConfigureAwait(false);
+        string rutBody = ResolveWmdbspcRutBody(cliente.Rut);
+        if (string.IsNullOrWhiteSpace(rutBody)) return;
+
+        string dv = !string.IsNullOrWhiteSpace(cliente.Digito)
+            ? cliente.Digito.Trim()[..1]
+            : RutChileno.ComputeDv(rutBody);
+        string nomCli = (string.IsNullOrWhiteSpace(cliente.RazonSocial) ? cliente.Nombre : cliente.RazonSocial).ToUpperInvariant();
+        long hasW = await ExecuteLongScalarWithParamAsync(conn, tx, "SELECT COUNT(*) FROM DBCLIENTES WHERE TRIM(RUT) = @r", "@r", rutBody, ct).ConfigureAwait(false);
+        if (hasW == 0 || updateIfExists)
+        {
+            string sql = hasW == 0
+                ? """
+                  INSERT INTO DBCLIENTES(RUT, DIGITO, NOMBRE, DIRECCION, GIRO, COMUNA, CIUDAD, TELEFONO, FAX, CASILLA, USUAING, USUAMOD)
+                  VALUES (@r, @d, @n, @dir, @gir, @com, @ciu, @tel, @fax, @cas, @us, 0)
+                  """
+                : """
+                  UPDATE DBCLIENTES
+                     SET DIGITO = @d, NOMBRE = @n, DIRECCION = @dir, GIRO = @gir,
+                         COMUNA = @com, CIUDAD = @ciu, TELEFONO = @tel, FAX = @fax, CASILLA = @cas, USUAMOD = @us
+                   WHERE TRIM(RUT) = @r
+                  """;
+            await using FbCommand cmd = new(sql, conn, tx);
+            cmd.Parameters.AddWithValue("@r", rutBody);
+            cmd.Parameters.AddWithValue("@d", TruncateByUtf8Bytes(dv, 1));
+            cmd.Parameters.AddWithValue("@n", TruncateByUtf8Bytes(nomCli, 40));
+            cmd.Parameters.AddWithValue("@dir", TruncateByUtf8Bytes(cliente.Direccion.ToUpperInvariant(), 40));
+            cmd.Parameters.AddWithValue("@gir", TruncateByUtf8Bytes(cliente.Giro.ToUpperInvariant(), 30));
+            cmd.Parameters.AddWithValue("@com", TruncateByUtf8Bytes(cliente.Comuna.ToUpperInvariant(), 40));
+            cmd.Parameters.AddWithValue("@ciu", TruncateByUtf8Bytes(cliente.Ciudad.ToUpperInvariant(), 20));
+            cmd.Parameters.AddWithValue("@tel", TruncateByUtf8Bytes(cliente.Telefono, 20));
+            cmd.Parameters.AddWithValue("@fax", TruncateByUtf8Bytes(cliente.Fax, 20));
+            cmd.Parameters.AddWithValue("@cas", TruncateByUtf8Bytes(cliente.Casilla, 20));
+            cmd.Parameters.AddWithValue("@us", fbUser);
+            await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
     }
 

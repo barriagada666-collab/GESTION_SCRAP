@@ -53,6 +53,10 @@ public sealed class InformeResumenControl : ScrapTabControlBase
     private readonly Label _lblKpiMatTopSub;
     private readonly Label _lblKpiAnioCompVal;
     private readonly Label _lblKpiAnioCompSub;
+    private readonly Label _lblHoyRecVal;
+    private readonly Label _lblHoyMovIntVal;
+    private readonly Label _lblHoyDespVal;
+    private readonly Label _lblHoyTotVal;
     private readonly Label _lblFichaStats = new();
 
     private readonly TabControl _reportTabs = new() { Dock = DockStyle.Fill };
@@ -262,13 +266,14 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         _emptyBanner.Controls.Add(lblBannerMsg);
         _emptyBanner.Controls.Add(bannerRight);
 
-        TableLayoutPanel kpis = new() { Dock = DockStyle.Top, Height = 98, ColumnCount = 5, RowCount = 1, Padding = new Padding(0, 4, 0, 4) };
-        for (int i = 0; i < 5; i++) kpis.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
+        TableLayoutPanel kpis = UiHelpers.CreateKpiPanel(5, 102);
         kpis.Controls.Add(UiHelpers.CreateKpiCard("KG PESO NETO / AÑO ANT.", AppTheme.AccentCyan, out _lblKpiKilosVal, out _lblKpiKilosSub), 0, 0);
         kpis.Controls.Add(UiHelpers.CreateKpiCard("AVANCE SCRAP (TIPO 1)", AppTheme.AccentGold, out _lblKpiAvanceVal, out _lblKpiAvanceSub), 1, 0);
         kpis.Controls.Add(UiHelpers.CreateKpiCard("PROVEEDOR MÁS KILOS", AppTheme.AccentBlue, out _lblKpiProvTopVal, out _lblKpiProvTopSub), 2, 0);
         kpis.Controls.Add(UiHelpers.CreateKpiCard("MATERIAL MÁS KILOS", AppTheme.AccentEmerald, out _lblKpiMatTopVal, out _lblKpiMatTopSub), 3, 0);
         kpis.Controls.Add(UiHelpers.CreateKpiCard("COMPARATIVO AÑO", AppTheme.SidebarDark, out _lblKpiAnioCompVal, out _lblKpiAnioCompSub), 4, 0);
+
+        Panel todayStrip = UiHelpers.CreateTodayKpiStrip(out _lblHoyRecVal, out _lblHoyMovIntVal, out _lblHoyDespVal, out _lblHoyTotVal);
 
         Panel statsBanner = new()
         {
@@ -631,6 +636,7 @@ public sealed class InformeResumenControl : ScrapTabControlBase
 
         Controls.Add(_reportTabs);
         Controls.Add(statsBanner);
+        Controls.Add(todayStrip);
         Controls.Add(kpis);
         Controls.Add(_emptyBanner);
         Controls.Add(filterCard);
@@ -800,6 +806,8 @@ public sealed class InformeResumenControl : ScrapTabControlBase
             _lblKpiAnioCompSub.Text = string.Create(UiHelpers.EsCl, $"{sigYtd}{st.VariacionAnioYtdPct:N1}% vs {st.AnioComparativoActual - 1} ({st.KilosAnioAnteriorYtd:N0} Kg)");
             _lblKpiAnioCompSub.ForeColor = st.VariacionAnioYtdPct >= 0 ? AppTheme.AccentEmerald : AppTheme.AccentAmber;
             Tip.SetToolTip(_lblKpiAnioCompSub, _lblKpiAnioCompSub.Text);
+
+            UiHelpers.BindTodayKpiStrip(_lastDto.MovimientosHoy, _lblHoyRecVal, _lblHoyMovIntVal, _lblHoyDespVal, _lblHoyTotVal, Tip);
 
             _lblFichaStats.Text = string.Create(
                 UiHelpers.EsCl,

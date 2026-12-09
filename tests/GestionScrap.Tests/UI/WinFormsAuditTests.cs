@@ -354,6 +354,14 @@ public sealed class WinFormsAuditTests
                             Assert.True(innerTabs!.TabPages.Count >= 2);
                             Assert.Contains(GetAllControls<Label>(innerTabs.TabPages[0]), l => l.Text.Contains("Planta", StringComparison.OrdinalIgnoreCase));
                             Assert.NotNull(FindChild<ComboBox>(innerTabs.TabPages[0]));
+                            Assert.Contains(GetAllControls<Label>(resumenCtrl), l => l.Text.Contains("N° TICKETS HOY", StringComparison.OrdinalIgnoreCase));
+                            Assert.Contains(GetAllControls<Label>(resumenCtrl), l => l.Text.Contains("MOV. INTERNO", StringComparison.OrdinalIgnoreCase));
+                            Assert.Contains(GetAllControls<Label>(resumenCtrl), l => l.Text.Contains("DESPACHO", StringComparison.OrdinalIgnoreCase));
+                        }
+
+                        if (tab is CentroInformesEnterpriseControl or OperacionesPesajesErpControl)
+                        {
+                            Assert.Contains(GetAllControls<Label>(tab), l => l.Text.Contains("N° TICKETS HOY", StringComparison.OrdinalIgnoreCase));
                         }
                     }
                 }
@@ -398,6 +406,7 @@ public sealed class WinFormsAuditTests
                     new MoverNodoDialog(nodes[^1], nodes),
                     new ExportacionPersonalizadaDialog("Informe Personalizado", 2, ["KPIs y Estadísticas", "Segmentación"]),
                     new EntidadComercialDialog(),
+                    new EntidadComercialDialog(null, true),
                     new MaterialEditorDialog(["SCRAP PESQUERA", "GENERAL"]),
                     new VehiculoEditorDialog(ents),
                     new TipoPesajeConfigDialog(),

@@ -1454,4 +1454,56 @@ public static class BusinessRules
 
         return false;
     }
+
+    /// <summary>
+    /// Calcula el conteo de tickets/pesajes activos emitidos en <paramref name="fecha"/>
+    /// clasificados por Recepción, Movimiento Interno y Despacho (retorna 0 cuando no hay registros).
+    /// </summary>
+    public static MovimientosHoyKpiDto ComputeMovimientosHoyKpi(
+        IEnumerable<Pesaje> pesajes,
+        DateOnly fecha,
+        Planta? planta = null)
+    {
+        ArgumentNullException.ThrowIfNull(pesajes);
+        int recepcion = 0;
+        int movInterno = 0;
+        int despacho = 0;
+        int pendientes = 0;
+        int total = 0;
+
+        foreach (Pesaje p in pesajes)
+        {
+            if (p.Estado == EstadoPesaje.Anulado || p.FechaIngreso != fecha)
+            {
+                continue;
+            }
+
+            if (planta.HasValue && p.Planta != planta.Value)
+            {
+                continue;
+            }
+
+            total++;
+            if (p.Estado == EstadoPesaje.PendienteSegundaMedicion)
+            {
+                pendientes++;
+            }
+
+            switch (p.TipoPesaje)
+            {
+                case TipoPesaje.MovimientoInterno:
+                    movInterno++;
+                    break;
+                case TipoPesaje.DespachoCarga or TipoPesaje.Salida or TipoPesaje.Carga:
+                    despacho++;
+                    break;
+                default:
+                    recepcion++;
+                    break;
+            }
+        }
+
+        string scopeLabel = planta.HasValue ? planta.Value.ToShortTitle() : "Todas las Plantas";
+        return new MovimientosHoyKpiDto(fecha, recepcion, movInterno, despacho, pendientes, total, scopeLabel);
+    }
 }

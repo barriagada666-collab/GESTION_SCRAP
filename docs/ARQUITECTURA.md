@@ -1,8 +1,8 @@
-# Arquitectura Técnica · Gestión de Scrap v6.6.0 (.NET 10)
+# Arquitectura Técnica · Gestión de Scrap v6.7.0 (.NET 10)
 
 ## 1. Visión General
 
-**Gestión de Scrap v6.6.0** implementa una arquitectura limpia de cuatro capas sobre **.NET 10 (`net10.0` / `net10.0-windows`)**, consolidando junto al subproyecto paralelo [FirebirdTicketsDirecto v1.2.0](../subprojects/GESTION_TICKETS_FIREBIRD/README.md) la operación integral de scrap, pesajes e informes corporativos.
+**Gestión de Scrap v6.7.0** implementa una arquitectura limpia de cuatro capas sobre **.NET 10 (`net10.0` / `net10.0-windows`)**, consolidando junto al subproyecto paralelo [FirebirdTicketsDirecto v1.3.0](../subprojects/GESTION_TICKETS_FIREBIRD/README.md) la operación integral de scrap, pesajes, CRM sincronizado y reportes corporativos.
 
 ```text
 +-----------------------------------------------------------------------------+
@@ -34,9 +34,9 @@
 ## 2. Capas y Responsabilidades
 
 ### 2.1 `GestionScrap.Domain` (`net10.0`, cero dependencias externas)
-- **Entidades:** `Pesaje` (extendido con `FolioCodigo`, `UnidadMedida`, `Estado`, `OperacionId`, `VehiculoId`, `PrimeraMedicionKg/Utc`, `SegundaMedicionKg/Utc`, `PesoEsperadoKg`, `AjusteManualAutorizado`), `TicketPesajePdfModel`, `TicketDisplayOptions`, `FirebirdFolioSnapshot`, `FirebirdDryRunResult`, `FirebirdPesajeSyncResult`, `Cliente` (CRM unificado `EsCliente`/`EsProveedor`/`RutNormalizado`), `Producto` (catálogo extendido con `ToleranciaDiferenciaPct` y `Activo`), `Vehiculo`, `TipoPesajeConfig`, `OperacionComercial`, `InventarioMovimiento`, `InventarioExistencia`, `PesajeHistorialCambio`, `DocumentoAsociado`, `MaterialGroupNode`, `PerfilUsuario`, `Usuario`, `AuditLogEntry`, `ImportacionHistorial`.
+- **Entidades:** `Pesaje` (extendido con `FolioCodigo`, `UnidadMedida`, `Estado`, `OperacionId`, `VehiculoId`, `PrimeraMedicionKg/Utc`, `SegundaMedicionKg/Utc`, `PesoEsperadoKg`, `AjusteManualAutorizado`), `TicketPesajePdfModel`, `TicketDisplayOptions`, `FirebirdFolioSnapshot`, `FirebirdDryRunResult`, `FirebirdPesajeSyncResult`, `Cliente` (CRM unificado con `EsCliente`, `EsProveedor`, `RutNormalizado`, `Fax`, `Casilla`), `Producto` (catálogo extendido con `ToleranciaDiferenciaPct` y `Activo`), `Vehiculo`, `TipoPesajeConfig`, `OperacionComercial`, `InventarioMovimiento`, `InventarioExistencia`, `PesajeHistorialCambio`, `DocumentoAsociado`, `MaterialGroupNode`, `PerfilUsuario`, `Usuario`, `AuditLogEntry`, `ImportacionHistorial`.
 - **Objetos de Valor:** `RutChileno` (`Clean`, `NormalizeBody`, `Matches` con verificación estricta de DV, `ComputeDv`, `ValidateAndFormat`) y `PatenteChilena` (`Normalize` sin guiones colgantes, `IsValidFormat`, `FormatDisplay`, `MatchesExact`, `MatchesPartial`).
-- **Contratos:** `IScrapRepository` (con `SearchPesajesByFolioAsync`), `IEnterpriseRepository` (con `IsFolioAvailableAsync`, `DryRunPesajeWithInventoryRollbackAsync`, sobrecargas `beforeCommitAsync` en `SavePesajeIndustrialAsync` / `SavePesajeWithInventoryAtomicAsync`, consultas dirigidas), `IFirebirdSyncService` (con `GetRemoteFolioSnapshotAsync`, `DryRunPesajeSyncAsync` y `SyncPesajeAsync`), `IAppSettingsStore`, `IExcelExportService`, `IPdfTicketExportService`, `IMdbMigrationService`, `IAuthService`, `IAppLogger`.
+- **Contratos:** `IScrapRepository` (con `SearchPesajesByFolioAsync`), `IEnterpriseRepository` (con `IsFolioAvailableAsync`, `DryRunPesajeWithInventoryRollbackAsync`, sobrecargas `beforeCommitAsync` en `SavePesajeIndustrialAsync` / `SavePesajeWithInventoryAtomicAsync`, consultas dirigidas), `IFirebirdSyncService` (con `GetRemoteFolioSnapshotAsync`, `DryRunPesajeSyncAsync`, `SyncPesajeAsync`, `SyncClienteDirectAsync` y `DeleteClienteDirectIfUnusedAsync`), `IAppSettingsStore`, `IExcelExportService`, `IPdfTicketExportService`, `IMdbMigrationService`, `IAuthService`, `IAppLogger`.
 
 ### 2.2 `GestionScrap.Application` (`net10.0`)
 - **`WeighingRules`:** Reglas puras deterministas de cálculo `Neto = Bruto - Tara` (incluyendo rechazo de mediciones idénticas en flujo de 2 pasos), validación de consistencia de unidades (`KG`/`TON`), bloqueo de sobrescritura manual sin autorización, evaluación precisa (sin redondeo prematuro y finita) de tolerancias y determinación del signo de impacto en inventario.

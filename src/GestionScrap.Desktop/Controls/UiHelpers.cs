@@ -298,14 +298,139 @@ public static class UiHelpers
         }
     }
 
+    public static TableLayoutPanel CreateKpiPanel(int columnCount, int height = 102, Padding? padding = null)
+    {
+        TableLayoutPanel kpis = new()
+        {
+            Dock = DockStyle.Top,
+            Height = height,
+            ColumnCount = columnCount,
+            RowCount = 1,
+            Padding = padding ?? new Padding(0, 4, 0, 4)
+        };
+        float colPct = 100F / Math.Max(1, columnCount);
+        for (int i = 0; i < columnCount; i++)
+        {
+            kpis.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, colPct));
+        }
+        kpis.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        return kpis;
+    }
+
+    public static Panel CreateTodayKpiStrip(
+        out Label lblHoyRecepcion,
+        out Label lblHoyMovInterno,
+        out Label lblHoyDespacho,
+        out Label lblHoyTotal)
+    {
+        Panel wrap = new()
+        {
+            Dock = DockStyle.Top,
+            Height = 58,
+            BackColor = AppTheme.CanvasLight,
+            Padding = new Padding(0, 2, 0, 4)
+        };
+        TableLayoutPanel cards = new() { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1 };
+        for (int i = 0; i < 4; i++)
+        {
+            cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+        }
+        cards.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        cards.Controls.Add(CreateCompactKpiCard("N° TICKETS HOY · RECEPCIÓN", AppTheme.AccentEmerald, out lblHoyRecepcion), 0, 0);
+        cards.Controls.Add(CreateCompactKpiCard("N° HOY · MOV. INTERNO", AppTheme.AccentCyan, out lblHoyMovInterno), 1, 0);
+        cards.Controls.Add(CreateCompactKpiCard("N° HOY · DESPACHO", AppTheme.AccentGold, out lblHoyDespacho), 2, 0);
+        cards.Controls.Add(CreateCompactKpiCard("TOTAL ACTIVOS HOY", AppTheme.AccentBlue, out lblHoyTotal), 3, 0);
+
+        wrap.Controls.Add(cards);
+        return wrap;
+    }
+
+    private static Panel CreateCompactKpiCard(string title, Color accentColor, out Label valueLabel)
+    {
+        Panel card = new()
+        {
+            Dock = DockStyle.Fill,
+            BackColor = AppTheme.CardSurface,
+            Margin = new Padding(4, 1, 4, 1),
+            Padding = new Padding(10, 4, 10, 4),
+            BorderStyle = BorderStyle.FixedSingle
+        };
+
+        Panel bar = new() { Dock = DockStyle.Left, Width = 4, BackColor = accentColor };
+        Panel body = new() { Dock = DockStyle.Fill, Padding = new Padding(8, 0, 0, 0) };
+
+        Label lblTitle = new()
+        {
+            Text = title,
+            Font = new Font("Segoe UI", 7.4F, FontStyle.Bold),
+            ForeColor = AppTheme.TextSecondary,
+            UseMnemonic = false,
+            AutoEllipsis = true,
+            Dock = DockStyle.Top,
+            Height = 16
+        };
+
+        valueLabel = new Label
+        {
+            Text = "0",
+            Font = new Font("Segoe UI", 10.5F, FontStyle.Bold),
+            ForeColor = accentColor,
+            UseMnemonic = false,
+            AutoEllipsis = true,
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft
+        };
+
+        body.Controls.Add(valueLabel);
+        body.Controls.Add(lblTitle);
+        card.Controls.Add(body);
+        card.Controls.Add(bar);
+        return card;
+    }
+
+    public static void BindTodayKpiStrip(
+        GestionScrap.Application.DTOs.MovimientosHoyKpiDto? hoy,
+        Label lblHoyRecepcion,
+        Label lblHoyMovInterno,
+        Label lblHoyDespacho,
+        Label lblHoyTotal,
+        ToolTip? tip = null)
+    {
+        if (hoy is null)
+        {
+            lblHoyRecepcion.Text = "0";
+            lblHoyMovInterno.Text = "0";
+            lblHoyDespacho.Text = "0";
+            lblHoyTotal.Text = "0";
+            return;
+        }
+
+        lblHoyRecepcion.Text = string.Create(EsCl, $"{hoy.RecepcionHoyCount:N0} ticket(s)");
+        lblHoyMovInterno.Text = string.Create(EsCl, $"{hoy.MovimientoInternoHoyCount:N0} ticket(s)");
+        lblHoyDespacho.Text = string.Create(EsCl, $"{hoy.DespachoHoyCount:N0} ticket(s)");
+        string pend = hoy.PendienteSegundaMedicionHoyCount > 0 ? $" ({hoy.PendienteSegundaMedicionHoyCount:N0} pend.)" : string.Empty;
+        lblHoyTotal.Text = string.Create(EsCl, $"{hoy.TotalActivosHoyCount:N0} · {hoy.AlcancePlantaLabel}{pend}");
+
+        if (tip is not null)
+        {
+            string info = $"Fecha {hoy.Fecha:dd/MM/yyyy} · Alcance: {hoy.AlcancePlantaLabel}";
+            tip.SetToolTip(lblHoyRecepcion, $"Recepciones activas hoy ({info})");
+            tip.SetToolTip(lblHoyMovInterno, $"Movimientos internos activos hoy ({info})");
+            tip.SetToolTip(lblHoyDespacho, $"Despachos activos hoy ({info})");
+            tip.SetToolTip(lblHoyTotal, $"Total movimientos activos hoy ({info})");
+        }
+    }
+
     public static Panel CreateKpiCard(string title, Color accentColor, out Label valueLabel, out Label subtitleLabel)
     {
         Panel card = new()
         {
             Dock = DockStyle.Fill,
             BackColor = AppTheme.CardSurface,
+            MinimumSize = new Size(120, 84),
             Margin = new Padding(4, 3, 4, 3),
-            Padding = new Padding(12, 8, 12, 8),
+            Padding = new Padding(12, 6, 12, 6),
             BorderStyle = BorderStyle.FixedSingle
         };
 

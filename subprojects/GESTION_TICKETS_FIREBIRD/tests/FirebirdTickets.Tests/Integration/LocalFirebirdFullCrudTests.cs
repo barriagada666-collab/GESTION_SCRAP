@@ -106,6 +106,51 @@ public sealed class LocalFirebirdFullCrudTests
             // 8. Quick search & filter checks
             IReadOnlyList<TicketPesajeRecord> search = await _repo.SearchTicketsAsync(ep, new TicketFilterCriteria { SearchText = "2741", MaxRows = 50 });
             Assert.Single(search);
+
+            // 9. Daily Movement KPI counts for today (Recepcion, Movimiento Interno, Despacho)
+            DateOnly hoy = DateOnly.FromDateTime(DateTime.Today);
+            TicketDraftInput hoyRec = TicketTemplateCloner.BuildBlankDraft(2743, catalogs, false);
+            hoyRec.Patente = "BBBB11"; hoyRec.TipoPesajeCodigo = 1; hoyRec.CodigoProducto = "5300000009"; hoyRec.NombreProducto = "SCRAP MIX SUPERMERCADO";
+            hoyRec.FechaIngreso = hoy; hoyRec.FechaSalida = hoy;
+            hoyRec.PesoBrutoKg = 10000; hoyRec.PesoTaraKg = 4000; hoyRec.PesoNetoKg = 6000;
+            await _repo.SaveTicketAsync(ep, hoyRec);
+
+            TicketDraftInput hoyDesp = TicketTemplateCloner.BuildBlankDraft(2744, catalogs, false);
+            hoyDesp.Patente = "CCCC22"; hoyDesp.TipoPesajeCodigo = 2; hoyDesp.CodigoProducto = "5300000009"; hoyDesp.NombreProducto = "SCRAP MIX SUPERMERCADO";
+            hoyDesp.FechaIngreso = hoy; hoyDesp.FechaSalida = hoy;
+            hoyDesp.PesoBrutoKg = 11000; hoyDesp.PesoTaraKg = 5000; hoyDesp.PesoNetoKg = 6000;
+            await _repo.SaveTicketAsync(ep, hoyDesp);
+
+            TicketDraftInput hoyMov = TicketTemplateCloner.BuildBlankDraft(2745, catalogs, false);
+            hoyMov.Patente = "DDDD33"; hoyMov.TipoPesajeCodigo = 3; hoyMov.CodigoProducto = "5300000009"; hoyMov.NombreProducto = "SCRAP MIX SUPERMERCADO";
+            hoyMov.FechaIngreso = hoy; hoyMov.FechaSalida = hoy;
+            hoyMov.PesoBrutoKg = 9000; hoyMov.PesoTaraKg = 4000; hoyMov.PesoNetoKg = 5000;
+            await _repo.SaveTicketAsync(ep, hoyMov);
+
+            DailyTicketKpiSummary kpiHoy = await _repo.GetDailyKpiSummaryAsync(ep, hoy);
+            Assert.True(kpiHoy.HoyRecepcionCount >= 1);
+            Assert.True(kpiHoy.HoyDespachoCount >= 1);
+            Assert.True(kpiHoy.HoyMovimientoInternoCount >= 1);
+
+            // 10. Full DBCLIENTES CRUD (Create -> Read -> Update -> Block Delete if used -> Delete clean)
+            CatalogClienteItem nuevoCli = await _repo.UpsertClienteAsync(ep, new CatalogClienteItem(
+                "76218764", "7", "76218764-7", "TRANSPORTES PRUEBA CRUD SPA",
+                "AV. INDUSTRIAL 1234", "PLACILLA", "RECICLAJE INDUSTRIAL", "PLACILLA",
+                "+56 32 2550000", "+56 32 2550001", "CASILLA 99"), operatorId: 14, createOnly: true);
+            Assert.Equal("76218764-7", nuevoCli.RutCompleto);
+            Assert.Equal("RECICLAJE INDUSTRIAL", nuevoCli.Giro);
+            Assert.Equal("+56 32 2550001", nuevoCli.Fax);
+
+            CatalogClienteItem updCli = await _repo.UpsertClienteAsync(ep, nuevoCli with { Ciudad = "VALPARAISO", Telefono = "+56 32 2999999" }, operatorId: 14);
+            Assert.Equal("VALPARAISO", updCli.Ciudad);
+            Assert.Single(await _repo.GetClientesAsync(ep, "76218764"));
+
+            // Client referenced by existing ticket 2740 MUST be blocked from delete
+            await Assert.ThrowsAsync<InvalidOperationException>(() => _repo.DeleteClienteAsync(ep, "89201400"));
+
+            // Unreferenced new client CAN be deleted cleanly
+            await _repo.DeleteClienteAsync(ep, "76218764");
+            Assert.Empty(await _repo.GetClientesAsync(ep, "76218764"));
         }
         finally
         {
@@ -197,7 +242,7 @@ public sealed class LocalFirebirdFullCrudTests
         string[] ddl =
         [
             "CREATE TABLE DBBASCULAS (BASCULA SMALLINT, DESCRIP VARCHAR(25), FLPESAJEMOP INTEGER, NROINST VARCHAR(10), RUT VARCHAR(12), NOMBRE VARCHAR(30), DIRECCION VARCHAR(30), FOLIO INTEGER, USUAING SMALLINT, USUAMOD SMALLINT)",
-            "CREATE TABLE DBCLIENTES (RUT VARCHAR(10), DIGITO VARCHAR(1), NOMBRE VARCHAR(40), DIRECCION VARCHAR(40), GIRO VARCHAR(30), COMUNA VARCHAR(40), CIUDAD VARCHAR(20), TELEFONO VARCHAR(20), USUAING SMALLINT, USUAMOD SMALLINT)",
+            "CREATE TABLE DBCLIENTES (RUT VARCHAR(10), DIGITO VARCHAR(1), NOMBRE VARCHAR(40), DIRECCION VARCHAR(40), GIRO VARCHAR(30), COMUNA VARCHAR(40), CIUDAD VARCHAR(20), TELEFONO VARCHAR(20), FAX VARCHAR(20), CASILLA VARCHAR(20), USUAING SMALLINT, USUAMOD SMALLINT)",
             "CREATE TABLE DBPRODUCTOS (PRODUCTO VARCHAR(10), DESCRIP VARCHAR(40), USUAING SMALLINT, USUAMOD SMALLINT)",
             "CREATE TABLE DBTRANSP (TRANSP VARCHAR(10), DIGITO VARCHAR(1), NOMBRE VARCHAR(35), DIRECCION VARCHAR(35), CIUDAD VARCHAR(20), TELEFONO VARCHAR(20), USUAING SMALLINT, USUAMOD SMALLINT)",
             "CREATE TABLE DBCHOFERES (CHOFER VARCHAR(12), DIGITO VARCHAR(1), NOMBRE VARCHAR(35), USUAING SMALLINT, USUAMOD SMALLINT)",
@@ -229,7 +274,7 @@ public sealed class LocalFirebirdFullCrudTests
                 SAVEDTOSERVER VARCHAR(1), USUAING SMALLINT, TRASPASO VARCHAR(1))
             """,
             "INSERT INTO DBBASCULAS VALUES (1, 'BASCULA 1', 1, '1', '1', 'CAMBIASO HNOS S.A.C', 'VIRGINIA BRAVO 655 BOD. VICKY', 2741, 14, 14)",
-            "INSERT INTO DBCLIENTES VALUES ('89201400', '5', 'ENV. IMPRESOS CORDILLERA SPA', 'DIR', 'GIRO', 'COMUNA', 'SANTIAGO', '0', 14, 0)",
+            "INSERT INTO DBCLIENTES VALUES ('89201400', '5', 'ENV. IMPRESOS CORDILLERA SPA', 'DIR', 'GIRO', 'COMUNA', 'SANTIAGO', '0', '', '', 14, 0)",
             "INSERT INTO DBPRODUCTOS VALUES ('5300000009', 'SCRAP MIX SUPERMERCADO', 14, 0)",
             "INSERT INTO DBTRANSP VALUES ('17050099', '1', 'CRISTOFER MARTINEZ', '', '', '', 14, 0)",
             "INSERT INTO DBORIGEN VALUES ('1', 'BOD. VICKY')",

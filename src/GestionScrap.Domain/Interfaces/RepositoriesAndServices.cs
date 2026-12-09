@@ -131,6 +131,17 @@ public interface IFirebirdSyncService
         FirebirdWriteOperation operation,
         string actor,
         CancellationToken ct = default);
+
+    Task SyncClienteDirectAsync(
+        FirebirdPlantaEndpoint endpoint,
+        Cliente cliente,
+        string actor,
+        CancellationToken ct = default);
+
+    Task DeleteClienteDirectIfUnusedAsync(
+        FirebirdPlantaEndpoint endpoint,
+        string rutRaw,
+        CancellationToken ct = default);
 }
 
 public interface IExcelExportService

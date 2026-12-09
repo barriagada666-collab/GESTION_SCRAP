@@ -57,6 +57,10 @@ public sealed class WinFormsAuditTests
                 using QuickCatalogDialog catDlg = new(fakeRepo, EndpointConfigStore.CreateDefaultEndpoints()[0], isCliente: true);
                 ForceLayoutRecursive(catDlg);
                 AssertValidControlsRecursive(catDlg, "QuickCatalogDialog");
+
+                using ClientesCrudDialog cliDlg = new(fakeRepo, EndpointConfigStore.CreateDefaultEndpoints()[0], 14);
+                ForceLayoutRecursive(cliDlg);
+                AssertValidControlsRecursive(cliDlg, "ClientesCrudDialog");
             }
             finally
             {
@@ -84,6 +88,7 @@ public sealed class WinFormsAuditTests
             try
             {
                 int loadedRows = -1;
+                List<(string Text, int Height)> kpiSnapshots = [];
                 using (MainForm form = new(fakeRepo, store))
                 {
                     form.StartPosition = FormStartPosition.Manual;
@@ -98,6 +103,9 @@ public sealed class WinFormsAuditTests
                         closer.Stop();
                         List<DataGridView> grids = GetAllControls<DataGridView>(form);
                         loadedRows = grids.Count == 1 ? grids[0].Rows.Count : -1;
+                        kpiSnapshots = [.. GetAllControls<Label>(form)
+                            .Where(l => l.Dock == DockStyle.Fill && l.Parent is Panel card && card.Name == "KpiCardPanel")
+                            .Select(l => (l.Text, l.Height))];
                         step = "main.close";
                         form.Close();
                     };
@@ -144,6 +152,12 @@ public sealed class WinFormsAuditTests
                 }
 
                 Assert.True(loadedRows >= 1, $"Se esperaba al menos 1 ticket cargado en grilla real; encontrado: {loadedRows}");
+                Assert.True(kpiSnapshots.Count >= 8, $"Se esperaban 8 tarjetas KPI en MainForm; encontradas: {kpiSnapshots.Count}");
+                Assert.All(kpiSnapshots, k =>
+                {
+                    Assert.False(string.IsNullOrWhiteSpace(k.Text) || k.Text == "—", $"KPI sin valor cargado: '{k.Text}'");
+                    Assert.True(k.Height >= 18, $"KPI demasiado bajo / colapsado ({k.Height}px): '{k.Text}'");
+                });
                 Assert.True(dryRunPassed, "DryRunConfirmDialog no completó RunProbeAsync dentro del bucle WinForms real.");
             }
             finally
@@ -165,7 +179,7 @@ public sealed class WinFormsAuditTests
         Assert.Contains("FirebirdTickets.Desktop.Assets.app_icon.ico", names);
         Assert.Contains("FirebirdTickets.Desktop.Assets.app_logo.png", names);
         Assert.Contains("FirebirdTickets.Desktop.Assets.cambiaso_wordmark.png", names);
-        Assert.Equal("1.2.0.0", asm.GetName().Version?.ToString());
+        Assert.Equal("1.3.0.0", asm.GetName().Version?.ToString());
     }
 
     private static void RunInSta(Action action, int timeoutSeconds = 20, Func<string>? stepProvider = null)
@@ -292,6 +306,9 @@ public sealed class WinFormsAuditTests
         public Task<FolioSnapshot> GetFolioSnapshotAsync(FirebirdEndpointConfig endpoint, CancellationToken ct = default) =>
             Task.FromResult(new FolioSnapshot(true, endpoint.EndpointSummary, "WMDBSPC.GDB", 2740, 0, 2778, 2778, "Simulado OK"));
 
+        public Task<DailyTicketKpiSummary> GetDailyKpiSummaryAsync(FirebirdEndpointConfig endpoint, DateOnly fecha, CancellationToken ct = default) =>
+            Task.FromResult(new DailyTicketKpiSummary(fecha, 2, 1, 1, 0, 0, 4));
+
         public Task<PlantCatalogBundle> LoadCatalogBundleAsync(FirebirdEndpointConfig endpoint, CancellationToken ct = default) =>
             Task.FromResult(new PlantCatalogBundle
             {
@@ -301,6 +318,15 @@ public sealed class WinFormsAuditTests
                 Transportistas = [new("17050099", "CRISTOFER MARTINEZ")],
                 Usuarios = [new(14, "14", "CARLOS VALDIVIA", "SUPERVISOR")]
             });
+
+        public Task<IReadOnlyList<CatalogClienteItem>> GetClientesAsync(FirebirdEndpointConfig endpoint, string? search = null, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<CatalogClienteItem>>([new("89201400", "5", "89201400-5", "ENV. IMPRESOS CORDILLERA SPA", "AV. INDUSTRIAL 100", "SANTIAGO", "ENVASES", "PUDAHUEL", "225551111", "225551112", "CAS 10", 14, 14, "CARLOS VALDIVIA", "CARLOS VALDIVIA")]);
+
+        public Task<CatalogClienteItem> UpsertClienteAsync(FirebirdEndpointConfig endpoint, CatalogClienteItem cliente, short operatorId, bool createOnly = false, CancellationToken ct = default) =>
+            Task.FromResult(cliente);
+
+        public Task DeleteClienteAsync(FirebirdEndpointConfig endpoint, string rutRaw, CancellationToken ct = default) =>
+            Task.CompletedTask;
 
         public Task<IReadOnlyList<TicketPesajeRecord>> SearchTicketsAsync(FirebirdEndpointConfig endpoint, TicketFilterCriteria filter, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<TicketPesajeRecord>>([SeededTicket]);

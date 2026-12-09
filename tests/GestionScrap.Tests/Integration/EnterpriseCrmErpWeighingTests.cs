@@ -1018,6 +1018,53 @@ public sealed class EnterpriseCrmErpWeighingTests : IDisposable
         Assert.Equal(20000, finish2Step.Pesaje.PesoNeto);
         Assert.Equal(FirebirdWriteOperation.CompletePendingTwoStep, fakeFb.LastOperation);
         Assert.NotEmpty(await scrap.GetAuditLogsAsync(accion: "FIREBIRD_SYNC_PESAJE"));
+
+        // 6. CRM Cliente con Fax/Casilla + Sync Firebird + KPIs de movimientos HOY
+        (Cliente cliSaved, string cliMsg) = await ent.SaveEntidadComercialConFirebirdAsync(new Cliente
+        {
+            Rut = "77987654",
+            Digito = RutChileno.ComputeDv("77987654"),
+            Nombre = "RECICLADOS DEL SUR SPA",
+            RazonSocial = "RECICLADOS DEL SUR SPA",
+            Giro = "RECICLAJE INDUSTRIAL",
+            Direccion = "RUTA 68 KM 12",
+            Comuna = "PLACILLA",
+            Ciudad = "VALPARAISO",
+            Telefono = "+56 32 2112233",
+            Fax = "+56 32 2112234",
+            Casilla = "CASILLA 404",
+            EsCliente = true,
+            EsProveedor = true,
+            PlantaAsociada = Planta.Santiago
+        }, sincronizarFirebird: true);
+        Assert.Contains("Firebird", cliMsg, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("+56 32 2112234", cliSaved.Fax);
+        Assert.Equal("CASILLA 404", cliSaved.Casilla);
+        Assert.Single(fakeFb.SyncedClientes);
+        Cliente? cliReloaded = await repo.GetEntidadByRutAsync("77987654");
+        Assert.NotNull(cliReloaded);
+        Assert.Equal("CASILLA 404", cliReloaded!.Casilla);
+
+        DateOnly hoy = DateOnly.FromDateTime(DateTime.Today);
+        MovimientosHoyKpiDto emptyHoy = BusinessRules.ComputeMovimientosHoyKpi(await repo.GetPesajesAsync(), new DateOnly(2099, 1, 1));
+        Assert.Equal(0, emptyHoy.TotalActivosHoyCount);
+        Assert.Equal(0, emptyHoy.RecepcionHoyCount);
+        Assert.Equal(0, emptyHoy.MovimientoInternoHoyCount);
+        Assert.Equal(0, emptyHoy.DespachoHoyCount);
+
+        Pesaje[] hoySamples =
+        [
+            new() { Id = 101, Folio = 9001, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.RecepcionCarga, Estado = EstadoPesaje.Confirmado, FechaIngreso = hoy },
+            new() { Id = 102, Folio = 9002, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.RecepcionCarga, Estado = EstadoPesaje.Confirmado, FechaIngreso = hoy },
+            new() { Id = 103, Folio = 9003, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.MovimientoInterno, Estado = EstadoPesaje.Confirmado, FechaIngreso = hoy },
+            new() { Id = 104, Folio = 9004, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.DespachoCarga, Estado = EstadoPesaje.Confirmado, FechaIngreso = hoy },
+            new() { Id = 105, Folio = 9005, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.DespachoCarga, Estado = EstadoPesaje.Anulado, FechaIngreso = hoy }
+        ];
+        MovimientosHoyKpiDto hoyKpi = BusinessRules.ComputeMovimientosHoyKpi(hoySamples, hoy, Planta.Santiago);
+        Assert.Equal(2, hoyKpi.RecepcionHoyCount);
+        Assert.Equal(1, hoyKpi.MovimientoInternoHoyCount);
+        Assert.Equal(1, hoyKpi.DespachoHoyCount);
+        Assert.Equal(4, hoyKpi.TotalActivosHoyCount);
     }
 
     private sealed class FakeFirebirdSyncService(FirebirdExtractPackage package) : IFirebirdSyncService
@@ -1119,6 +1166,17 @@ public sealed class EnterpriseCrmErpWeighingTests : IDisposable
             string tbl = operation == FirebirdWriteOperation.CreatePendingTwoStep ? "DBTRANSITO" : "DBPESAJES";
             return Task.FromResult(new FirebirdPesajeSyncResult(true, true, false, pesaje.Folio, nextAfter, tbl, $"Fake Sync {tbl} Folio {pesaje.Folio}"));
         }
+
+        public List<Cliente> SyncedClientes { get; } = [];
+
+        public Task SyncClienteDirectAsync(FirebirdPlantaEndpoint endpoint, Cliente cliente, string actor, CancellationToken ct = default)
+        {
+            SyncedClientes.Add(cliente);
+            return Task.CompletedTask;
+        }
+
+        public Task DeleteClienteDirectIfUnusedAsync(FirebirdPlantaEndpoint endpoint, string rutRaw, CancellationToken ct = default) =>
+            Task.CompletedTask;
     }
 
     private sealed class FakeMdbMigrationService(MdbExtractPackage package) : IMdbMigrationService

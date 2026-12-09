@@ -31,6 +31,152 @@ public sealed partial class FirebirdTicketRepository
         return bundle;
     }
 
+    public async Task<DailyTicketKpiSummary> GetDailyKpiSummaryAsync(
+        FirebirdEndpointConfig endpoint,
+        DateOnly fecha,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(endpoint);
+        bool tcpOk = await ProbeTcpAsync(endpoint.ServidorIp, endpoint.Puerto, 2500, ct).ConfigureAwait(false);
+        if (!tcpOk)
+        {
+            return new DailyTicketKpiSummary(fecha, 0, 0, 0, 0, 0, 0);
+        }
+
+        await using FbConnection conn = new(BuildConnectionString(endpoint));
+        await conn.OpenAsync(ct).ConfigureAwait(false);
+        await using FbTransaction tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct).ConfigureAwait(false);
+
+        DateTime d1 = fecha.ToDateTime(TimeOnly.MinValue);
+        DateTime d2 = fecha.AddDays(1).ToDateTime(TimeOnly.MinValue);
+
+        int rec = 0;
+        int mov = 0;
+        int desp = 0;
+        int trans = 0;
+        int anul = 0;
+
+        if (endpoint.SchemaKind == FirebirdSchemaKind.Pwarehouse)
+        {
+            await using (FbCommand cmd = new("SELECT COALESCE(TRIM(TIPO), 'R'), COALESCE(ESTADO, 1), COUNT(*) FROM PESAJES WHERE FECHA >= @d1 AND FECHA < @d2 GROUP BY 1, 2", conn, tx))
+            {
+                cmd.Parameters.AddWithValue("@d1", d1);
+                cmd.Parameters.AddWithValue("@d2", d2);
+                await using FbDataReader rd = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                while (await rd.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    string tipoRaw = rd.IsDBNull(0) ? "R" : rd.GetString(0).Trim().ToUpperInvariant();
+                    int est = rd.IsDBNull(1) ? 1 : Convert.ToInt32(rd.GetValue(1), CultureInfo.InvariantCulture);
+                    int cnt = rd.IsDBNull(2) ? 0 : Convert.ToInt32(rd.GetValue(2), CultureInfo.InvariantCulture);
+
+                    if (est == 9)
+                    {
+                        anul += cnt;
+                        continue;
+                    }
+
+                    if (tipoRaw is "D" or "2" or "S")
+                    {
+                        desp += cnt;
+                    }
+                    else if (tipoRaw is "I" or "M" or "3" or "T")
+                    {
+                        mov += cnt;
+                    }
+                    else
+                    {
+                        rec += cnt;
+                    }
+                }
+            }
+
+            trans = checked((int)await ExecuteLongScalarAsync(conn, tx, "SELECT COUNT(*) FROM PESAJES WHERE COALESCE(ESTADO, 1) = 0", ct).ConfigureAwait(false));
+        }
+        else
+        {
+            await using (FbCommand cmd = new("SELECT COALESCE(TPESAJE, 1), COALESCE(ANULADO, '0'), COUNT(*) FROM DBPESAJES WHERE FECHAING >= @d1 AND FECHAING < @d2 GROUP BY 1, 2", conn, tx))
+            {
+                cmd.Parameters.AddWithValue("@d1", d1);
+                cmd.Parameters.AddWithValue("@d2", d2);
+                await using FbDataReader rd = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                while (await rd.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    int tp = rd.IsDBNull(0) ? 1 : Convert.ToInt32(rd.GetValue(0), CultureInfo.InvariantCulture);
+                    string an = rd.IsDBNull(1) ? "0" : rd.GetString(1).Trim();
+                    int cnt = rd.IsDBNull(2) ? 0 : Convert.ToInt32(rd.GetValue(2), CultureInfo.InvariantCulture);
+
+                    if (an == "1" || tp == 4)
+                    {
+                        anul += cnt;
+                        continue;
+                    }
+
+                    if (tp == 2) desp += cnt;
+                    else if (tp == 3) mov += cnt;
+                    else rec += cnt;
+                }
+            }
+
+            await using (FbCommand cmdT = new("SELECT COALESCE(TPESAJE, 1), COUNT(*) FROM DBTRANSITO WHERE FECHAING >= @d1 AND FECHAING < @d2 GROUP BY 1", conn, tx))
+            {
+                cmdT.Parameters.AddWithValue("@d1", d1);
+                cmdT.Parameters.AddWithValue("@d2", d2);
+                await using FbDataReader rdT = await cmdT.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                while (await rdT.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    int tp = rdT.IsDBNull(0) ? 1 : Convert.ToInt32(rdT.GetValue(0), CultureInfo.InvariantCulture);
+                    int cnt = rdT.IsDBNull(1) ? 0 : Convert.ToInt32(rdT.GetValue(1), CultureInfo.InvariantCulture);
+                    if (tp == 2) desp += cnt;
+                    else if (tp == 3) mov += cnt;
+                    else rec += cnt;
+                }
+            }
+
+            trans = checked((int)await ExecuteLongScalarAsync(conn, tx, "SELECT COUNT(*) FROM DBTRANSITO", ct).ConfigureAwait(false));
+        }
+
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        return new DailyTicketKpiSummary(fecha, rec, mov, desp, trans, anul, rec + mov + desp);
+    }
+
+    public async Task<IReadOnlyList<CatalogClienteItem>> GetClientesAsync(
+        FirebirdEndpointConfig endpoint,
+        string? search = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(endpoint);
+        bool tcpOk = await ProbeTcpAsync(endpoint.ServidorIp, endpoint.Puerto, 2500, ct).ConfigureAwait(false);
+        if (!tcpOk)
+        {
+            throw new InvalidOperationException($"Sin conexión TCP con Firebird en {endpoint.ServidorIp}:{endpoint.Puerto}.");
+        }
+
+        await using FbConnection conn = new(BuildConnectionString(endpoint));
+        await conn.OpenAsync(ct).ConfigureAwait(false);
+        await using FbTransaction tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct).ConfigureAwait(false);
+
+        List<CatalogClienteItem> list = endpoint.SchemaKind == FirebirdSchemaKind.Pwarehouse
+            ? await LoadPwarehouseClientesTxAsync(conn, tx, ct).ConfigureAwait(false)
+            : await LoadWmdbspcClientesTxAsync(conn, tx, ct).ConfigureAwait(false);
+
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+
+        if (string.IsNullOrWhiteSpace(search))
+        {
+            return list;
+        }
+
+        string q = search.Trim();
+        return [.. list.Where(c =>
+            c.RutSinDv.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            c.RutCompleto.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            c.Nombre.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            c.Giro.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            c.Ciudad.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            c.Comuna.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            c.Direccion.Contains(q, StringComparison.OrdinalIgnoreCase))];
+    }
+
     public async Task<IReadOnlyList<TicketPesajeRecord>> SearchTicketsAsync(
         FirebirdEndpointConfig endpoint,
         TicketFilterCriteria filter,
@@ -129,6 +275,76 @@ public sealed partial class FirebirdTicketRepository
         return new BasculaHeaderInfo(CorporateConstants.CompanyName, string.Empty, CorporateConstants.CompanyRut, "Báscula Principal");
     }
 
+    private static async Task<List<CatalogClienteItem>> LoadWmdbspcClientesTxAsync(
+        FbConnection conn,
+        FbTransaction tx,
+        CancellationToken ct)
+    {
+        List<CatalogClienteItem> clientes = [];
+        const string sqlCli = """
+            SELECT TRIM(c.RUT), COALESCE(TRIM(c.DIGITO), ''), COALESCE(TRIM(c.NOMBRE), ''),
+                   COALESCE(TRIM(c.DIRECCION), ''), COALESCE(TRIM(c.CIUDAD), ''),
+                   COALESCE(TRIM(c.GIRO), ''), COALESCE(TRIM(c.COMUNA), ''),
+                   COALESCE(TRIM(c.TELEFONO), ''), COALESCE(TRIM(c.FAX), ''), COALESCE(TRIM(c.CASILLA), ''),
+                   COALESCE(c.USUAING, 0), COALESCE(c.USUAMOD, 0),
+                   COALESCE(TRIM(ui.NOMBRE), ''), COALESCE(TRIM(um.NOMBRE), '')
+            FROM DBCLIENTES c
+            LEFT JOIN DBUSUARIOS ui ON ui.USUARIO = c.USUAING
+            LEFT JOIN DBUSUARIOS um ON um.USUARIO = c.USUAMOD
+            ORDER BY c.NOMBRE, c.RUT
+            """;
+        await using FbCommand c = new(sqlCli, conn, tx);
+        await using FbDataReader r = await c.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await r.ReadAsync(ct).ConfigureAwait(false))
+        {
+            string rut = r.IsDBNull(0) ? string.Empty : r.GetString(0).Trim();
+            if (string.IsNullOrEmpty(rut)) continue;
+            string dig = r.IsDBNull(1) ? string.Empty : r.GetString(1).Trim();
+            string nom = r.IsDBNull(2) ? rut : r.GetString(2).Trim();
+            string fullRut = string.IsNullOrEmpty(dig) ? rut : $"{rut}-{dig}";
+            short uIng = r.IsDBNull(10) ? (short)0 : Convert.ToInt16(r.GetValue(10), CultureInfo.InvariantCulture);
+            short uMod = r.IsDBNull(11) ? (short)0 : Convert.ToInt16(r.GetValue(11), CultureInfo.InvariantCulture);
+            clientes.Add(new CatalogClienteItem(
+                rut,
+                dig,
+                fullRut,
+                nom,
+                r.IsDBNull(3) ? string.Empty : r.GetString(3).Trim(),
+                r.IsDBNull(4) ? string.Empty : r.GetString(4).Trim(),
+                r.IsDBNull(5) ? string.Empty : r.GetString(5).Trim(),
+                r.IsDBNull(6) ? string.Empty : r.GetString(6).Trim(),
+                r.IsDBNull(7) ? string.Empty : r.GetString(7).Trim(),
+                r.IsDBNull(8) ? string.Empty : r.GetString(8).Trim(),
+                r.IsDBNull(9) ? string.Empty : r.GetString(9).Trim(),
+                uIng,
+                uMod,
+                r.IsDBNull(12) ? string.Empty : r.GetString(12).Trim(),
+                r.IsDBNull(13) ? string.Empty : r.GetString(13).Trim()));
+        }
+
+        return clientes;
+    }
+
+    private static async Task<List<CatalogClienteItem>> LoadPwarehouseClientesTxAsync(
+        FbConnection conn,
+        FbTransaction tx,
+        CancellationToken ct)
+    {
+        List<CatalogClienteItem> clientes = [];
+        await using FbCommand c = new("SELECT TRIM(RUT), COALESCE(TRIM(NOMBRE), '') FROM CLI_PROV ORDER BY NOMBRE, RUT", conn, tx);
+        await using FbDataReader r = await c.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await r.ReadAsync(ct).ConfigureAwait(false))
+        {
+            string rut = r.IsDBNull(0) ? string.Empty : r.GetString(0).Trim();
+            if (string.IsNullOrEmpty(rut)) continue;
+            string body = ChileanIdentifiers.ExtractRutBody(rut);
+            string dv = ChileanIdentifiers.ComputeRutDv(body);
+            clientes.Add(new CatalogClienteItem(body, dv, rut, r.IsDBNull(1) ? rut : r.GetString(1).Trim(), string.Empty, "Talcahuano"));
+        }
+
+        return clientes;
+    }
+
     private static async Task<PlantCatalogBundle> LoadWmdbspcCatalogsTxAsync(
         FbConnection conn,
         FbTransaction tx,
@@ -136,25 +352,7 @@ public sealed partial class FirebirdTicketRepository
     {
         BasculaHeaderInfo bascula = await ReadBasculaHeaderTxAsync(conn, tx, FirebirdSchemaKind.Wmdbspc, ct).ConfigureAwait(false);
 
-        List<CatalogClienteItem> clientes = [];
-        const string sqlCli = """
-            SELECT TRIM(RUT), COALESCE(TRIM(DIGITO), ''), COALESCE(TRIM(NOMBRE), ''), COALESCE(TRIM(DIRECCION), ''), COALESCE(TRIM(CIUDAD), '')
-            FROM DBCLIENTES
-            ORDER BY NOMBRE, RUT
-            """;
-        await using (FbCommand c = new(sqlCli, conn, tx))
-        await using (FbDataReader r = await c.ExecuteReaderAsync(ct).ConfigureAwait(false))
-        {
-            while (await r.ReadAsync(ct).ConfigureAwait(false))
-            {
-                string rut = r.IsDBNull(0) ? string.Empty : r.GetString(0).Trim();
-                if (string.IsNullOrEmpty(rut)) continue;
-                string dig = r.IsDBNull(1) ? string.Empty : r.GetString(1).Trim();
-                string nom = r.IsDBNull(2) ? rut : r.GetString(2).Trim();
-                string fullRut = string.IsNullOrEmpty(dig) ? rut : $"{rut}-{dig}";
-                clientes.Add(new CatalogClienteItem(rut, dig, fullRut, nom, r.IsDBNull(3) ? string.Empty : r.GetString(3).Trim(), r.IsDBNull(4) ? string.Empty : r.GetString(4).Trim()));
-            }
-        }
+        List<CatalogClienteItem> clientes = await LoadWmdbspcClientesTxAsync(conn, tx, ct).ConfigureAwait(false);
 
         List<CatalogProductoItem> productos = [];
         await using (FbCommand c = new("SELECT TRIM(PRODUCTO), COALESCE(TRIM(DESCRIP), '') FROM DBPRODUCTOS ORDER BY DESCRIP, PRODUCTO", conn, tx))
@@ -297,19 +495,7 @@ public sealed partial class FirebirdTicketRepository
     {
         BasculaHeaderInfo bascula = await ReadBasculaHeaderTxAsync(conn, tx, FirebirdSchemaKind.Pwarehouse, ct).ConfigureAwait(false);
 
-        List<CatalogClienteItem> clientes = [];
-        await using (FbCommand c = new("SELECT TRIM(RUT), COALESCE(TRIM(NOMBRE), '') FROM CLI_PROV ORDER BY NOMBRE, RUT", conn, tx))
-        await using (FbDataReader r = await c.ExecuteReaderAsync(ct).ConfigureAwait(false))
-        {
-            while (await r.ReadAsync(ct).ConfigureAwait(false))
-            {
-                string rut = r.IsDBNull(0) ? string.Empty : r.GetString(0).Trim();
-                if (string.IsNullOrEmpty(rut)) continue;
-                string body = ChileanIdentifiers.ExtractRutBody(rut);
-                string dv = ChileanIdentifiers.ComputeRutDv(body);
-                clientes.Add(new CatalogClienteItem(body, dv, rut, r.IsDBNull(1) ? rut : r.GetString(1).Trim(), string.Empty, "Talcahuano"));
-            }
-        }
+        List<CatalogClienteItem> clientes = await LoadPwarehouseClientesTxAsync(conn, tx, ct).ConfigureAwait(false);
 
         List<CatalogProductoItem> productos = [];
         await using (FbCommand c = new("SELECT TRIM(CDGPRODUCTO), COALESCE(TRIM(PRODUCTO), ''), COALESCE(TRIM(UNIDAD), 'kg') FROM PRODUCTOS ORDER BY PRODUCTO, CDGPRODUCTO", conn, tx))

@@ -108,6 +108,8 @@ public sealed partial class EnterpriseApplicationService(
             Ciudad = entidad.Ciudad.Trim(),
             Direccion = entidad.Direccion.Trim(),
             Telefono = entidad.Telefono.Trim(),
+            Fax = entidad.Fax.Trim(),
+            Casilla = entidad.Casilla.Trim(),
             ContactoNombre = entidad.ContactoNombre.Trim(),
             Email = entidad.Email.Trim(),
             CondicionComercial = entidad.CondicionComercial.Trim(),
@@ -119,6 +121,35 @@ public sealed partial class EnterpriseApplicationService(
         };
 
         return await _repo.SaveEntidadComercialAsync(normalized, Actor, ct).ConfigureAwait(false);
+    }
+
+    public async Task<(Cliente Entidad, string SyncResumen)> SaveEntidadComercialConFirebirdAsync(
+        Cliente entidad,
+        bool sincronizarFirebird,
+        Planta? plantaObjetivo = null,
+        CancellationToken ct = default)
+    {
+        Cliente saved = await SaveEntidadComercialAsync(entidad, ct).ConfigureAwait(false);
+        if (!sincronizarFirebird || !HasFirebirdDualSync)
+        {
+            return (saved, "Guardado en SQLite local.");
+        }
+
+        Planta targetPlant = plantaObjetivo ?? saved.PlantaAsociada ?? Planta.Santiago;
+        FirebirdPlantaEndpoint? ep = _settings!.FirebirdEndpoints.FirstOrDefault(e => e.Planta == targetPlant)
+            ?? _settings.FirebirdEndpoints[0];
+
+        await _firebirdSync!.SyncClienteDirectAsync(ep, saved, Actor, ct).ConfigureAwait(false);
+        await _scrapRepo.AddAuditLogAsync(new AuditLogEntry
+        {
+            Usuario = Actor,
+            Accion = "FIREBIRD_SYNC_CLIENTE",
+            Entidad = "DBCLIENTES",
+            RegistroId = saved.RutFormateado,
+            Detalle = $"Cliente '{saved.RazonSocial}' sincronizado directamente con Firebird ({ep.Planta.ToShortTitle()})."
+        }, ct).ConfigureAwait(false);
+
+        return (saved, $"Guardado en SQLite y sincronizado en Firebird ({ep.Planta.ToShortTitle()}).");
     }
 
     public async Task SetEntidadActivoAsync(string rut, bool activo, CancellationToken ct = default)
@@ -863,6 +894,8 @@ public sealed partial class EnterpriseApplicationService(
             ? $"{filter.Desde.Value:dd/MM/yyyy} al {filter.Hasta.Value:dd/MM/yyyy}"
             : "Todo el historial";
         string filtrosResumen = BuildActiveFiltersSummary(filter);
+        MovimientosHoyKpiDto movHoy = BusinessRules.ComputeMovimientosHoyKpi(
+            allPesajes, DateOnly.FromDateTime(DateTime.Today), filter.Planta);
 
         return new EnterpriseReportResultDto(
             periodoLabel,
@@ -885,7 +918,8 @@ public sealed partial class EnterpriseApplicationService(
             filtered,
             facets,
             topChart,
-            kpisAvanzados);
+            kpisAvanzados,
+            movHoy);
     }
 
     public string ExportEnterpriseReportExcel(string filePath, EnterpriseReportResultDto report, IReadOnlyList<Pesaje>? selectedRows = null)

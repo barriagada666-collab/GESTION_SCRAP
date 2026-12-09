@@ -19,6 +19,8 @@ public sealed class Cliente
     public string Ciudad { get; init; } = string.Empty;
     public string Direccion { get; init; } = string.Empty;
     public string Telefono { get; init; } = string.Empty;
+    public string Fax { get; init; } = string.Empty;
+    public string Casilla { get; init; } = string.Empty;
     public string ContactoNombre { get; init; } = string.Empty;
     public string Email { get; init; } = string.Empty;
     public string CondicionComercial { get; init; } = string.Empty;

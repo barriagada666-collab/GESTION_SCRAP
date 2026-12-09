@@ -56,6 +56,10 @@ public sealed class CentroInformesEnterpriseControl : ScrapTabControlBase
     private readonly Label _lblKpiMatSub;
     private readonly Label _lblKpiAnioVal;
     private readonly Label _lblKpiAnioSub;
+    private readonly Label _lblHoyRecVal;
+    private readonly Label _lblHoyMovIntVal;
+    private readonly Label _lblHoyDespVal;
+    private readonly Label _lblHoyTotVal;
 
     private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
     private readonly DoubleBufferedDataGridView _dgvPatente = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = true };
@@ -198,13 +202,14 @@ public sealed class CentroInformesEnterpriseControl : ScrapTabControlBase
         _lblFiltrosActivos.Text = "Filtros activos: cargando período actual...";
         activeBar.Controls.Add(_lblFiltrosActivos);
 
-        TableLayoutPanel kpis = new() { Dock = DockStyle.Top, Height = 96, ColumnCount = 5, RowCount = 1, Padding = new Padding(0, 2, 0, 4) };
-        for (int i = 0; i < 5; i++) kpis.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
+        TableLayoutPanel kpis = UiHelpers.CreateKpiPanel(5, 102, new Padding(0, 2, 0, 4));
         kpis.Controls.Add(UiHelpers.CreateKpiCard("KG PESO NETO SELECCIÓN", AppTheme.AccentEmerald, out _lblKpiNetoVal, out _lblKpiNetoSub), 0, 0);
         kpis.Controls.Add(UiHelpers.CreateKpiCard("MISMO MES AÑO ANT. / VAR.", AppTheme.AccentGold, out _lblKpiYoYVal, out _lblKpiYoYSub), 1, 0);
         kpis.Controls.Add(UiHelpers.CreateKpiCard("PROVEEDOR MÁS KILOS", AppTheme.AccentBlue, out _lblKpiProvVal, out _lblKpiProvSub), 2, 0);
         kpis.Controls.Add(UiHelpers.CreateKpiCard("MATERIAL MÁS KILOS", AppTheme.AccentCyan, out _lblKpiMatVal, out _lblKpiMatSub), 3, 0);
         kpis.Controls.Add(UiHelpers.CreateKpiCard("COMPARATIVO AÑO", AppTheme.SidebarDark, out _lblKpiAnioVal, out _lblKpiAnioSub), 4, 0);
+
+        Panel todayStrip = UiHelpers.CreateTodayKpiStrip(out _lblHoyRecVal, out _lblHoyMovIntVal, out _lblHoyDespVal, out _lblHoyTotVal);
 
         ConfigureGrids();
 
@@ -218,6 +223,7 @@ public sealed class CentroInformesEnterpriseControl : ScrapTabControlBase
         _tabs.TabPages.Add(BuildGridPage("Detalle de Pesajes", _dgvDetalle));
 
         Controls.Add(_tabs);
+        Controls.Add(todayStrip);
         Controls.Add(kpis);
         Controls.Add(activeBar);
         Controls.Add(filterCard);
@@ -521,6 +527,8 @@ public sealed class CentroInformesEnterpriseControl : ScrapTabControlBase
                 _lblKpiAnioSub.ForeColor = k.VariacionAnualYtdPct >= 0 ? AppTheme.AccentEmerald : AppTheme.AccentAmber;
                 Tip.SetToolTip(_lblKpiAnioSub, _lblKpiAnioSub.Text);
             }
+
+            UiHelpers.BindTodayKpiStrip(_lastReport.MovimientosHoy, _lblHoyRecVal, _lblHoyMovIntVal, _lblHoyDespVal, _lblHoyTotVal, Tip);
 
             _dgvPatente.DataSource = null;
             _dgvPatente.DataSource = _lastReport.PorPatente;

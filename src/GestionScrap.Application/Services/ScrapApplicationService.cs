@@ -70,6 +70,16 @@ public sealed partial class ScrapApplicationService(
         return BuildInformeResumenCore(rawPesajes, nodes, filter);
     }
 
+    public async Task<MovimientosHoyKpiDto> GetMovimientosHoyKpiAsync(
+        Planta? planta = null,
+        DateOnly? fecha = null,
+        CancellationToken ct = default)
+    {
+        _auth.EnsurePermission(PermisoSistema.VerInformeResumen);
+        IReadOnlyList<Pesaje> rawPesajes = await _repository.GetPesajesAsync(planta, ct: ct).ConfigureAwait(false);
+        return BusinessRules.ComputeMovimientosHoyKpi(rawPesajes, fecha ?? DateOnly.FromDateTime(DateTime.Today), planta);
+    }
+
     /// <summary>
     /// Carga en una sola lectura SQLite el Informe Resumen Ejecutivo, el Avance de Recepción de Scrap
     /// y la jerarquía de nodos de material, evitando consultas e hidrataciones duplicadas en memoria.
@@ -249,6 +259,8 @@ public sealed partial class ScrapApplicationService(
         IReadOnlyList<ComparativoAnualDto> porAnio = BusinessRules.BuildComparativoAnual(allInScope, filter.ExcluirTotalesCero);
         IReadOnlyList<SegmentacionItemDto> segmentacion = BusinessRules.BuildSegmentacion(
             filter.Segmentacion, actuales, anteriores, groupMap, filter.ExcluirTotalesCero);
+        MovimientosHoyKpiDto movHoy = BusinessRules.ComputeMovimientosHoyKpi(
+            rawPesajes, DateOnly.FromDateTime(DateTime.Today), filter.Planta);
 
         return new InformeResumenDto(
             $"{startDate:dd/MM/yyyy} al {endDate:dd/MM/yyyy}",
@@ -273,7 +285,8 @@ public sealed partial class ScrapApplicationService(
             porMes,
             porAnio,
             segmentacion,
-            ordenadosDesc);
+            ordenadosDesc,
+            movHoy);
     }
 
     private static List<WeekComparisonDto> BuildTendenciaComparativa(

@@ -9,9 +9,9 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Deterministic>true</Deterministic>
-    <Version>1.2.0</Version>
-    <AssemblyVersion>1.2.0.0</AssemblyVersion>
-    <FileVersion>1.2.0.0</FileVersion>
+    <Version>1.3.0</Version>
+    <AssemblyVersion>1.3.0.0</AssemblyVersion>
+    <FileVersion>1.3.0.0</FileVersion>
     <Product>Tickets de Pesaje Firebird (Directo)</Product>
     <Company>Cambiaso Hnos. S.A.C.</Company>
     <Description>Aplicación paralela de operación CRUD directa sobre bases de datos Firebird remotas para Tickets de Pesaje y clonación por Folio modelo (.NET 10).</Description>

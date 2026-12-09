@@ -288,8 +288,8 @@ public sealed class BusinessRulesAndSecurityTests
             SalidaFechaHora: "27-11-2026 09:38",
             OperadorSalida: "CARLOS VALDIVIA",
             Observaciones: "GUIA 1333023 / P. ALTO / 51 FARDOS",
-            EmitidoFechaHora: "02-12-2026 10:30",
-            FooterSistemaTexto: "Gestión de Scrap v6.6.0 - N° Folio: 002740");
+            EmitidoFechaHora: "09-12-2026 10:30",
+            FooterSistemaTexto: "Gestión de Scrap v6.7.0 - N° Folio: 002740");
 
         byte[] bytes = pdfSvc.GenerateTicketPdfBytes(model);
         string ascii = Encoding.ASCII.GetString(bytes);

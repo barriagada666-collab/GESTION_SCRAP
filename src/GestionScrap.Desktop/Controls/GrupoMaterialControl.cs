@@ -269,8 +269,7 @@ public sealed class GrupoMaterialControl : ScrapTabControlBase
 
         Panel pnlRight = new() { Dock = DockStyle.Fill, Padding = new Padding(6, 0, 0, 0) };
 
-        TableLayoutPanel kpis = new() { Dock = DockStyle.Top, Height = 98, ColumnCount = 3, RowCount = 1, Padding = new Padding(0, 0, 0, 4) };
-        for (int i = 0; i < 3; i++) kpis.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
+        TableLayoutPanel kpis = UiHelpers.CreateKpiPanel(3, 102, new Padding(0, 0, 0, 4));
         kpis.Controls.Add(UiHelpers.CreateKpiCard("KILOS DEL ÁRBOL", AppTheme.AccentCyan, out _lblKilosVal, out _lblKilosSub), 0, 0);
         kpis.Controls.Add(UiHelpers.CreateKpiCard("GRUPOS Y NODOS", AppTheme.AccentGold, out _lblNodosVal, out _lblNodosSub), 1, 0);
         kpis.Controls.Add(UiHelpers.CreateKpiCard("PRODUCTOS SIN ASIGNAR", AppTheme.AccentAmber, out _lblUnassignedVal, out _lblUnassignedSub), 2, 0);

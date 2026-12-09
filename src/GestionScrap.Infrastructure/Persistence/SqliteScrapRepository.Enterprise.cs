@@ -518,7 +518,9 @@ public sealed partial class SqliteScrapRepository
         EsCliente = rd.IsDBNull(16) || rd.GetInt32(16) == 1,
         EsProveedor = rd.IsDBNull(17) || rd.GetInt32(17) == 1,
         Activo = rd.IsDBNull(18) || rd.GetInt32(18) == 1,
-        ActualizadoEnUtc = rd.IsDBNull(19) ? null : DateTime.Parse(rd.GetString(19), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)
+        ActualizadoEnUtc = rd.IsDBNull(19) ? null : DateTime.Parse(rd.GetString(19), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+        Fax = rd.FieldCount > 20 && !rd.IsDBNull(20) ? rd.GetString(20) : string.Empty,
+        Casilla = rd.FieldCount > 21 && !rd.IsDBNull(21) ? rd.GetString(21) : string.Empty
     };
 
     private static Producto MapProductoRow(SqliteDataReader rd) => new()
@@ -584,7 +586,7 @@ public sealed partial class SqliteScrapRepository
         cmd.CommandText = $"""
             SELECT rut, digito, nombre, razon_social, giro, comuna, ciudad, direccion, telefono, planta_asociada,
                    rut_normalizado, nombre_comercial, contacto_nombre, email, condicion_comercial,
-                   observaciones, es_cliente, es_proveedor, activo, actualizado_en_utc
+                   observaciones, es_cliente, es_proveedor, activo, actualizado_en_utc, fax, casilla
             FROM clientes
             {clause}
             ORDER BY activo DESC, razon_social ASC
@@ -614,7 +616,7 @@ public sealed partial class SqliteScrapRepository
         cmd.CommandText = """
             SELECT rut, digito, nombre, razon_social, giro, comuna, ciudad, direccion, telefono, planta_asociada,
                    rut_normalizado, nombre_comercial, contacto_nombre, email, condicion_comercial,
-                   observaciones, es_cliente, es_proveedor, activo, actualizado_en_utc
+                   observaciones, es_cliente, es_proveedor, activo, actualizado_en_utc, fax, casilla
             FROM clientes
             WHERE rut = @r OR (rut_normalizado <> '' AND rut_normalizado = @rn)
             LIMIT 1
@@ -669,11 +671,11 @@ public sealed partial class SqliteScrapRepository
             cmd.Transaction = tx;
             cmd.CommandText = """
                 INSERT INTO clientes(
-                    rut, digito, nombre, razon_social, giro, comuna, ciudad, direccion, telefono, planta_asociada,
+                    rut, digito, nombre, razon_social, giro, comuna, ciudad, direccion, telefono, fax, casilla, planta_asociada,
                     rut_normalizado, nombre_comercial, contacto_nombre, email, condicion_comercial,
                     observaciones, es_cliente, es_proveedor, activo, actualizado_en_utc)
                 VALUES(
-                    @r, @d, @n, @rs, @g, @com, @ci, @dir, @tel, @pl,
+                    @r, @d, @n, @rs, @g, @com, @ci, @dir, @tel, @fax, @cas, @pl,
                     @rn, @nc, @cn, @em, @cc, @obs, @ec, @ep, @act, @ts)
                 ON CONFLICT(rut) DO UPDATE SET
                     digito = excluded.digito,
@@ -684,6 +686,8 @@ public sealed partial class SqliteScrapRepository
                     ciudad = excluded.ciudad,
                     direccion = excluded.direccion,
                     telefono = excluded.telefono,
+                    fax = excluded.fax,
+                    casilla = excluded.casilla,
                     planta_asociada = excluded.planta_asociada,
                     rut_normalizado = excluded.rut_normalizado,
                     nombre_comercial = excluded.nombre_comercial,
@@ -705,6 +709,8 @@ public sealed partial class SqliteScrapRepository
             cmd.Parameters.AddWithValue("@ci", entidad.Ciudad.Trim());
             cmd.Parameters.AddWithValue("@dir", entidad.Direccion.Trim());
             cmd.Parameters.AddWithValue("@tel", entidad.Telefono.Trim());
+            cmd.Parameters.AddWithValue("@fax", entidad.Fax.Trim());
+            cmd.Parameters.AddWithValue("@cas", entidad.Casilla.Trim());
             cmd.Parameters.AddWithValue("@pl", entidad.PlantaAsociada.HasValue ? (int)entidad.PlantaAsociada.Value : DBNull.Value);
             cmd.Parameters.AddWithValue("@rn", rutNorm);
             cmd.Parameters.AddWithValue("@nc", nombreCom);
@@ -737,6 +743,8 @@ public sealed partial class SqliteScrapRepository
             Ciudad = entidad.Ciudad.Trim(),
             Direccion = entidad.Direccion.Trim(),
             Telefono = entidad.Telefono.Trim(),
+            Fax = entidad.Fax.Trim(),
+            Casilla = entidad.Casilla.Trim(),
             ContactoNombre = entidad.ContactoNombre.Trim(),
             Email = entidad.Email.Trim(),
             CondicionComercial = entidad.CondicionComercial.Trim(),

@@ -22,16 +22,20 @@ public sealed class EntidadComercialDialog : Form
     private readonly TextBox _txtCiudad = new() { Dock = DockStyle.Fill };
     private readonly TextBox _txtContacto = new() { Dock = DockStyle.Fill };
     private readonly TextBox _txtTelefono = new() { Dock = DockStyle.Fill };
+    private readonly TextBox _txtFax = new() { Dock = DockStyle.Fill };
+    private readonly TextBox _txtCasilla = new() { Dock = DockStyle.Fill };
     private readonly TextBox _txtEmail = new() { Dock = DockStyle.Fill };
     private readonly TextBox _txtCondicion = new() { Dock = DockStyle.Fill };
     private readonly ComboBox _cmbPlanta = new() { Dock = DockStyle.Fill };
+    private readonly CheckBox _chkSyncFirebird = new() { Text = "Sincronizar con BD Firebird (DBCLIENTES / CLI_PROV)", AutoSize = true, Checked = false, Font = AppTheme.FontSmallBold };
     private readonly TextBox _txtObservaciones = new() { Dock = DockStyle.Fill, Multiline = true, Height = 58, ScrollBars = ScrollBars.Vertical };
 
     private readonly bool _isEdit;
 
     public Cliente? ResultEntity { get; private set; }
+    public bool SincronizarConFirebird => _chkSyncFirebird.Visible && _chkSyncFirebird.Checked;
 
-    public EntidadComercialDialog(Cliente? existing = null)
+    public EntidadComercialDialog(Cliente? existing = null, bool showFirebirdSyncOption = false)
     {
         _isEdit = existing is not null;
 
@@ -40,17 +44,19 @@ public sealed class EntidadComercialDialog : Form
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(690, 560);
+        ClientSize = new Size(700, 625);
         BackColor = AppTheme.CanvasLight;
         Icon = AppTheme.LoadAppIcon();
 
-        foreach (TextBox tb in new[] { _txtRut, _txtRazonSocial, _txtNombreComercial, _txtGiro, _txtDireccion, _txtComuna, _txtCiudad, _txtContacto, _txtTelefono, _txtEmail, _txtCondicion, _txtObservaciones })
+        foreach (TextBox tb in new[] { _txtRut, _txtRazonSocial, _txtNombreComercial, _txtGiro, _txtDireccion, _txtComuna, _txtCiudad, _txtContacto, _txtTelefono, _txtFax, _txtCasilla, _txtEmail, _txtCondicion, _txtObservaciones })
         {
             AppTheme.ApplyInputStyle(tb);
         }
 
-        _txtRut.PlaceholderText = "Ej: 76218764-5";
+        _txtRut.PlaceholderText = "Ej: 76218764-7";
         _txtCondicion.PlaceholderText = "Ej: Pago 30 días / Retiro planta";
+        _chkSyncFirebird.Visible = showFirebirdSyncOption;
+        _chkSyncFirebird.Checked = showFirebirdSyncOption;
         UiHelpers.PopulatePlantaFilterCombo(_cmbPlanta);
 
         if (existing is not null)
@@ -68,6 +74,8 @@ public sealed class EntidadComercialDialog : Form
             _txtCiudad.Text = existing.Ciudad;
             _txtContacto.Text = existing.ContactoNombre;
             _txtTelefono.Text = existing.Telefono;
+            _txtFax.Text = existing.Fax;
+            _txtCasilla.Text = existing.Casilla;
             _txtEmail.Text = existing.Email;
             _txtCondicion.Text = existing.CondicionComercial;
             _txtObservaciones.Text = existing.Observaciones;
@@ -79,7 +87,7 @@ public sealed class EntidadComercialDialog : Form
         {
             Dock = DockStyle.Fill,
             ColumnCount = 4,
-            RowCount = 9,
+            RowCount = 11,
             Padding = new Padding(16, 14, 16, 10),
             AutoScroll = true
         };
@@ -100,9 +108,14 @@ public sealed class EntidadComercialDialog : Form
         AddRow(form, 3, "Nombre Com.:", _txtNombreComercial, "Giro:", _txtGiro);
         AddSpanRow(form, 4, "Dirección:", _txtDireccion);
         AddRow(form, 5, "Comuna:", _txtComuna, "Ciudad:", _txtCiudad);
-        AddRow(form, 6, "Contacto:", _txtContacto, "Teléfono:", _txtTelefono);
-        AddRow(form, 7, "Email:", _txtEmail, "Cond. Com.:", _txtCondicion);
-        AddSpanRow(form, 8, "Observaciones:", _txtObservaciones, 64);
+        AddRow(form, 6, "Teléfono:", _txtTelefono, "Fax:", _txtFax);
+        AddRow(form, 7, "Contacto:", _txtContacto, "Casilla:", _txtCasilla);
+        AddRow(form, 8, "Email:", _txtEmail, "Cond. Com.:", _txtCondicion);
+        AddSpanRow(form, 9, "Observaciones:", _txtObservaciones, 60);
+        if (showFirebirdSyncOption)
+        {
+            AddSpanRow(form, 10, "Firebird Sync:", _chkSyncFirebird, 30);
+        }
 
         Button btnCancel = AppTheme.CreateButton("Cancelar", IconKind.Close, ButtonVariant.Secondary, null, null, null, 0, 34);
         btnCancel.DialogResult = DialogResult.Cancel;
@@ -181,6 +194,8 @@ public sealed class EntidadComercialDialog : Form
             Ciudad = _txtCiudad.Text.Trim(),
             ContactoNombre = _txtContacto.Text.Trim(),
             Telefono = _txtTelefono.Text.Trim(),
+            Fax = _txtFax.Text.Trim(),
+            Casilla = _txtCasilla.Text.Trim(),
             Email = _txtEmail.Text.Trim(),
             CondicionComercial = _txtCondicion.Text.Trim(),
             Observaciones = _txtObservaciones.Text.Trim(),

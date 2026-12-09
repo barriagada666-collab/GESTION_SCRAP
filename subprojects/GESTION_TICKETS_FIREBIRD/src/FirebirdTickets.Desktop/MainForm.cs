@@ -53,6 +53,9 @@ public sealed class MainForm : Form
     private readonly Label _lblKpiTransito = new();
     private readonly Label _lblKpiAnulados = new();
     private readonly Label _lblKpiNextFolio = new();
+    private readonly Label _lblKpiHoyRecepcion = new();
+    private readonly Label _lblKpiHoyMovInterno = new();
+    private readonly Label _lblKpiHoyDespacho = new();
     private readonly Label _lblStatusBottom = new() { Dock = DockStyle.Fill, Font = AppTheme.FontSmall, ForeColor = AppTheme.TextSecondary, TextAlign = ContentAlignment.MiddleLeft };
 
     // Filtros Grilla
@@ -234,18 +237,24 @@ public sealed class MainForm : Form
 
     private Panel BuildKpiStrip()
     {
-        Panel strip = new() { Dock = DockStyle.Top, Height = 58, BackColor = AppTheme.CanvasLight, Padding = new Padding(10, 6, 10, 6) };
-        TableLayoutPanel cards = new() { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1 };
-        for (int i = 0; i < 5; i++)
+        Panel strip = new() { Dock = DockStyle.Top, Height = 116, BackColor = AppTheme.CanvasLight, Padding = new Padding(10, 6, 10, 4) };
+        TableLayoutPanel cards = new() { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 2 };
+        for (int i = 0; i < 4; i++)
         {
-            cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20f));
+            cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
         }
+        cards.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
+        cards.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
 
         cards.Controls.Add(CreateKpiCard("ESTADO SERVIDOR FIREBIRD", _lblKpiEstado, AppTheme.AccentBlue), 0, 0);
         cards.Controls.Add(CreateKpiCard("TICKETS EN VISTA", _lblKpiTotal, AppTheme.HeaderDark), 1, 0);
         cards.Controls.Add(CreateKpiCard("EN TRÁNSITO (DBTRANSITO)", _lblKpiTransito, AppTheme.AccentAmber), 2, 0);
-        cards.Controls.Add(CreateKpiCard("ANULADOS EN VISTA", _lblKpiAnulados, AppTheme.AccentRed), 3, 0);
-        cards.Controls.Add(CreateKpiCard("PRÓXIMO FOLIO FIREBIRD", _lblKpiNextFolio, AppTheme.AccentEmerald), 4, 0);
+        cards.Controls.Add(CreateKpiCard("PRÓXIMO FOLIO FIREBIRD", _lblKpiNextFolio, AppTheme.AccentEmerald), 3, 0);
+
+        cards.Controls.Add(CreateKpiCard("N° TICKETS HOY · RECEPCIÓN", _lblKpiHoyRecepcion, AppTheme.AccentEmerald), 0, 1);
+        cards.Controls.Add(CreateKpiCard("N° HOY · MOV. INTERNO", _lblKpiHoyMovInterno, AppTheme.AccentCyan), 1, 1);
+        cards.Controls.Add(CreateKpiCard("N° HOY · DESPACHO", _lblKpiHoyDespacho, AppTheme.AccentGold), 2, 1);
+        cards.Controls.Add(CreateKpiCard("ANULADOS EN VISTA", _lblKpiAnulados, AppTheme.AccentRed), 3, 1);
 
         strip.Controls.Add(cards);
         return strip;
@@ -253,7 +262,7 @@ public sealed class MainForm : Form
 
     private static Panel CreateKpiCard(string title, Label valueLabel, Color accent)
     {
-        Panel card = new() { Dock = DockStyle.Fill, BackColor = Color.White, Margin = new Padding(0, 0, 6, 0), Padding = new Padding(10, 4, 10, 4) };
+        Panel card = new() { Name = "KpiCardPanel", Dock = DockStyle.Fill, BackColor = Color.White, Margin = new Padding(0, 0, 6, 4), Padding = new Padding(10, 4, 10, 4) };
         card.Paint += (_, e) =>
         {
             ControlPaint.DrawBorder(e.Graphics, card.ClientRectangle, AppTheme.CardBorder, ButtonBorderStyle.Solid);
@@ -261,11 +270,23 @@ public sealed class MainForm : Form
             e.Graphics.FillRectangle(b, 0, 0, 4, card.Height);
         };
 
-        Label lblTitle = new() { Text = title, Dock = DockStyle.Top, Height = 15, Font = new Font("Segoe UI", 7.3F, FontStyle.Bold), ForeColor = AppTheme.TextSecondary };
+        Label lblTitle = new()
+        {
+            Text = title,
+            Dock = DockStyle.Top,
+            Height = 16,
+            Font = new Font("Segoe UI", 7.3F, FontStyle.Bold),
+            ForeColor = AppTheme.TextSecondary,
+            UseMnemonic = false,
+            AutoEllipsis = true,
+            TextAlign = ContentAlignment.MiddleLeft
+        };
         valueLabel.Dock = DockStyle.Fill;
-        valueLabel.Font = AppTheme.FontSection;
+        valueLabel.Font = new Font("Segoe UI", 10.2F, FontStyle.Bold);
         valueLabel.ForeColor = accent;
         valueLabel.Text = "—";
+        valueLabel.UseMnemonic = false;
+        valueLabel.AutoEllipsis = true;
         valueLabel.TextAlign = ContentAlignment.MiddleLeft;
 
         card.Controls.Add(valueLabel);
@@ -328,20 +349,22 @@ public sealed class MainForm : Form
         FlowLayoutPanel crudBar = new()
         {
             Dock = DockStyle.Top,
-            Height = 42,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BackColor = Color.FromArgb(248, 250, 252),
             Padding = new Padding(6, 4, 6, 4),
-            WrapContents = false
+            WrapContents = true
         };
 
-        Button btnCloneSel = AppTheme.CreateButton("Clonar Modelo", IconKind.Clone, AppTheme.ButtonVariant.Success, (_, _) => CloneSelectedAsModel(), "Usar ticket seleccionado como modelo para crear un nuevo Folio", _tip, 126, 30);
-        Button btnEditSel = AppTheme.CreateButton("Modificar", IconKind.Edit, AppTheme.ButtonVariant.Primary, (_, _) => EditSelectedTicket(completeTransit: false), "Editar datos o pesos del ticket seleccionado en Firebird", _tip, 98, 30);
-        Button btnComplete = AppTheme.CreateButton("Completar 2ª", IconKind.Check, AppTheme.ButtonVariant.Gold, (_, _) => EditSelectedTicket(completeTransit: true), "Completar 2ª medición y mover de DBTRANSITO a DBPESAJES", _tip, 118, 30);
-        Button btnAnnul = AppTheme.CreateButton("Anular", IconKind.Ban, AppTheme.ButtonVariant.Warning, (_, _) => _ = ExecuteUiSafeAsync(ToggleAnnulSelectedAsync), "Anular o reactivar ticket en Firebird", _tip, 92, 30);
-        Button btnDelete = AppTheme.CreateButton("Eliminar", IconKind.Trash, AppTheme.ButtonVariant.Danger, (_, _) => _ = ExecuteUiSafeAsync(DeleteSelectedPermanentlyAsync), "Eliminar físicamente ticket en Firebird (confirmación por Folio)", _tip, 96, 30);
-        Button btnPdf = AppTheme.CreateButton("Ticket PDF", IconKind.TicketPdf, AppTheme.ButtonVariant.Secondary, (_, _) => OpenSelectedPdfModal(), "Abrir visor PDF e impresión del ticket seleccionado", _tip, 108, 30);
+        Button btnCloneSel = AppTheme.CreateButton("Clonar Modelo", IconKind.Clone, AppTheme.ButtonVariant.Success, (_, _) => CloneSelectedAsModel(), "Usar ticket seleccionado como modelo para crear un nuevo Folio", _tip, 118, 30);
+        Button btnEditSel = AppTheme.CreateButton("Modificar", IconKind.Edit, AppTheme.ButtonVariant.Primary, (_, _) => EditSelectedTicket(completeTransit: false), "Editar datos o pesos del ticket seleccionado en Firebird", _tip, 90, 30);
+        Button btnComplete = AppTheme.CreateButton("Completar 2ª", IconKind.Check, AppTheme.ButtonVariant.Gold, (_, _) => EditSelectedTicket(completeTransit: true), "Completar 2ª medición y mover de DBTRANSITO a DBPESAJES", _tip, 108, 30);
+        Button btnAnnul = AppTheme.CreateButton("Anular", IconKind.Ban, AppTheme.ButtonVariant.Warning, (_, _) => _ = ExecuteUiSafeAsync(ToggleAnnulSelectedAsync), "Anular o reactivar ticket en Firebird", _tip, 84, 30);
+        Button btnDelete = AppTheme.CreateButton("Eliminar", IconKind.Trash, AppTheme.ButtonVariant.Danger, (_, _) => _ = ExecuteUiSafeAsync(DeleteSelectedPermanentlyAsync), "Eliminar físicamente ticket en Firebird (confirmación por Folio)", _tip, 88, 30);
+        Button btnPdf = AppTheme.CreateButton("Ticket PDF", IconKind.TicketPdf, AppTheme.ButtonVariant.Secondary, (_, _) => OpenSelectedPdfModal(), "Abrir visor PDF e impresión del ticket seleccionado", _tip, 98, 30);
+        Button btnClientes = AppTheme.CreateButton("Clientes CRUD", IconKind.Users, AppTheme.ButtonVariant.Primary, (_, _) => _ = ExecuteUiSafeAsync(OpenClientesCrudAsync), "Abrir maestro CRUD de Clientes directo en Firebird (Crear / Editar / Eliminar)", _tip, 118, 30);
 
-        crudBar.Controls.AddRange([btnCloneSel, btnEditSel, btnComplete, btnAnnul, btnDelete, btnPdf]);
+        crudBar.Controls.AddRange([btnCloneSel, btnEditSel, btnComplete, btnAnnul, btnDelete, btnPdf, btnClientes]);
 
         Panel gridWrap = new() { Dock = DockStyle.Fill, Padding = new Padding(0, 2, 0, 0) };
         gridWrap.Controls.Add(_dgvTickets);
@@ -391,8 +414,8 @@ public sealed class MainForm : Form
         // Row 3: Tipo Pesaje + Operador
         AddPairRow(tbl, 3, "Tipo Pesaje:", _cmbTipoPesaje, "Operador:", _cmbOperador);
 
-        // Row 4: Cliente (Span + botón "+")
-        Button btnAddCli = AppTheme.CreateButton("+", IconKind.Plus, AppTheme.ButtonVariant.Secondary, (_, _) => _ = ExecuteUiSafeAsync(() => OpenQuickCatalogAsync(isCliente: true)), "Crear Cliente nuevo directamente en Firebird", _tip, 36, 28);
+        // Row 4: Cliente (Span + botón CRUD completo de Clientes)
+        Button btnAddCli = AppTheme.CreateButton("CRUD", IconKind.Users, AppTheme.ButtonVariant.Secondary, (_, _) => _ = ExecuteUiSafeAsync(OpenClientesCrudAsync), "Abrir maestro CRUD de Clientes directo en Firebird (Crear / Editar / Eliminar)", _tip, 74, 28);
         AddFullSpanLookupRow(tbl, 4, "Cliente / RUT:", _cmbCliente, btnAddCli);
 
         // Row 5: Producto (Span + botón "+")
@@ -760,6 +783,12 @@ public sealed class MainForm : Form
         {
             _lblKpiEstado.Text = "SIN CONEXIÓN TCP";
             _lblKpiEstado.ForeColor = AppTheme.AccentRed;
+            _lblKpiTotal.Text = "0";
+            _lblKpiTransito.Text = "0";
+            _lblKpiAnulados.Text = "0";
+            _lblKpiHoyRecepcion.Text = "0";
+            _lblKpiHoyMovInterno.Text = "0";
+            _lblKpiHoyDespacho.Text = "0";
             _lblKpiNextFolio.Text = "-";
             _lblStatusBottom.Text = _lastFolioSnapshot.Message;
             _dgvTickets.DataSource = null;
@@ -790,6 +819,7 @@ public sealed class MainForm : Form
         };
 
         _lastFolioSnapshot = await _repo.GetFolioSnapshotAsync(_activeEndpoint).ConfigureAwait(true);
+        DailyTicketKpiSummary daily = await _repo.GetDailyKpiSummaryAsync(_activeEndpoint, DateOnly.FromDateTime(DateTime.Today)).ConfigureAwait(true);
         IReadOnlyList<TicketPesajeRecord> list = await _repo.SearchTicketsAsync(_activeEndpoint, criteria).ConfigureAwait(true);
         _currentRows = [.. list];
 
@@ -798,12 +828,17 @@ public sealed class MainForm : Form
 
         int inTransit = _currentRows.Count(x => x.StorageLocation == TicketStorageLocation.DbTransito);
         int annulled = _currentRows.Count(x => x.Anulado);
-        _lblKpiTotal.Text = $"{_currentRows.Count:N0} registros";
-        _lblKpiTransito.Text = $"{inTransit:N0} activos";
-        _lblKpiAnulados.Text = $"{annulled:N0}";
+        _lblKpiTotal.Text = $"{_currentRows.Count:N0} registros (Hoy: {daily.TotalHoyCount:N0})";
+        _lblKpiTransito.Text = $"{Math.Max(daily.EnTransitoActivosCount, inTransit):N0} activos";
+        _lblKpiAnulados.Text = $"{annulled:N0} vista ({daily.AnuladosHoyCount:N0} hoy)";
+        _lblKpiHoyRecepcion.Text = $"{daily.HoyRecepcionCount:N0} ticket(s)";
+        _lblKpiHoyMovInterno.Text = $"{daily.HoyMovimientoInternoCount:N0} ticket(s)";
+        _lblKpiHoyDespacho.Text = $"{daily.HoyDespachoCount:N0} ticket(s)";
         if (_lastFolioSnapshot is { Reachable: true })
         {
-            _lblKpiNextFolio.Text = $"{_lastFolioSnapshot.NextAvailableFolio:D6} (Max {_lastFolioSnapshot.MaxPesajeFolio})";
+            _lblKpiEstado.Text = $"ONLINE · {_lastFolioSnapshot.SchemaName}";
+            _lblKpiEstado.ForeColor = AppTheme.AccentEmerald;
+            _lblKpiNextFolio.Text = $"{_lastFolioSnapshot.NextAvailableFolio:D6} (Máx {_lastFolioSnapshot.MaxPesajeFolio})";
             _lblStatusBottom.Text = _lastFolioSnapshot.Message;
         }
 
@@ -1261,6 +1296,23 @@ public sealed class MainForm : Form
             _workspace.TicketOptions,
             OnUniversalDisplayOptionsChanged);
         dlg.ShowDialog(this);
+    }
+
+    private async Task OpenClientesCrudAsync()
+    {
+        (short opId, _) = ResolveUsuarioFields();
+        string initialSearch = ChileanIdentifiers.ExtractRutBody(_cmbCliente.Text);
+        using ClientesCrudDialog dlg = new(_repo, _activeEndpoint, opId, initialSearch);
+        dlg.ShowDialog(this);
+
+        _catalogs = await _repo.LoadCatalogBundleAsync(_activeEndpoint).ConfigureAwait(true);
+        BindCatalogCombos();
+
+        if (dlg.SelectedOrSavedCliente is not null)
+        {
+            SelectComboOrText(_cmbCliente, dlg.SelectedOrSavedCliente.RutSinDv, dlg.SelectedOrSavedCliente.DisplayLabel);
+            RefreshLivePreviewCanvas();
+        }
     }
 
     private async Task OpenQuickCatalogAsync(bool isCliente)

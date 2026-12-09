@@ -15,6 +15,9 @@ public sealed class QuickCatalogDialog : Form
     private readonly TextBox _txtName = new() { Width = 280 };
     private readonly TextBox _txtExtra1 = new() { Width = 280 };
     private readonly TextBox _txtExtra2 = new() { Width = 200 };
+    private readonly TextBox _txtGiro = new() { Width = 280 };
+    private readonly TextBox _txtTelefono = new() { Width = 200 };
+    private readonly TextBox _txtFax = new() { Width = 200 };
     private readonly ToolTip _tip = new();
 
     public CatalogClienteItem? CreatedCliente { get; private set; }
@@ -30,8 +33,8 @@ public sealed class QuickCatalogDialog : Form
             ? $"Nuevo Cliente Directo en Firebird ({endpoint.Plant.ToShortTitle()})"
             : $"Nuevo Producto / Material en Firebird ({endpoint.Plant.ToShortTitle()})";
         Icon = AppTheme.LoadAppIcon();
-        Width = 480;
-        Height = 295;
+        Width = 490;
+        Height = isCliente ? 405 : 265;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -46,8 +49,11 @@ public sealed class QuickCatalogDialog : Form
         {
             AddRow(tbl, 0, "RUT (ej. 76123456-7):", _txtCode);
             AddRow(tbl, 1, "Razón Social:", _txtName);
-            AddRow(tbl, 2, "Dirección:", _txtExtra1);
-            AddRow(tbl, 3, "Ciudad:", _txtExtra2);
+            AddRow(tbl, 2, "Giro:", _txtGiro);
+            AddRow(tbl, 3, "Dirección:", _txtExtra1);
+            AddRow(tbl, 4, "Ciudad:", _txtExtra2);
+            AddRow(tbl, 5, "Teléfono:", _txtTelefono);
+            AddRow(tbl, 6, "Fax:", _txtFax);
         }
         else
         {
@@ -97,11 +103,26 @@ public sealed class QuickCatalogDialog : Form
         {
             if (_isCliente)
             {
-                string body = ChileanIdentifiers.ExtractRutBody(code);
-                string dv = ChileanIdentifiers.ComputeRutDv(body);
-                CatalogClienteItem cli = new(body, dv, $"{body}-{dv}", name.ToUpperInvariant(), _txtExtra1.Text.Trim(), _txtExtra2.Text.Trim());
-                await _repo.UpsertQuickCatalogAsync(_endpoint, cli, null).ConfigureAwait(true);
-                CreatedCliente = cli;
+                (bool valid, string body, string dv, string formatted, string err) = ChileanIdentifiers.ValidateRut(code);
+                if (!valid)
+                {
+                    MessageBox.Show(this, err, "RUT Inválido", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                CatalogClienteItem cli = new(
+                    body,
+                    dv,
+                    formatted,
+                    name.ToUpperInvariant(),
+                    _txtExtra1.Text.Trim(),
+                    _txtExtra2.Text.Trim(),
+                    _txtGiro.Text.Trim(),
+                    string.Empty,
+                    _txtTelefono.Text.Trim(),
+                    _txtFax.Text.Trim());
+                CatalogClienteItem saved = await _repo.UpsertClienteAsync(_endpoint, cli, 0).ConfigureAwait(true);
+                CreatedCliente = saved;
             }
             else
             {

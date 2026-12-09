@@ -356,6 +356,14 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
             await RecordMigrationTxAsync(conn, tx, 6, "v6.3.0 índices globales para búsqueda instantánea por folio y visualización de tickets PDF", ct).ConfigureAwait(false);
         }
 
+        if (!applied.Contains(7))
+        {
+            HashSet<string> cliCols = await GetTableColumnNamesTxAsync(conn, tx, "clientes", ct).ConfigureAwait(false);
+            await EnsureColumnExistsAsync(conn, tx, "clientes", cliCols, "fax", "TEXT NOT NULL DEFAULT ''", ct).ConfigureAwait(false);
+            await EnsureColumnExistsAsync(conn, tx, "clientes", cliCols, "casilla", "TEXT NOT NULL DEFAULT ''", ct).ConfigureAwait(false);
+            await RecordMigrationTxAsync(conn, tx, 7, "v6.7.0 campos fax y casilla en maestro CRM de clientes alineados con DBCLIENTES", ct).ConfigureAwait(false);
+        }
+
         await tx.CommitAsync(ct).ConfigureAwait(false);
     }
 
@@ -639,7 +647,7 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
             ? """
               SELECT rut, digito, nombre, razon_social, giro, comuna, ciudad, direccion, telefono, planta_asociada,
                      rut_normalizado, nombre_comercial, contacto_nombre, email, condicion_comercial,
-                     observaciones, es_cliente, es_proveedor, activo, actualizado_en_utc
+                     observaciones, es_cliente, es_proveedor, activo, actualizado_en_utc, fax, casilla
               FROM clientes
               WHERE planta_asociada IS NULL OR planta_asociada = @p
               ORDER BY razon_social
@@ -647,7 +655,7 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
             : """
               SELECT rut, digito, nombre, razon_social, giro, comuna, ciudad, direccion, telefono, planta_asociada,
                      rut_normalizado, nombre_comercial, contacto_nombre, email, condicion_comercial,
-                     observaciones, es_cliente, es_proveedor, activo, actualizado_en_utc
+                     observaciones, es_cliente, es_proveedor, activo, actualizado_en_utc, fax, casilla
               FROM clientes
               ORDER BY razon_social
               """;
@@ -1073,8 +1081,8 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
         await using SqliteCommand cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
-            INSERT INTO clientes(rut, digito, nombre, razon_social, giro, comuna, ciudad, direccion, telefono, planta_asociada, rut_normalizado, nombre_comercial)
-            VALUES(@r, @d, @n, @rs, @g, @com, @ci, @dir, @tel, @pl, @rn, @nc)
+            INSERT INTO clientes(rut, digito, nombre, razon_social, giro, comuna, ciudad, direccion, telefono, fax, casilla, planta_asociada, rut_normalizado, nombre_comercial)
+            VALUES(@r, @d, @n, @rs, @g, @com, @ci, @dir, @tel, @fax, @cas, @pl, @rn, @nc)
             ON CONFLICT(rut) DO UPDATE SET
                 digito = CASE WHEN excluded.digito <> '' THEN excluded.digito ELSE clientes.digito END,
                 nombre = excluded.nombre,
@@ -1085,7 +1093,9 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
                 comuna = CASE WHEN excluded.comuna <> '' THEN excluded.comuna ELSE clientes.comuna END,
                 ciudad = CASE WHEN excluded.ciudad <> '' THEN excluded.ciudad ELSE clientes.ciudad END,
                 direccion = CASE WHEN excluded.direccion <> '' THEN excluded.direccion ELSE clientes.direccion END,
-                telefono = CASE WHEN excluded.telefono <> '' THEN excluded.telefono ELSE clientes.telefono END
+                telefono = CASE WHEN excluded.telefono <> '' THEN excluded.telefono ELSE clientes.telefono END,
+                fax = CASE WHEN excluded.fax <> '' THEN excluded.fax ELSE clientes.fax END,
+                casilla = CASE WHEN excluded.casilla <> '' THEN excluded.casilla ELSE clientes.casilla END
             """;
         var pR = cmd.Parameters.Add("@r", SqliteType.Text);
         var pD = cmd.Parameters.Add("@d", SqliteType.Text);
@@ -1096,6 +1106,8 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
         var pCi = cmd.Parameters.Add("@ci", SqliteType.Text);
         var pDir = cmd.Parameters.Add("@dir", SqliteType.Text);
         var pTel = cmd.Parameters.Add("@tel", SqliteType.Text);
+        var pFax = cmd.Parameters.Add("@fax", SqliteType.Text);
+        var pCas = cmd.Parameters.Add("@cas", SqliteType.Text);
         var pPl = cmd.Parameters.Add("@pl", SqliteType.Integer);
         var pRn = cmd.Parameters.Add("@rn", SqliteType.Text);
         var pNc = cmd.Parameters.Add("@nc", SqliteType.Text);
@@ -1121,6 +1133,8 @@ public sealed partial class SqliteScrapRepository : IScrapRepository, IEnterpris
             pCi.Value = c.Ciudad.Trim();
             pDir.Value = c.Direccion.Trim();
             pTel.Value = c.Telefono.Trim();
+            pFax.Value = c.Fax.Trim();
+            pCas.Value = c.Casilla.Trim();
             pPl.Value = c.PlantaAsociada.HasValue ? (int)c.PlantaAsociada.Value : DBNull.Value;
             pRn.Value = rutNorm;
             pNc.Value = string.IsNullOrWhiteSpace(c.NombreComercial) ? nomTrim : c.NombreComercial.Trim();

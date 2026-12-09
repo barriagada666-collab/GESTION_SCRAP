@@ -1,6 +1,6 @@
-# Modelo de Datos, Diccionario de Campos y Reglas de Pesaje · Gestión de Scrap v6.6.0
+# Modelo de Datos, Diccionario de Campos y Reglas de Pesaje · Gestión de Scrap v6.7.0
 
-## 1. Modelo Entidad-Relación (SQLite WAL · Esquema `v6`)
+## 1. Modelo Entidad-Relación (SQLite WAL · Esquema `v7`)
 
 ```mermaid
 erDiagram
@@ -40,6 +40,7 @@ erDiagram
 | **v4** | Incorporación de `10` índices adicionales de cobertura para consultas dirigidas (`pesajes` por `operacion_id`, `cod_producto`, `patente`, `rut_cliente`; `vehiculos` por `rut_entidad_asociada`; `inventario_movimientos` por `cod_producto`/`operacion_id`; `entidades_documentos` por `rut_entidad`; `operaciones_comerciales` y `usuarios COLLATE NOCASE`), junto a PRAGMAs `synchronous=NORMAL`, `temp_store=MEMORY`, `cache_size=-16000` y `SqliteCacheMode.Private`. | 100 % idempotente (`CREATE INDEX IF NOT EXISTS`); acelera Ficha 360°, historial ERP/flota y autenticación sin escaneos completos. |
 | **v5** | Sincronización continua y backfill idempotente de flota vehicular (`vehiculos`) desde patentes históricas válidas en `pesajes`, conservando intactas las patentes tras reinicios operacionales o importaciones masivas Firebird/Access. | 100 % idempotente (`INSERT OR IGNORE`); garantiza continuidad del maestro de vehículos incluso después de *Limpiar e Importar desde Cero*. |
 | **v6** | Incorporación de índices globales dedicados para búsqueda directa por Folio (`idx_pesajes_folio_global` sobre `(folio, fecha_salida DESC, hora_salida DESC, id DESC)` y `idx_pesajes_folio_codigo` sobre `folio_codigo`) para consultas desde cualquier formulario. | 100 % idempotente (`CREATE INDEX IF NOT EXISTS`); acelera `SearchPesajesByFolioAsync` con ceros iniciales (`002740` / `2740`) sin escaneos de tabla. |
+| **v7** | Extensión CRM de la tabla `clientes` incorporando las columnas `fax` y `casilla` para paridad 1:1 con `DBCLIENTES` de Firebird (`WMDBSPC.GDB`) y habilitación de CRUD sincronizado SQLite + Firebird. | 100 % idempotente (`EnsureColumnExistsAsync`); preserva el 100 % de las entidades históricas. |
 
 ---
 
@@ -56,7 +57,7 @@ erDiagram
 | `nombre_comercial` | `TEXT` | Nombre de fantasía o comercial. |
 | `giro` | `TEXT` | Giro tributario / actividad económica. |
 | `direccion`, `comuna`, `ciudad` | `TEXT` | Ubicación comercial y logística. |
-| `contacto_nombre`, `telefono`, `email` | `TEXT` | Datos de contacto operativo/comercial. |
+| `contacto_nombre`, `telefono`, `fax`, `casilla`, `email` | `TEXT` | Datos de contacto operativo/tributario alineados 1:1 con `DBCLIENTES` Firebird. |
 | `condicion_comercial` | `TEXT` | Condiciones de pago, retiro o despacho pactadas. |
 | `es_cliente`, `es_proveedor` | `INTEGER (0/1)` | Flags unificados (`Cliente`, `Proveedor` o `Cliente y Proveedor`). Al menos uno obligatorio. |
 | `activo` | `INTEGER (0/1)` | Estado comercial (`1=Activo`, `0=Inactivo`). Protege historial si tiene pesajes/órdenes. |

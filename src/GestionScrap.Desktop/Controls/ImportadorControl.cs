@@ -351,8 +351,7 @@ public sealed class ImportadorControl : ScrapTabControlBase
         // =========================================================================
         TabPage tpControl = new("Control e Historial (Desde -> Hacia)") { BackColor = AppTheme.CanvasLight, Padding = new Padding(8) };
 
-        TableLayoutPanel histKpis = new() { Dock = DockStyle.Top, Height = 98, ColumnCount = 4, RowCount = 1, Padding = new Padding(0, 0, 0, 6) };
-        for (int i = 0; i < 4; i++) histKpis.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+        TableLayoutPanel histKpis = UiHelpers.CreateKpiPanel(4, 102, new Padding(0, 0, 0, 6));
         histKpis.Controls.Add(UiHelpers.CreateKpiCard("IMPORTACIONES REGISTRADAS", AppTheme.AccentBlue, out _lblHistCountVal, out _lblHistCountSub), 0, 0);
         histKpis.Controls.Add(UiHelpers.CreateKpiCard("PESAJES EN BASE DESTINO", AppTheme.AccentCyan, out _lblDbRowsVal, out _lblDbRowsSub), 1, 0);
         histKpis.Controls.Add(UiHelpers.CreateKpiCard("VOLUMEN ALMACENADO", AppTheme.AccentEmerald, out _lblDbKilosVal, out _lblDbKilosSub), 2, 0);

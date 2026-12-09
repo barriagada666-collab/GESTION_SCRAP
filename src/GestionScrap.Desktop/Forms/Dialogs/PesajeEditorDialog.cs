@@ -262,11 +262,24 @@ public sealed class PesajeEditorDialog : Form
         };
         string lblMed2 = mode == PesajeDialogMode.TwoStepComplete ? "2ª Medición (Kg) *:" : "Peso Tara (Kg):";
 
+        Control entRowControl = _cmbEntidad;
+        if (_enterpriseApp is not null && _mode != PesajeDialogMode.TwoStepComplete)
+        {
+            Panel entWrap = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
+            Button btnNewCli = AppTheme.CreateButton("Nuevo", IconKind.Plus, ButtonVariant.Secondary,
+                (_, _) => _ = QuickCreateClienteAsync(), "Crear nuevo Cliente / RUT en CRM y Firebird sin salir del pesaje", null, 82, 28, AppTheme.FontButtonCompact);
+            btnNewCli.Dock = DockStyle.Right;
+            _cmbEntidad.Dock = DockStyle.Fill;
+            entWrap.Controls.Add(_cmbEntidad);
+            entWrap.Controls.Add(btnNewCli);
+            entRowControl = entWrap;
+        }
+
         AddRow(body, 0, "Planta:", _cmbPlanta, "Folio / Código:", _txtFolioCodigo);
         AddSpanRow(body, 1, "Tipo de Pesaje *:", _cmbTipoPesaje);
         AddSpanRow(body, 2, "Vehículo / Patente *:", _cmbVehiculo);
         AddSpanRow(body, 3, "Material *:", _cmbMaterial);
-        AddSpanRow(body, 4, "Cliente / Prov.:", _cmbEntidad);
+        AddSpanRow(body, 4, "Cliente / Prov.:", entRowControl);
         AddSpanRow(body, 5, "Operación ERP:", _cmbOperacion);
         AddRow(body, 6, mode == PesajeDialogMode.TwoStepComplete ? "Fecha Salida:" : "Fecha Ingreso:", _dtpFecha, "Hora:", _dtpHora);
         AddRow(body, 7, lblMed1, _numBruto, lblMed2, _numTara);
@@ -361,6 +374,33 @@ public sealed class PesajeEditorDialog : Form
         Controls.Add(body);
         Controls.Add(extra);
         Controls.Add(footer);
+    }
+
+    private async Task QuickCreateClienteAsync()
+    {
+        if (_enterpriseApp is null)
+        {
+            return;
+        }
+
+        using EntidadComercialDialog dlg = new(null, showFirebirdSyncOption: _enterpriseApp.HasFirebirdDualSync);
+        if (dlg.ShowDialog(this) != DialogResult.OK || dlg.ResultEntity is null)
+        {
+            return;
+        }
+
+        try
+        {
+            Planta selectedPlant = UiHelpers.GetSelectedPlanta(_cmbPlanta);
+            (Cliente saved, _) = await _enterpriseApp.SaveEntidadComercialConFirebirdAsync(dlg.ResultEntity, dlg.SincronizarConFirebird, selectedPlant).ConfigureAwait(true);
+            EntOpt opt = new(saved.RutFormateado, saved.RazonSocial);
+            _cmbEntidad.Items.Add(opt);
+            _cmbEntidad.SelectedItem = opt;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"No se pudo registrar el cliente:\n{ex.Message}", "CRM Clientes", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 
     private static Label MkLabel(string text) => new()

@@ -133,8 +133,7 @@ public sealed class AnalisisProveedoresControl : ScrapTabControlBase
 
         Panel filterCard = UiHelpers.BuildAutoFilterCard(r1, r2);
 
-        TableLayoutPanel kpis = new() { Dock = DockStyle.Top, Height = 98, ColumnCount = 4, RowCount = 1, Padding = new Padding(0, 4, 0, 6) };
-        for (int i = 0; i < 4; i++) kpis.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+        TableLayoutPanel kpis = UiHelpers.CreateKpiPanel(4, 102, new Padding(0, 4, 0, 6));
         kpis.Controls.Add(UiHelpers.CreateKpiCard("PROVEEDORES ACTIVOS", AppTheme.AccentBlue, out _lblProvActivosVal, out _lblProvActivosSub), 0, 0);
         kpis.Controls.Add(UiHelpers.CreateKpiCard("VOLUMEN ANALIZADO", AppTheme.AccentCyan, out _lblVolumenVal, out _lblVolumenSub), 1, 0);
         kpis.Controls.Add(UiHelpers.CreateKpiCard("PROVEEDOR LÍDER (#1)", AppTheme.AccentGold, out _lblLiderVal, out _lblLiderSub), 2, 0);

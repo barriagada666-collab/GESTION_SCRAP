@@ -157,7 +157,8 @@ public sealed partial class FirebirdSyncService : IFirebirdSyncService
         const string sqlCli = """
             SELECT TRIM(rut), COALESCE(TRIM(digito), ''), TRIM(nombre),
                    COALESCE(TRIM(direccion), ''), COALESCE(TRIM(giro), ''),
-                   COALESCE(TRIM(comuna), ''), COALESCE(TRIM(ciudad), ''), COALESCE(TRIM(telefono), '')
+                   COALESCE(TRIM(comuna), ''), COALESCE(TRIM(ciudad), ''), COALESCE(TRIM(telefono), ''),
+                   COALESCE(TRIM(fax), ''), COALESCE(TRIM(casilla), '')
             FROM dbclientes
             ORDER BY rut
             """;
@@ -184,6 +185,8 @@ public sealed partial class FirebirdSyncService : IFirebirdSyncService
                     Comuna = rd.IsDBNull(5) ? string.Empty : rd.GetString(5).Trim(),
                     Ciudad = rd.IsDBNull(6) ? string.Empty : rd.GetString(6).Trim(),
                     Telefono = rd.IsDBNull(7) ? string.Empty : rd.GetString(7).Trim(),
+                    Fax = rd.IsDBNull(8) ? string.Empty : rd.GetString(8).Trim(),
+                    Casilla = rd.IsDBNull(9) ? string.Empty : rd.GetString(9).Trim(),
                     PlantaAsociada = planta
                 });
             }
