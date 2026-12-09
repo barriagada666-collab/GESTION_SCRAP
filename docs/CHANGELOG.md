@@ -1,5 +1,14 @@
 # Historial de Cambios (Changelog) · Gestión de Scrap
 
+## [6.6.0] — 2026-12-09 — Cuadro de Pesos en Blanco y Negro Centrado, Subproyecto v1.2.0 y Sincronización Total GitHub
+
+### Formato Visual Ticket PDF y Paridad Universal con Subproyecto (`v1.2.0`)
+- **Bloque de Pesos Solo Borde Negro + Textos/Kg en Negro Centrados y Cercanos ([PdfTicketExportService.cs](../src/GestionScrap.Infrastructure/Export/PdfTicketExportService.cs), [TicketPesajeVisualRenderer.cs](../src/GestionScrap.Desktop/Theme/TicketPesajeVisualRenderer.cs), [NativeTicketPdfExporter.cs](../subprojects/GESTION_TICKETS_FIREBIRD/src/FirebirdTickets.Core/Pdf/NativeTicketPdfExporter.cs), [TicketVisualRenderer.cs](../subprojects/GESTION_TICKETS_FIREBIRD/src/FirebirdTickets.Desktop/Theme/TicketVisualRenderer.cs)):** Eliminado el fondo oscuro petróleo/esmeralda y barra dorada del bloque de pesos en ambas aplicaciones. El cuadro pasa a **fondo blanco puro (`#FFFFFF`) con borde exterior e interior en negro (`#000000`)**, destacando **`PESO NETO`** con doble marco negro y alineando centrada y cercanamente cada etiqueta (`PESO BRUTO`, `PESO TARA`, `PESO NETO`) junto a su valor en kilogramos en color **negro (`#000000`)**.
+- **Integración Completa Proyecto + Subproyecto en GitHub (`subprojects/GESTION_TICKETS_FIREBIRD`):** Incorporado el código fuente completo de **`Tickets Firebird Directo v1.2.0`** al repositorio junto a validación CI (`ci.yml`) y [README genérico unificado](../README.md).
+- **Calidad y Empaquetado `v6.6.0` / `v1.2.0`:** **`45/45` (`Gestión de Scrap`) + `10/10` (`FirebirdTicketsDirecto`) pruebas `xUnit` exitosas**, `0` errores, `0` advertencias, `0` vulnerabilidades NuGet, MSI `WiX Toolset v5.0.2` (`41.873.408` bytes y `38.043.648` bytes) y Portable ZIP (`49.292.515` bytes y `44.762.950` bytes).
+
+---
+
 ## [6.5.0] — 2026-12-09 — Formato Ticket Corporativo (RUT 91.438.000-6), Checkboxes Universales, Pesos en Columna y Placilla 2 por Defecto
 
 ### Tickets PDF, Interfaz Visual y Paridad con Subproyecto Firebird (`v1.1.0`)

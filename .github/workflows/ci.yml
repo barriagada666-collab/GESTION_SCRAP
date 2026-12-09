@@ -32,7 +32,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $codeFiles = @(Get-ChildItem -Path src,tests -Recurse -File -Include *.cs,*.csproj | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' }) + @(Get-Item Directory.Build.props)
+          $codeFiles = @(Get-ChildItem -Path src,tests,subprojects\GESTION_TICKETS_FIREBIRD\src,subprojects\GESTION_TICKETS_FIREBIRD\tests -Recurse -File -Include *.cs,*.csproj | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' }) + @(Get-Item Directory.Build.props,subprojects\GESTION_TICKETS_FIREBIRD\Directory.Build.props)
           $supp = $codeFiles | Select-String -Pattern "NoWarn|#pragma warning disable|SuppressMessage|TreatWarningsAsErrors>false"
           if (@($supp).Count -gt 0) {
             $supp | ForEach-Object { Write-Error "Supresion prohibida: $($_.Path):$($_.LineNumber): $($_.Line.Trim())" }
@@ -44,7 +44,7 @@ jobs:
             $av | ForEach-Object { Write-Error "async void detectado: $($_.Path):$($_.LineNumber): $($_.Line.Trim())" }
             exit 1
           }
-          $allTextFiles = $codeFiles + @(Get-ChildItem -Path docs,.github\workflows -Recurse -File -Include *.md,*.yml,*.yaml) + @(Get-Item README.md)
+          $allTextFiles = $codeFiles + @(Get-ChildItem -Path docs,.github\workflows -Recurse -File -Include *.md,*.yml,*.yaml) + @(Get-Item README.md,subprojects\GESTION_TICKETS_FIREBIRD\README.md)
           $tokens = $allTextFiles | Select-String -Pattern "ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
           if (@($tokens).Count -gt 0) {
             Write-Error "Se detectó un token secreto en el repositorio."
@@ -59,6 +59,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path "ci-logs" | Out-Null
           dotnet restore GestionScrap.sln
           dotnet restore src/GestionScrap.Desktop/GestionScrap.Desktop.csproj -r win-x64
+          dotnet restore subprojects/GESTION_TICKETS_FIREBIRD/FirebirdTicketsDirecto.sln
           $vulnOut = dotnet list GestionScrap.sln package --vulnerable --include-transitive 2>&1
           $vulnOut | Tee-Object -FilePath "ci-logs/nuget_vulnerabilities.log"
           if ($vulnOut -match ">\s+\S+\s+\d") {
@@ -72,6 +73,8 @@ jobs:
           $ErrorActionPreference = "Stop"
           dotnet build GestionScrap.sln -c Debug --no-restore --no-incremental --disable-build-servers 2>&1 | Tee-Object -FilePath "ci-logs/build_debug.log"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build subprojects/GESTION_TICKETS_FIREBIRD/FirebirdTicketsDirecto.sln -c Debug --no-restore --no-incremental --disable-build-servers 2>&1 | Tee-Object -FilePath "ci-logs/build_subproject_debug.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build Release (0 Errors, 0 Warnings)
         shell: pwsh
@@ -79,12 +82,16 @@ jobs:
           $ErrorActionPreference = "Stop"
           dotnet build GestionScrap.sln -c Release --no-restore --no-incremental --disable-build-servers 2>&1 | Tee-Object -FilePath "ci-logs/build_release.log"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build subprojects/GESTION_TICKETS_FIREBIRD/FirebirdTicketsDirecto.sln -c Release --no-restore --no-incremental --disable-build-servers 2>&1 | Tee-Object -FilePath "ci-logs/build_subproject_release.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Run Full xUnit Test Suite (Release)
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           dotnet test GestionScrap.sln -c Release --no-build --disable-build-servers --verbosity normal --logger "trx;LogFileName=test_results.trx" --results-directory "ci-logs" 2>&1 | Tee-Object -FilePath "ci-logs/tests_release.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test subprojects/GESTION_TICKETS_FIREBIRD/FirebirdTicketsDirecto.sln -c Release --no-build --disable-build-servers --verbosity normal --logger "trx;LogFileName=subproject_test_results.trx" --results-directory "ci-logs" 2>&1 | Tee-Object -FilePath "ci-logs/tests_subproject_release.log"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Publish Release x64 Single-File Smoke Check

@@ -289,7 +289,7 @@ public sealed class BusinessRulesAndSecurityTests
             OperadorSalida: "CARLOS VALDIVIA",
             Observaciones: "GUIA 1333023 / P. ALTO / 51 FARDOS",
             EmitidoFechaHora: "02-12-2026 10:30",
-            FooterSistemaTexto: "Gestión de Scrap v6.5.0 - N° Folio: 002740");
+            FooterSistemaTexto: "Gestión de Scrap v6.6.0 - N° Folio: 002740");
 
         byte[] bytes = pdfSvc.GenerateTicketPdfBytes(model);
         string ascii = Encoding.ASCII.GetString(bytes);
@@ -334,6 +334,7 @@ public sealed class BusinessRulesAndSecurityTests
         Assert.Contains("PESO BRUTO", contentStream, StringComparison.Ordinal);
         Assert.Contains("PESO TARA", contentStream, StringComparison.Ordinal);
         Assert.Contains("PESO NETO", contentStream, StringComparison.Ordinal);
+        Assert.Contains("0 0 0 rg", contentStream, StringComparison.Ordinal);
         Assert.Contains("30.440 kg", contentStream, StringComparison.Ordinal);
         Assert.Contains("15.450 kg", contentStream, StringComparison.Ordinal);
         Assert.Contains("/Im1 Do", contentStream, StringComparison.Ordinal);

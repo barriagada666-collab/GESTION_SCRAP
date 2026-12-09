@@ -1,8 +1,8 @@
-# Arquitectura Técnica · Gestión de Scrap v6.5.0 (.NET 10)
+# Arquitectura Técnica · Gestión de Scrap v6.6.0 (.NET 10)
 
 ## 1. Visión General
 
-**Gestión de Scrap v6.5.0** implementa una arquitectura limpia de cuatro capas sobre **.NET 10 (`net10.0` / `net10.0-windows`)**, consolidando en **8 módulos agrupados en 3 secciones (`ANALÍTICA E INFORMES`, `OPERACIÓN Y MAESTROS`, `ADMINISTRACIÓN`)** la gestión unificada **CRM (Clientes/Proveedores)**, **Operaciones ERP**, **Pesajes Industriales (1 y 2 mediciones) sincronizados bidireccionalmente en SQLite + Firebird con folio coordinado, planta predeterminada `Santiago (placilla2)` y previsualización con prueba previa (*Dry-Run*)**, **emisión y previsualización nativa de Ticket de Pesaje PDF sin dependencias externas** (**RUT corporativo `91.438.000-6`**, sin campo Transportista, **Cantidad de Fardos y Guía lado a lado**, bloque **Bruto / Tara / Neto en columna vertical** con Neto resaltado y **Checkboxes universales persistentes**) + **buscador global por Folio (`Ctrl+B` / `Ctrl+T` / clic derecho / botón en todos los módulos)**, **Flota de Vehículos/Patentes**, **Libro Mayor Inmutable de Inventario**, **Centro de Informes con 9 segmentadores multi-selección**, **Avance Recepción Scrap por Planta**, **Árbol de Grupos de Material**, **Análisis Pareto ABC**, **Importador Firebird/Access** y **Seguridad RBAC (`13` permisos)**.
+**Gestión de Scrap v6.6.0** implementa una arquitectura limpia de cuatro capas sobre **.NET 10 (`net10.0` / `net10.0-windows`)**, consolidando junto al subproyecto paralelo [FirebirdTicketsDirecto v1.2.0](../subprojects/GESTION_TICKETS_FIREBIRD/README.md) la operación integral de scrap, pesajes e informes corporativos.
 
 ```text
 +-----------------------------------------------------------------------------+

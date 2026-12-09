@@ -1,0 +1,98 @@
+﻿param(
+    [switch]$SkipInstaller,
+    [switch]$SkipAssetRebuild
+)
+
+$ErrorActionPreference = "Stop"
+$root = Split-Path $PSScriptRoot -Parent
+Set-Location $root
+
+function Assert-LastExitCode([string]$stepName) {
+    if ($LASTEXITCODE -ne 0) {
+        throw "Falló el paso '$stepName' con código de salida $LASTEXITCODE."
+    }
+}
+
+[xml]$props = Get-Content (Join-Path $root "Directory.Build.props")
+$appVersion = $props.Project.PropertyGroup.Version.Trim()
+Write-Host "=== Tickets de Pesaje Firebird Directo v$appVersion — Pipeline Oficial ==="
+
+if (-not $SkipAssetRebuild) {
+    Write-Host "=== 1. Regenerando activos gráficos HiDPI (v$appVersion) ==="
+    dotnet run --project installer\AssetBuilder -- "installer\assets" "v$appVersion"
+    Assert-LastExitCode "AssetBuilder"
+}
+
+Write-Host "=== 2. Restaurando dependencias (AnyCPU + win-x64) ==="
+dotnet restore FirebirdTicketsDirecto.sln
+Assert-LastExitCode "dotnet restore sln"
+dotnet restore src\FirebirdTickets.Desktop\FirebirdTickets.Desktop.csproj -r win-x64
+Assert-LastExitCode "dotnet restore Desktop win-x64"
+
+Write-Host "=== 3. Compilando Debug y Release (0 errores, 0 advertencias) ==="
+dotnet build FirebirdTicketsDirecto.sln -c Debug --no-restore --no-incremental --disable-build-servers
+Assert-LastExitCode "dotnet build Debug"
+dotnet build FirebirdTicketsDirecto.sln -c Release --no-restore --no-incremental --disable-build-servers
+Assert-LastExitCode "dotnet build Release"
+
+Write-Host "=== 4. Ejecutando pruebas automatizadas (Release) ==="
+dotnet test FirebirdTicketsDirecto.sln -c Release --no-build --disable-build-servers --verbosity normal
+Assert-LastExitCode "dotnet test Release"
+
+Write-Host "=== 5. Publicando binarios win-x64 SelfContained Single-File ==="
+$pubRoot = Join-Path $root "publish"
+if (Test-Path $pubRoot) { Remove-Item $pubRoot -Recurse -Force }
+$pubMsi = Join-Path $pubRoot "win-x64-msi"
+$pubPort = Join-Path $pubRoot "win-x64-portable"
+
+dotnet publish src\FirebirdTickets.Desktop\FirebirdTickets.Desktop.csproj -c Release -r win-x64 --self-contained true --no-restore -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=false -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -p:SatelliteResourceLanguages=es -p:DebuggerSupport=false -p:EventSourceSupport=false -p:UseSystemResourceKeys=true -p:EnableUnsafeUTF7Encoding=false -p:HttpActivityPropagationSupport=false -p:MetadataUpdaterSupport=false -p:MetricsSupport=false -p:DebugType=none -p:DebugSymbols=false -o $pubMsi
+Assert-LastExitCode "dotnet publish SelfContained MSI"
+if (-not (Test-Path (Join-Path $pubMsi "FirebirdTicketsDirecto.exe"))) { throw "Falta FirebirdTicketsDirecto.exe en $pubMsi" }
+
+dotnet publish src\FirebirdTickets.Desktop\FirebirdTickets.Desktop.csproj -c Release -r win-x64 --self-contained true --no-restore -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -p:SatelliteResourceLanguages=es -p:DebuggerSupport=false -p:EventSourceSupport=false -p:UseSystemResourceKeys=true -p:EnableUnsafeUTF7Encoding=false -p:HttpActivityPropagationSupport=false -p:MetadataUpdaterSupport=false -p:MetricsSupport=false -p:DebugType=none -p:DebugSymbols=false -o $pubPort
+Assert-LastExitCode "dotnet publish SelfContained Portable"
+if (-not (Test-Path (Join-Path $pubPort "FirebirdTicketsDirecto.exe"))) { throw "Falta FirebirdTicketsDirecto.exe en $pubPort" }
+
+Get-ChildItem -Path $pubRoot -Recurse -File -Include *.pdb,*.xml | Remove-Item -Force -ErrorAction SilentlyContinue
+
+$outDir = Join-Path $root "Instalador"
+if (Test-Path $outDir) { Remove-Item (Join-Path $outDir "*") -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
+$portableName = "FirebirdTicketsDirecto_Portable_v${appVersion}_win-x64.zip"
+$portablePath = Join-Path $outDir $portableName
+Write-Host "=== 6. Empaquetando versión Portable $portableName ==="
+Compress-Archive -Path (Join-Path $pubPort "FirebirdTicketsDirecto.exe") -DestinationPath $portablePath -CompressionLevel Optimal -Force
+
+$artifacts = New-Object System.Collections.Generic.List[string]
+$artifacts.Add($portablePath)
+
+if (-not $SkipInstaller) {
+    Write-Host "=== 7. Compilando instalador WiX Toolset v5 MSI (Zero Dependencias + CompressionLevel high) ==="
+    $wixProj = Join-Path $root "installer\FirebirdTickets.Installer\FirebirdTickets.Installer.wixproj"
+    $wixOut = Join-Path $root "publish\wix-out"
+    if (Test-Path $wixOut) { Remove-Item $wixOut -Recurse -Force }
+
+    dotnet restore $wixProj
+    Assert-LastExitCode "dotnet restore WiX"
+    dotnet build $wixProj -c Release -p:AppVersion=$appVersion -p:SourcePublishDir=$pubMsi -o $wixOut --no-restore --disable-build-servers
+    Assert-LastExitCode "dotnet build WiX MSI"
+
+    $builtMsi = Join-Path $wixOut "FirebirdTicketsDirecto_Setup_v${appVersion}_x64_SelfContained.msi"
+    $scSetup = Join-Path $outDir "FirebirdTicketsDirecto_Setup_v${appVersion}_x64_SelfContained.msi"
+    if (-not (Test-Path $builtMsi)) { throw "No se generó $builtMsi" }
+    Copy-Item $builtMsi $scSetup -Force
+    $artifacts.Insert(0, $scSetup)
+}
+
+Write-Host "=== 8. Generando checksums_sha256.txt ==="
+$checksumLines = foreach ($file in $artifacts) {
+    $h = (Get-FileHash $file -Algorithm SHA256).Hash
+    $n = Split-Path $file -Leaf
+    $sz = (Get-Item $file).Length
+    Write-Host "  $n ($sz bytes) -> $h"
+    "$h  $n"
+}
+$checksumPath = Join-Path $outDir "checksums_sha256.txt"
+$checksumLines | Set-Content -Path $checksumPath -Encoding UTF8
+Write-Host "Checksums guardados en: $checksumPath"

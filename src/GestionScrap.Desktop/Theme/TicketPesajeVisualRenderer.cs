@@ -55,7 +55,6 @@ public static class TicketPesajeVisualRenderer
         Color goldAccent = Color.FromArgb(201, 164, 110);
         Color cyanAccent = Color.FromArgb(8, 145, 178);
         Color emeraldAccent = Color.FromArgb(16, 185, 129);
-        Color emeraldText = Color.FromArgb(52, 211, 153);
         Color emeraldDark = Color.FromArgb(6, 78, 59);
         Color amberAccent = Color.FromArgb(217, 119, 6);
         Color amberDark = Color.FromArgb(120, 53, 15);
@@ -67,7 +66,6 @@ public static class TicketPesajeVisualRenderer
         Color stripBg = Color.FromArgb(241, 245, 249);
         Color textDark = Color.FromArgb(15, 23, 42);
         Color textMuted = Color.FromArgb(71, 85, 105);
-        Color textLightMuted = Color.FromArgb(148, 163, 184);
 
         using SolidBrush bWhite = new(Color.White);
         g.FillRectangle(bWhite, 0, 0, PageWidthPt, PageHeightPt);
@@ -96,13 +94,10 @@ public static class TicketPesajeVisualRenderer
         using SolidBrush bCard = new(cardLight);
         using SolidBrush bDark = new(textDark);
         using SolidBrush bMuted = new(textMuted);
-        using SolidBrush bLightMuted = new(Color.FromArgb(203, 213, 225));
-        using SolidBrush bNetTitle = new(Color.FromArgb(226, 232, 240));
         using SolidBrush bCyan = new(cyanAccent);
         using SolidBrush bHeaderDark = new(headerDark);
         using Pen pBorder = new(slateBorder, 0.9f);
         using Pen pDiv = new(dividerLight, 0.7f);
-        using Pen pHeroDiv = new(Color.FromArgb(30, 78, 109), 0.9f);
         using Pen pSig = new(Color.FromArgb(148, 163, 184), 0.9f);
 
         using StringFormat sfTrim = new() { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
@@ -216,16 +211,21 @@ public static class TicketPesajeVisualRenderer
             curY += tblH + 12f;
         }
 
-        // 4. Bloque de Pesos EN COLUMNA: 1° Bruto -> 2° Tara -> 3° Neto (más grande y resaltado)
+        // 4. Bloque de Pesos EN COLUMNA (solo borde negro, fondo blanco, textos y kg en negro, centrados y cercanos)
         if (opt.MostrarPesosColumna)
         {
-            const float brutoRowH = 38f;
-            const float taraRowH = 38f;
+            const float brutoRowH = 36f;
+            const float taraRowH = 36f;
             const float netoRowH = 54f;
             const float heroH = 6f + brutoRowH + taraRowH + netoRowH;
 
-            FillRoundedRect(g, bPetrol, MarginPt, curY, ContentWidthPt, heroH, 5f);
-            g.FillRectangle(bGold, MarginPt, curY, ContentWidthPt, 3f);
+            using Pen pBlackBox = new(Color.Black, 1.3f);
+            using Pen pBlackThin = new(Color.Black, 0.8f);
+            using Pen pBlackNet = new(Color.Black, 1.6f);
+            using SolidBrush bBlack = new(Color.Black);
+
+            FillRoundedRect(g, bWhite, MarginPt, curY, ContentWidthPt, heroH, 5f);
+            DrawRoundedRect(g, pBlackBox, MarginPt, curY, ContentWidthPt, heroH, 5f);
 
             string unitLower = t.UnidadMedida.Equals("TON", StringComparison.OrdinalIgnoreCase) ? "ton" : "kg";
             string brutoVal = t.EsPendienteSegunda && t.PrimeraMedicionKg.HasValue
@@ -234,31 +234,26 @@ public static class TicketPesajeVisualRenderer
             string taraVal = t.EsPendienteSegunda ? "Pendiente" : $"{t.PesoTaraKg.ToString("N0", EsCl)} {unitLower}";
             string netoVal = t.EsPendienteSegunda ? "Pendiente 2ª" : $"{t.PesoNetoKg.ToString("N0", EsCl)} {unitLower}";
 
-            float yBruto = curY + 4f;
-            g.DrawString(t.EsPendienteSegunda ? "1ª MEDICIÓN" : "PESO BRUTO", fHeroLbl, bLightMuted, new RectangleF(MarginPt + 24f, yBruto + 4f, 180f, 30f), sfLeftCenter);
-            g.DrawString(brutoVal, fHeroVal, bWhite, new RectangleF(MarginPt + 210f, yBruto + 2f, ContentWidthPt - 234f, 34f), sfRightCenter);
-            g.DrawLine(pHeroDiv, MarginPt + 16f, yBruto + brutoRowH, MarginPt + ContentWidthPt - 16f, yBruto + brutoRowH);
+            float centerX = MarginPt + (ContentWidthPt / 2f);
+            float lblX = centerX - 110f;
+            float pairW = 220f;
+
+            float yBruto = curY + 3f;
+            g.DrawString(t.EsPendienteSegunda ? "1ª MEDICIÓN" : "PESO BRUTO", fHeroLbl, bBlack, new RectangleF(lblX, yBruto, 115f, brutoRowH), sfLeftCenter);
+            g.DrawString(brutoVal, fHeroVal, bBlack, new RectangleF(lblX, yBruto, pairW, brutoRowH), sfRightCenter);
+            g.DrawLine(pBlackThin, MarginPt + 12f, yBruto + brutoRowH, MarginPt + ContentWidthPt - 12f, yBruto + brutoRowH);
 
             float yTara = yBruto + brutoRowH;
-            g.DrawString("PESO TARA", fHeroLbl, bLightMuted, new RectangleF(MarginPt + 24f, yTara + 4f, 180f, 30f), sfLeftCenter);
-            g.DrawString(taraVal, fHeroVal, bWhite, new RectangleF(MarginPt + 210f, yTara + 2f, ContentWidthPt - 234f, 34f), sfRightCenter);
+            g.DrawString("PESO TARA", fHeroLbl, bBlack, new RectangleF(lblX, yTara, 115f, taraRowH), sfLeftCenter);
+            g.DrawString(taraVal, fHeroVal, bBlack, new RectangleF(lblX, yTara, pairW, taraRowH), sfRightCenter);
 
             float yNeto = yTara + taraRowH;
-            Color netBgColor = t.EsAnulado ? redDark : t.EsPendienteSegunda ? amberDark : emeraldDark;
-            Color netBarColor = t.EsAnulado ? redAccent : t.EsPendienteSegunda ? amberAccent : emeraldAccent;
-            Color netColor = t.EsAnulado ? Color.FromArgb(252, 165, 165) : t.EsPendienteSegunda ? Color.FromArgb(252, 211, 77) : emeraldText;
+            g.DrawLine(pBlackNet, MarginPt, yNeto, MarginPt + ContentWidthPt, yNeto);
+            DrawRoundedRect(g, pBlackNet, MarginPt + 5f, yNeto + 4f, ContentWidthPt - 10f, netoRowH - 8f, 3f);
 
-            using SolidBrush bNetRow = new(netBgColor);
-            using SolidBrush bNetBar = new(netBarColor);
-            using Pen pNetTop = new(netBarColor, 1.0f);
-            using SolidBrush bNet = new(netColor);
-
-            g.FillRectangle(bNetRow, MarginPt + 3f, yNeto, ContentWidthPt - 6f, netoRowH);
-            g.FillRectangle(bNetBar, MarginPt + 3f, yNeto, 6f, netoRowH);
-            g.DrawLine(pNetTop, MarginPt + 3f, yNeto, MarginPt + ContentWidthPt - 3f, yNeto);
-
-            g.DrawString(t.EsAnulado ? "PESO NETO (ANULADO)" : "PESO NETO", fHeroNetLbl, bNetTitle, new RectangleF(MarginPt + 24f, yNeto + 8f, 210f, 38f), sfLeftCenter);
-            g.DrawString(netoVal, t.EsPendienteSegunda ? fHeroPend : fHeroNet, bNet, new RectangleF(MarginPt + 210f, yNeto + 6f, ContentWidthPt - 234f, 42f), sfRightCenter);
+            string netoLabel = t.EsAnulado ? "NETO (ANULADO)" : "PESO NETO";
+            g.DrawString(netoLabel, fHeroNetLbl, bBlack, new RectangleF(lblX, yNeto, 128f, netoRowH), sfLeftCenter);
+            g.DrawString(netoVal, t.EsPendienteSegunda ? fHeroPend : fHeroNet, bBlack, new RectangleF(lblX, yNeto, pairW, netoRowH), sfRightCenter);
 
             curY += heroH + 12f;
         }

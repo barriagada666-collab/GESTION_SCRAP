@@ -1,8 +1,8 @@
-# Manual Funcional · Gestión de Scrap v6.5.0
+# Manual Funcional · Gestión de Scrap v6.6.0
 
 ## 1. Inicio de Sesión y Navegación (`Ctrl+1` .. `Ctrl+8`)
 
-Al abrir **Gestión de Scrap v6.5.0**, el sistema ejecuta automáticamente las migraciones versionadas SQLite WAL (`v6`), verifica integridad (`PRAGMA quick_check` y `PRAGMA foreign_key_check`), presenta `SplashForm` y solicita autenticación en `LoginForm`. Tras **5 intentos fallidos consecutivos**, la cuenta se bloquea por **5 minutos** y todo intento fallido o usuario inactivo queda registrado en `audit_log`.
+Al abrir **Gestión de Scrap v6.6.0**, el sistema ejecuta automáticamente las migraciones versionadas SQLite WAL (`v6`), verifica integridad (`PRAGMA quick_check` y `PRAGMA foreign_key_check`), presenta `SplashForm` y solicita autenticación en `LoginForm`. Tras **5 intentos fallidos consecutivos**, la cuenta se bloquea por **5 minutos** y todo intento fallido o usuario inactivo queda registrado en `audit_log`.
 
 ### Atajos de Teclado y Menú Reorganizado (`3` Secciones)
 - **Barra Global Superior (`MainForm`)**: Buscador rápido **`Folio:` (`Ctrl+B`)** + botón **`Ticket PDF` (`Ctrl+T`)** disponible desde cualquier pantalla para consultar y abrir inmediatamente el comprobante PDF de pesaje.

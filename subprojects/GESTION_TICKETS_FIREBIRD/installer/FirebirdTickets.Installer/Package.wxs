@@ -1,0 +1,88 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="Tickets de Pesaje Firebird Directo"
+           Manufacturer="Cambiaso Hnos. S.A.C."
+           Version="$(var.AppVersion).0"
+           UpgradeCode="9D4A18E2-7C3B-45F1-9012-E4A6B8C21044"
+           Scope="perUserOrMachine"
+           Language="3082">
+    <SummaryInformation Description="Aplicación paralela directa a Firebird para CRUD, clonación por Folio modelo y PDF de Tickets (.NET 10 x64)"
+                        Manufacturer="Cambiaso Hnos. S.A.C." />
+
+    <MajorUpgrade DowngradeErrorMessage="Ya existe una versión más reciente de [ProductName] instalada." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="AppIcon.ico" SourceFile="..\assets\app_icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Ejecutar Tickets de Pesaje Firebird Directo al finalizar" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+
+    <WixVariable Id="WixUILicenseRtf" Value="..\InfoSoftware.rtf" />
+    <WixVariable Id="WixUIBannerBmp" Value="..\assets\wix_banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="..\assets\wix_dialog.bmp" />
+
+    <ui:WixUI Id="WixUI_InstallDir" />
+
+    <CustomAction Id="LaunchApplication"
+                  Execute="immediate"
+                  ExeCommand=""
+                  FileRef="MainExeFile"
+                  Return="asyncNoWait" />
+
+    <UI>
+      <Publish Dialog="ExitDialog"
+               Control="Finish"
+               Event="DoAction"
+               Value="LaunchApplication"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed" />
+    </UI>
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="FirebirdTicketsDirecto">
+        <Component Id="MainExeComp" Guid="D1E2F3A4-5B6C-47D8-9E01-223344556677">
+          <File Id="MainExeFile" Source="$(var.SourcePublishDir)\FirebirdTicketsDirecto.exe" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="Tickets Firebird Directo">
+        <Component Id="StartMenuShortcutComp" Guid="E2F3A4B5-6C7D-48E9-AF02-334455667788">
+          <Shortcut Id="StartMenuAppShortcut"
+                    Name="Tickets de Pesaje Firebird Directo"
+                    Description="CRUD directo y clonación de tickets por Folio modelo sobre Firebird remoto (.NET 10)"
+                    Target="[INSTALLFOLDER]FirebirdTicketsDirecto.exe"
+                    WorkingDirectory="INSTALLFOLDER"
+                    Icon="AppIcon.ico" />
+          <RemoveFolder Id="RemoveApplicationProgramsFolder"
+                        Directory="ApplicationProgramsFolder"
+                        On="uninstall" />
+          <RegistryValue Root="HKCU"
+                         Key="Software\Cambiaso Hnos. S.A.C.\FirebirdTicketsDirecto"
+                         Name="StartMenuShortcut"
+                         Type="integer"
+                         Value="1"
+                         KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="DesktopFolder">
+      <Component Id="DesktopShortcutComp" Guid="F3A4B5C6-7D8E-49FA-B013-445566778899">
+        <Shortcut Id="DesktopAppShortcut"
+                  Name="Tickets Firebird Directo"
+                  Description="CRUD directo y clonación de tickets por Folio modelo sobre Firebird remoto (.NET 10)"
+                  Target="[INSTALLFOLDER]FirebirdTicketsDirecto.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="AppIcon.ico" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\Cambiaso Hnos. S.A.C.\FirebirdTicketsDirecto"
+                       Name="DesktopShortcut"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+  </Package>
+</Wix>

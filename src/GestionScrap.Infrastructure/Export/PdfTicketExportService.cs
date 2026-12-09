@@ -176,16 +176,16 @@ public sealed class PdfTicketExportService : IPdfTicketExportService
             curY += tblH + 12.0;
         }
 
-        // 4. Bloque de Pesos EN COLUMNA: 1° Bruto -> 2° Tara -> 3° Neto (más grande y resaltado)
+        // 4. Bloque de Pesos EN COLUMNA (solo borde negro, fondo blanco, textos y kg en negro, centrados y cercanos)
         if (opt.MostrarPesosColumna)
         {
-            const double brutoRowH = 38.0;
-            const double taraRowH = 38.0;
+            const double brutoRowH = 36.0;
+            const double taraRowH = 36.0;
             const double netoRowH = 54.0;
             const double heroH = 6.0 + brutoRowH + taraRowH + netoRowH;
 
-            g.FillRoundRect(Margin, curY, ContentWidth, heroH, 5.0, petrolDark);
-            g.FillRect(Margin, curY, ContentWidth, 3.0, goldAccent);
+            g.FillRoundRect(Margin, curY, ContentWidth, heroH, 5.0, "#FFFFFF");
+            g.StrokeRoundRect(Margin, curY, ContentWidth, heroH, 5.0, "#000000", 1.2);
 
             string unitLower = t.UnidadMedida.Equals("TON", StringComparison.OrdinalIgnoreCase) ? "ton" : "kg";
             string brutoVal = t.EsPendienteSegunda && t.PrimeraMedicionKg.HasValue
@@ -194,26 +194,26 @@ public sealed class PdfTicketExportService : IPdfTicketExportService
             string taraVal = t.EsPendienteSegunda ? "Pendiente" : $"{t.PesoTaraKg.ToString("N0", EsCl)} {unitLower}";
             string netoVal = t.EsPendienteSegunda ? "Pendiente 2ª" : $"{t.PesoNetoKg.ToString("N0", EsCl)} {unitLower}";
 
-            double yBruto = curY + 4.0;
-            g.DrawText(t.EsPendienteSegunda ? "1ª MEDICIÓN" : "PESO BRUTO", Margin + 24.0, yBruto + 24.0, 10.5, bold: true, "#CBD5E1");
-            g.DrawRightText(brutoVal, Margin + ContentWidth - 24.0, yBruto + 26.0, 17.5, bold: true, "#FFFFFF");
-            g.DrawLine(Margin + 16.0, yBruto + brutoRowH, Margin + ContentWidth - 16.0, yBruto + brutoRowH, "#1E4E6D", 0.8);
+            double centerX = Margin + (ContentWidth / 2.0);
+            double lblX = centerX - 110.0;
+            double valRightX = centerX + 110.0;
+
+            double yBruto = curY + 3.0;
+            g.DrawText(t.EsPendienteSegunda ? "1ª MEDICIÓN" : "PESO BRUTO", lblX, yBruto + 22.0, 10.8, bold: true, "#000000");
+            g.DrawRightText(brutoVal, valRightX, yBruto + 23.5, 17.5, bold: true, "#000000");
+            g.DrawLine(Margin + 12.0, yBruto + brutoRowH, Margin + ContentWidth - 12.0, yBruto + brutoRowH, "#000000", 0.7);
 
             double yTara = yBruto + brutoRowH;
-            g.DrawText("PESO TARA", Margin + 24.0, yTara + 24.0, 10.5, bold: true, "#CBD5E1");
-            g.DrawRightText(taraVal, Margin + ContentWidth - 24.0, yTara + 26.0, t.EsPendienteSegunda ? 15.0 : 17.5, bold: true, "#FFFFFF");
+            g.DrawText("PESO TARA", lblX, yTara + 22.0, 10.8, bold: true, "#000000");
+            g.DrawRightText(taraVal, valRightX, yTara + 23.5, t.EsPendienteSegunda ? 15.0 : 17.5, bold: true, "#000000");
 
             double yNeto = yTara + taraRowH;
-            string netHighlightBg = t.EsAnulado ? redDark : t.EsPendienteSegunda ? amberDark : emeraldDark;
-            string netHighlightBar = t.EsAnulado ? redAccent : t.EsPendienteSegunda ? amberAccent : emeraldAccent;
-            string netoColor = t.EsAnulado ? "#FCA5A5" : t.EsPendienteSegunda ? "#FCD34D" : "#34D399";
+            g.DrawLine(Margin, yNeto, Margin + ContentWidth, yNeto, "#000000", 1.5);
+            g.StrokeRoundRect(Margin + 5.0, yNeto + 4.0, ContentWidth - 10.0, netoRowH - 8.0, 3.0, "#000000", 1.4);
 
-            g.FillRect(Margin + 3.0, yNeto, ContentWidth - 6.0, netoRowH, netHighlightBg);
-            g.FillRect(Margin + 3.0, yNeto, 6.0, netoRowH, netHighlightBar);
-            g.DrawLine(Margin + 3.0, yNeto, Margin + ContentWidth - 3.0, yNeto, netHighlightBar, 1.0);
-
-            g.DrawText(t.EsAnulado ? "PESO NETO (ANULADO)" : "PESO NETO", Margin + 24.0, yNeto + 32.0, 12.2, bold: true, "#E2E8F0");
-            g.DrawRightText(netoVal, Margin + ContentWidth - 24.0, yNeto + 36.0, t.EsPendienteSegunda ? 18.0 : 25.0, bold: true, netoColor);
+            string netoLabel = t.EsAnulado ? "NETO (ANULADO)" : "PESO NETO";
+            g.DrawText(netoLabel, lblX, yNeto + 31.5, 12.5, bold: true, "#000000");
+            g.DrawRightText(netoVal, valRightX, yNeto + 35.0, t.EsPendienteSegunda ? 18.0 : 24.5, bold: true, "#000000");
 
             curY += heroH + 12.0;
         }

@@ -1,0 +1,29 @@
+# Build outputs
+bin/
+obj/
+out/
+publish/
+artifacts/
+Instalador/
+TestResults/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# IDE / OS
+.vs/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Databases & sensitive local configs
+*.gdb
+*.fdb
+*.db
+*.sqlite
+endpoints.json
+*.log
+.env
+.env.*
