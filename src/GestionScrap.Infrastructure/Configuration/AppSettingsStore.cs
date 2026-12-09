@@ -4,10 +4,11 @@ using System.Text;
 using System.Text.Json;
 using GestionScrap.Domain.Entities;
 using GestionScrap.Domain.Enums;
+using GestionScrap.Domain.Interfaces;
 
 namespace GestionScrap.Infrastructure.Configuration;
 
-public sealed class AppSettingsStore
+public sealed class AppSettingsStore : IAppSettingsStore
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -44,6 +45,8 @@ public sealed class AppSettingsStore
                             ? GetDefaultSqlitePath()
                             : dto.SqliteDatabasePath,
                         LastMdbPath = dto.LastMdbPath ?? string.Empty,
+                        DefaultFirebirdPlanta = dto.DefaultFirebirdPlanta ?? Planta.Santiago,
+                        TicketOptions = dto.TicketOptions?.Clone() ?? TicketDisplayOptions.CreateAllVisible(),
                         FirebirdEndpoints = [.. (dto.FirebirdEndpoints ?? []).Select(e => new FirebirdPlantaEndpoint
                         {
                             Planta = e.Planta,
@@ -75,6 +78,8 @@ public sealed class AppSettingsStore
         return new AppSettings
         {
             SqliteDatabasePath = GetDefaultSqlitePath(),
+            DefaultFirebirdPlanta = Planta.Santiago,
+            TicketOptions = TicketDisplayOptions.CreateAllVisible(),
             FirebirdEndpoints = CreateDefaultEndpoints()
         };
     }
@@ -88,6 +93,8 @@ public sealed class AppSettingsStore
                 ? GetDefaultSqlitePath()
                 : settings.SqliteDatabasePath,
             LastMdbPath = settings.LastMdbPath ?? string.Empty,
+            DefaultFirebirdPlanta = settings.DefaultFirebirdPlanta,
+            TicketOptions = settings.TicketOptions?.Clone() ?? TicketDisplayOptions.CreateAllVisible(),
             FirebirdEndpoints = [.. settings.FirebirdEndpoints.Select(e => new StoredEndpoint
             {
                 Planta = e.Planta,
@@ -211,6 +218,8 @@ public sealed class AppSettingsStore
     {
         public string? SqliteDatabasePath { get; set; }
         public string? LastMdbPath { get; set; }
+        public Planta? DefaultFirebirdPlanta { get; set; }
+        public TicketDisplayOptions? TicketOptions { get; set; }
         public List<StoredEndpoint>? FirebirdEndpoints { get; set; }
     }
 

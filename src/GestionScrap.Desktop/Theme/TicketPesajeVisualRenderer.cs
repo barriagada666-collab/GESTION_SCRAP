@@ -1,6 +1,7 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Globalization;
+using GestionScrap.Domain;
 using GestionScrap.Domain.Entities;
 
 namespace GestionScrap.Desktop.Theme;
@@ -76,14 +77,15 @@ public static class TicketPesajeVisualRenderer
         using Font fSubSlate = new("Segoe UI", 8.2f, FontStyle.Regular, GraphicsUnit.Point);
         using Font fFolio = new("Segoe UI", 13.8f, FontStyle.Bold, GraphicsUnit.Point);
         using Font fBadge = new("Segoe UI", 8.4f, FontStyle.Bold, GraphicsUnit.Point);
-        using Font fLbl = new("Segoe UI", 8.4f, FontStyle.Bold, GraphicsUnit.Point);
-        using Font fVal = new("Segoe UI", 9.0f, FontStyle.Regular, GraphicsUnit.Point);
-        using Font fValBold = new("Segoe UI", 9.0f, FontStyle.Bold, GraphicsUnit.Point);
-        using Font fHeroLbl = new("Segoe UI", 8.8f, FontStyle.Bold, GraphicsUnit.Point);
-        using Font fHeroVal = new("Segoe UI", 19.5f, FontStyle.Bold, GraphicsUnit.Point);
-        using Font fHeroNet = new("Segoe UI", 21.0f, FontStyle.Bold, GraphicsUnit.Point);
-        using Font fHeroPend = new("Segoe UI", 15.5f, FontStyle.Bold, GraphicsUnit.Point);
-        using Font fSec = new("Segoe UI", 9.2f, FontStyle.Bold, GraphicsUnit.Point);
+        using Font fLbl = new("Segoe UI", 8.3f, FontStyle.Bold, GraphicsUnit.Point);
+        using Font fVal = new("Segoe UI", 8.9f, FontStyle.Regular, GraphicsUnit.Point);
+        using Font fValBold = new("Segoe UI", 9.1f, FontStyle.Bold, GraphicsUnit.Point);
+        using Font fHeroLbl = new("Segoe UI", 9.6f, FontStyle.Bold, GraphicsUnit.Point);
+        using Font fHeroVal = new("Segoe UI", 16.5f, FontStyle.Bold, GraphicsUnit.Point);
+        using Font fHeroNetLbl = new("Segoe UI", 11.4f, FontStyle.Bold, GraphicsUnit.Point);
+        using Font fHeroNet = new("Segoe UI", 23.5f, FontStyle.Bold, GraphicsUnit.Point);
+        using Font fHeroPend = new("Segoe UI", 16.5f, FontStyle.Bold, GraphicsUnit.Point);
+        using Font fSec = new("Segoe UI", 8.8f, FontStyle.Bold, GraphicsUnit.Point);
         using Font fFoot = new("Segoe UI", 7.8f, FontStyle.Regular, GraphicsUnit.Point);
         using Font fFootBold = new("Segoe UI", 7.8f, FontStyle.Bold, GraphicsUnit.Point);
 
@@ -94,28 +96,32 @@ public static class TicketPesajeVisualRenderer
         using SolidBrush bCard = new(cardLight);
         using SolidBrush bDark = new(textDark);
         using SolidBrush bMuted = new(textMuted);
-        using SolidBrush bLightMuted = new(textLightMuted);
+        using SolidBrush bLightMuted = new(Color.FromArgb(203, 213, 225));
+        using SolidBrush bNetTitle = new(Color.FromArgb(226, 232, 240));
         using SolidBrush bCyan = new(cyanAccent);
         using SolidBrush bHeaderDark = new(headerDark);
         using Pen pBorder = new(slateBorder, 0.9f);
         using Pen pDiv = new(dividerLight, 0.7f);
-        using Pen pHeroDiv = new(Color.FromArgb(30, 78, 109), 1.0f);
+        using Pen pHeroDiv = new(Color.FromArgb(30, 78, 109), 0.9f);
         using Pen pSig = new(Color.FromArgb(148, 163, 184), 0.9f);
 
         using StringFormat sfTrim = new() { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
+        using StringFormat sfLeftCenter = new() { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
+        using StringFormat sfRightCenter = new() { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
         using StringFormat sfCenter = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
         using StringFormat sfRight = new() { Alignment = StringAlignment.Far };
         using StringFormat sfWrap = new() { Trimming = StringTrimming.EllipsisWord };
 
-        // 1. Header Dark Petrol + Logo Cambiaso
+        // 1. Header Dark Petrol + Logo Cambiaso + RUT fijo 91.438.000-6
         const float hdrY = 28f;
         const float hdrH = 78f;
         FillRoundedRect(g, bPetrol, MarginPt, hdrY, ContentWidthPt, hdrH, 4f);
         g.FillRectangle(bGold, MarginPt, hdrY + hdrH - 3f, ContentWidthPt, 3f);
 
+        string headerSubLine = NormalizePlantaHeaderWithRut(t.PlantaEncabezado);
         g.DrawString("TICKET DE PESAJE COMERCIAL", fTitle, bWhite, new RectangleF(MarginPt + 16f, hdrY + 12f, ContentWidthPt - 135f, 24f), sfTrim);
         g.DrawString(t.EmpresaNombre, fSubGold, bGold, new RectangleF(MarginPt + 16f, hdrY + 35f, ContentWidthPt - 135f, 18f), sfTrim);
-        g.DrawString(t.PlantaEncabezado, fSubSlate, bSlate, new RectangleF(MarginPt + 16f, hdrY + 53f, ContentWidthPt - 135f, 16f), sfTrim);
+        g.DrawString(headerSubLine, fSubSlate, bSlate, new RectangleF(MarginPt + 16f, hdrY + 53f, ContentWidthPt - 135f, 16f), sfTrim);
 
         using Image wordmark = AppTheme.LoadCambiasoWordmark();
         float wmH = 44f;
@@ -147,103 +153,209 @@ public static class TicketPesajeVisualRenderer
         DrawRoundedRect(g, pBadge, badgeX, stripY + 9f, badgeW, 26f, 3f);
         g.DrawString(badgeLabel, fBadge, bWhite, new RectangleF(badgeX, stripY + 9f, badgeW, 26f), sfCenter);
 
-        // 3. Tabla de Datos
-        const float tblY = 178f;
-        const float rowH = 34f;
-        (string Label, string Value, bool BoldVal)[] rows =
-        [
-            ("PATENTE / ACOPLADO:", $"{t.PatenteAcoplado}    ·    Báscula: {t.BasculaTexto}", true),
-            ("CLIENTE / PROVEEDOR:", t.ClienteTexto, false),
-            ("PRODUCTO / MATERIAL:", t.ProductoTexto, true),
-            ("TRANSPORTISTA / CHOFER:", t.TransportistaTexto, false),
-            ("GUÍA / FARDOS:", $"Guía: {t.GuiaDespachoTexto}    ·    Cantidad de Fardos: {t.CantidadFardosTexto}    ·    Ruta: {t.OrigenDestinoTexto}", false),
-            ("ESTADO / ORDEN ERP:", $"{t.EstadoTexto}    ·    Referencia: {t.OrdenErpTexto}", false)
-        ];
+        TicketDisplayOptions opt = t.EffectiveDisplayOptions;
+        float curY = 176f;
 
-        float tblH = (rows.Length * rowH) + 16f;
-        DrawRoundedRect(g, pBorder, MarginPt, tblY, ContentWidthPt, tblH, 4f);
-
-        const float lblColW = 165f;
-        for (int i = 0; i < rows.Length; i++)
+        // 3. Tabla de Datos (sin Transportista; Fardos y Guía lado a lado)
+        List<(string Kind, string Label, string Value, bool BoldVal)> rows = [];
+        if (opt.MostrarPatenteAcoplado)
         {
-            float ry = tblY + 8f + (i * rowH);
-            if (i % 2 == 1)
+            string patVal = opt.MostrarBascula ? $"{t.PatenteAcoplado}    ·    Báscula: {t.BasculaTexto}" : t.PatenteAcoplado;
+            rows.Add(("STD", "PATENTE / ACOPLADO:", patVal, true));
+        }
+        if (opt.MostrarCliente) rows.Add(("STD", "CLIENTE / PROVEEDOR:", t.ClienteTexto, false));
+        if (opt.MostrarProducto) rows.Add(("STD", "PRODUCTO / MATERIAL:", t.ProductoTexto, true));
+        if (opt.MostrarFardos || opt.MostrarGuia) rows.Add(("SPLIT_FG", string.Empty, string.Empty, true));
+        if (opt.MostrarRuta) rows.Add(("STD", "RUTA / DESTINO:", t.OrigenDestinoTexto, false));
+        if (opt.MostrarChofer) rows.Add(("STD", "CHOFER:", t.ChoferTexto, false));
+        if (opt.MostrarEstadoReferencia) rows.Add(("STD", "ESTADO / ORDEN ERP:", $"{t.EstadoTexto}    ·    Referencia: {t.OrdenErpTexto}", false));
+
+        if (rows.Count > 0)
+        {
+            const float rowH = 31f;
+            float tblH = (rows.Count * rowH) + 14f;
+            DrawRoundedRect(g, pBorder, MarginPt, curY, ContentWidthPt, tblH, 4f);
+
+            const float lblColW = 162f;
+            for (int i = 0; i < rows.Count; i++)
             {
-                g.FillRectangle(bCard, MarginPt + 1f, ry, ContentWidthPt - 2f, rowH);
-            }
-            if (i > 0)
-            {
-                g.DrawLine(pDiv, MarginPt + 8f, ry, MarginPt + ContentWidthPt - 8f, ry);
+                float ry = curY + 7f + (i * rowH);
+                if (i % 2 == 1)
+                {
+                    g.FillRectangle(bCard, MarginPt + 1f, ry, ContentWidthPt - 2f, rowH);
+                }
+                if (i > 0)
+                {
+                    g.DrawLine(pDiv, MarginPt + 8f, ry, MarginPt + ContentWidthPt - 8f, ry);
+                }
+
+                if (rows[i].Kind == "SPLIT_FG")
+                {
+                    float midX = MarginPt + (ContentWidthPt / 2f);
+                    g.DrawLine(pDiv, midX, ry + 4f, midX, ry + rowH - 4f);
+
+                    if (opt.MostrarFardos)
+                    {
+                        g.DrawString("CANTIDAD DE FARDOS:", fLbl, bMuted, new RectangleF(MarginPt + 14f, ry + 6f, 126f, 20f), sfLeftCenter);
+                        g.DrawString(t.CantidadFardosTexto, fValBold, bDark, new RectangleF(MarginPt + 138f, ry + 6f, (ContentWidthPt / 2f) - 146f, 20f), sfLeftCenter);
+                    }
+
+                    if (opt.MostrarGuia)
+                    {
+                        g.DrawString("GUÍA DE DESPACHO:", fLbl, bMuted, new RectangleF(midX + 14f, ry + 6f, 120f, 20f), sfLeftCenter);
+                        g.DrawString(t.GuiaDespachoTexto, fValBold, bDark, new RectangleF(midX + 132f, ry + 6f, (ContentWidthPt / 2f) - 144f, 20f), sfLeftCenter);
+                    }
+                }
+                else
+                {
+                    g.DrawString(rows[i].Label, fLbl, bMuted, new RectangleF(MarginPt + 14f, ry + 6f, lblColW - 10f, 20f), sfLeftCenter);
+                    g.DrawString(rows[i].Value, rows[i].BoldVal ? fValBold : fVal, bDark, new RectangleF(MarginPt + 14f + lblColW, ry + 6f, ContentWidthPt - lblColW - 26f, 20f), sfLeftCenter);
+                }
             }
 
-            g.DrawString(rows[i].Label, fLbl, bMuted, new RectangleF(MarginPt + 14f, ry + 8f, lblColW - 10f, 20f), sfTrim);
-            g.DrawString(rows[i].Value, rows[i].BoldVal ? fValBold : fVal, bDark, new RectangleF(MarginPt + 14f + lblColW, ry + 8f, ContentWidthPt - lblColW - 26f, 20f), sfTrim);
+            curY += tblH + 12f;
         }
 
-        // 4. Bloque Hero de Pesos
-        float heroY = tblY + tblH + 18f;
-        const float heroH = 114f;
-        FillRoundedRect(g, bPetrol, MarginPt, heroY, ContentWidthPt, heroH, 5f);
-        g.FillRectangle(bGold, MarginPt, heroY, ContentWidthPt, 3f);
+        // 4. Bloque de Pesos EN COLUMNA: 1° Bruto -> 2° Tara -> 3° Neto (más grande y resaltado)
+        if (opt.MostrarPesosColumna)
+        {
+            const float brutoRowH = 38f;
+            const float taraRowH = 38f;
+            const float netoRowH = 54f;
+            const float heroH = 6f + brutoRowH + taraRowH + netoRowH;
 
-        float colW = ContentWidthPt / 3f;
-        g.DrawLine(pHeroDiv, MarginPt + colW, heroY + 20f, MarginPt + colW, heroY + heroH - 20f);
-        g.DrawLine(pHeroDiv, MarginPt + (colW * 2f), heroY + 20f, MarginPt + (colW * 2f), heroY + heroH - 20f);
+            FillRoundedRect(g, bPetrol, MarginPt, curY, ContentWidthPt, heroH, 5f);
+            g.FillRectangle(bGold, MarginPt, curY, ContentWidthPt, 3f);
 
-        string unitLower = t.UnidadMedida.Equals("TON", StringComparison.OrdinalIgnoreCase) ? "ton" : "kg";
-        string brutoVal = t.EsPendienteSegunda && t.PrimeraMedicionKg.HasValue
-            ? $"{t.PrimeraMedicionKg.Value.ToString("N0", EsCl)} {unitLower}"
-            : $"{t.PesoBrutoKg.ToString("N0", EsCl)} {unitLower}";
-        string taraVal = t.EsPendienteSegunda ? "Pendiente" : $"{t.PesoTaraKg.ToString("N0", EsCl)} {unitLower}";
-        string netoVal = t.EsPendienteSegunda ? "Pendiente 2ª" : $"{t.PesoNetoKg.ToString("N0", EsCl)} {unitLower}";
-        Color netColor = t.EsAnulado ? Color.FromArgb(252, 165, 165) : t.EsPendienteSegunda ? Color.FromArgb(252, 211, 77) : emeraldText;
-        using SolidBrush bNet = new(netColor);
+            string unitLower = t.UnidadMedida.Equals("TON", StringComparison.OrdinalIgnoreCase) ? "ton" : "kg";
+            string brutoVal = t.EsPendienteSegunda && t.PrimeraMedicionKg.HasValue
+                ? $"{t.PrimeraMedicionKg.Value.ToString("N0", EsCl)} {unitLower}"
+                : $"{t.PesoBrutoKg.ToString("N0", EsCl)} {unitLower}";
+            string taraVal = t.EsPendienteSegunda ? "Pendiente" : $"{t.PesoTaraKg.ToString("N0", EsCl)} {unitLower}";
+            string netoVal = t.EsPendienteSegunda ? "Pendiente 2ª" : $"{t.PesoNetoKg.ToString("N0", EsCl)} {unitLower}";
 
-        g.DrawString(t.EsPendienteSegunda ? "1ª MEDICIÓN" : "PESO BRUTO", fHeroLbl, bLightMuted, new RectangleF(MarginPt, heroY + 20f, colW, 20f), sfCenter);
-        g.DrawString(brutoVal, fHeroVal, bWhite, new RectangleF(MarginPt, heroY + 46f, colW, 40f), sfCenter);
+            float yBruto = curY + 4f;
+            g.DrawString(t.EsPendienteSegunda ? "1ª MEDICIÓN" : "PESO BRUTO", fHeroLbl, bLightMuted, new RectangleF(MarginPt + 24f, yBruto + 4f, 180f, 30f), sfLeftCenter);
+            g.DrawString(brutoVal, fHeroVal, bWhite, new RectangleF(MarginPt + 210f, yBruto + 2f, ContentWidthPt - 234f, 34f), sfRightCenter);
+            g.DrawLine(pHeroDiv, MarginPt + 16f, yBruto + brutoRowH, MarginPt + ContentWidthPt - 16f, yBruto + brutoRowH);
 
-        g.DrawString("PESO TARA", fHeroLbl, bLightMuted, new RectangleF(MarginPt + colW, heroY + 20f, colW, 20f), sfCenter);
-        g.DrawString(taraVal, fHeroVal, bWhite, new RectangleF(MarginPt + colW, heroY + 46f, colW, 40f), sfCenter);
+            float yTara = yBruto + brutoRowH;
+            g.DrawString("PESO TARA", fHeroLbl, bLightMuted, new RectangleF(MarginPt + 24f, yTara + 4f, 180f, 30f), sfLeftCenter);
+            g.DrawString(taraVal, fHeroVal, bWhite, new RectangleF(MarginPt + 210f, yTara + 2f, ContentWidthPt - 234f, 34f), sfRightCenter);
 
-        g.DrawString(t.EsAnulado ? "PESO NETO (ANULADO)" : "PESO NETO", fHeroLbl, bLightMuted, new RectangleF(MarginPt + (colW * 2f), heroY + 20f, colW, 20f), sfCenter);
-        g.DrawString(netoVal, t.EsPendienteSegunda ? fHeroPend : fHeroNet, bNet, new RectangleF(MarginPt + (colW * 2f), heroY + 45f, colW, 42f), sfCenter);
+            float yNeto = yTara + taraRowH;
+            Color netBgColor = t.EsAnulado ? redDark : t.EsPendienteSegunda ? amberDark : emeraldDark;
+            Color netBarColor = t.EsAnulado ? redAccent : t.EsPendienteSegunda ? amberAccent : emeraldAccent;
+            Color netColor = t.EsAnulado ? Color.FromArgb(252, 165, 165) : t.EsPendienteSegunda ? Color.FromArgb(252, 211, 77) : emeraldText;
 
-        // 5. Bloque Tiempos de Planta y Observaciones
-        float obsY = heroY + heroH + 18f;
-        const float obsH = 166f;
-        FillRoundedRect(g, bCard, MarginPt, obsY, ContentWidthPt, obsH, 4f);
-        DrawRoundedRect(g, pBorder, MarginPt, obsY, ContentWidthPt, obsH, 4f);
+            using SolidBrush bNetRow = new(netBgColor);
+            using SolidBrush bNetBar = new(netBarColor);
+            using Pen pNetTop = new(netBarColor, 1.0f);
+            using SolidBrush bNet = new(netColor);
 
-        float halfW = ContentWidthPt / 2f;
-        float splitX = MarginPt + halfW;
-        g.DrawLine(pBorder, splitX, obsY + 14f, splitX, obsY + 80f);
+            g.FillRectangle(bNetRow, MarginPt + 3f, yNeto, ContentWidthPt - 6f, netoRowH);
+            g.FillRectangle(bNetBar, MarginPt + 3f, yNeto, 6f, netoRowH);
+            g.DrawLine(pNetTop, MarginPt + 3f, yNeto, MarginPt + ContentWidthPt - 3f, yNeto);
 
-        g.DrawString("ENTRADA A PLANTA", fSec, bCyan, MarginPt + 16f, obsY + 16f);
-        g.DrawString($"Fecha / Hora :  {t.EntradaFechaHora}", fVal, bDark, new RectangleF(MarginPt + 16f, obsY + 37f, halfW - 26f, 18f), sfTrim);
-        g.DrawString($"Operador       :  {t.OperadorEntrada}", fVal, bDark, new RectangleF(MarginPt + 16f, obsY + 55f, halfW - 26f, 18f), sfTrim);
+            g.DrawString(t.EsAnulado ? "PESO NETO (ANULADO)" : "PESO NETO", fHeroNetLbl, bNetTitle, new RectangleF(MarginPt + 24f, yNeto + 8f, 210f, 38f), sfLeftCenter);
+            g.DrawString(netoVal, t.EsPendienteSegunda ? fHeroPend : fHeroNet, bNet, new RectangleF(MarginPt + 210f, yNeto + 6f, ContentWidthPt - 234f, 42f), sfRightCenter);
 
-        g.DrawString("SALIDA DE PLANTA", fSec, bCyan, splitX + 16f, obsY + 16f);
-        g.DrawString($"Fecha / Hora :  {t.SalidaFechaHora}", fVal, bDark, new RectangleF(splitX + 16f, obsY + 37f, halfW - 26f, 18f), sfTrim);
-        g.DrawString($"Operador       :  {t.OperadorSalida}", fVal, bDark, new RectangleF(splitX + 16f, obsY + 55f, halfW - 26f, 18f), sfTrim);
+            curY += heroH + 12f;
+        }
 
-        g.DrawLine(pBorder, MarginPt + 14f, obsY + 90f, MarginPt + ContentWidthPt - 14f, obsY + 90f);
-        g.DrawString("OBSERVACIONES:", fLbl, bMuted, MarginPt + 16f, obsY + 102f);
-        g.DrawString(t.Observaciones, fVal, bDark, new RectangleF(MarginPt + 118f, obsY + 102f, ContentWidthPt - 134f, 54f), sfWrap);
+        // 5. Bloque Tiempos, Operadores y Observaciones (adaptativo según checkboxes)
+        bool showTiming = opt.MostrarEntradaSalida || opt.MostrarOperadores;
+        bool showObs = opt.MostrarObservaciones;
+        if (showTiming || showObs)
+        {
+            float timingH = showTiming ? (opt.MostrarEntradaSalida && opt.MostrarOperadores ? 74f : 54f) : 0f;
+            float obsH = showObs ? 74f : 0f;
+            float boxH = timingH + obsH + 12f;
+
+            FillRoundedRect(g, bCard, MarginPt, curY, ContentWidthPt, boxH, 4f);
+            DrawRoundedRect(g, pBorder, MarginPt, curY, ContentWidthPt, boxH, 4f);
+
+            if (showTiming)
+            {
+                float halfW = ContentWidthPt / 2f;
+                float splitX = MarginPt + halfW;
+                g.DrawLine(pBorder, splitX, curY + 12f, splitX, curY + timingH - 6f);
+
+                g.DrawString("ENTRADA A PLANTA", fSec, bCyan, MarginPt + 16f, curY + 12f);
+                float rowLineY = curY + 31f;
+                if (opt.MostrarEntradaSalida)
+                {
+                    g.DrawString($"Fecha / Hora :  {t.EntradaFechaHora}", fVal, bDark, new RectangleF(MarginPt + 16f, rowLineY, halfW - 26f, 18f), sfTrim);
+                    rowLineY += 17f;
+                }
+                if (opt.MostrarOperadores)
+                {
+                    g.DrawString($"Operador       :  {t.OperadorEntrada}", fVal, bDark, new RectangleF(MarginPt + 16f, rowLineY, halfW - 26f, 18f), sfTrim);
+                }
+
+                g.DrawString("SALIDA DE PLANTA", fSec, bCyan, splitX + 16f, curY + 12f);
+                float rowLineOutY = curY + 31f;
+                if (opt.MostrarEntradaSalida)
+                {
+                    g.DrawString($"Fecha / Hora :  {t.SalidaFechaHora}", fVal, bDark, new RectangleF(splitX + 16f, rowLineOutY, halfW - 26f, 18f), sfTrim);
+                    rowLineOutY += 17f;
+                }
+                if (opt.MostrarOperadores)
+                {
+                    g.DrawString($"Operador       :  {t.OperadorSalida}", fVal, bDark, new RectangleF(splitX + 16f, rowLineOutY, halfW - 26f, 18f), sfTrim);
+                }
+            }
+
+            if (showObs)
+            {
+                float obsTopY = curY + timingH;
+                if (showTiming)
+                {
+                    g.DrawLine(pBorder, MarginPt + 14f, obsTopY + 4f, MarginPt + ContentWidthPt - 14f, obsTopY + 4f);
+                }
+
+                g.DrawString("OBSERVACIONES:", fLbl, bMuted, MarginPt + 16f, obsTopY + 13f);
+                g.DrawString(t.Observaciones, fVal, bDark, new RectangleF(MarginPt + 118f, obsTopY + 13f, ContentWidthPt - 134f, 52f), sfWrap);
+            }
+        }
 
         // 6. Firmas y Pie de Página
-        const float sigY = 758f;
-        const float sigW = 205f;
-        g.DrawLine(pSig, MarginPt + 12f, sigY, MarginPt + 12f + sigW, sigY);
-        g.DrawString("Firma / Timbre Operador Báscula", fFoot, bMuted, new RectangleF(MarginPt + 12f, sigY + 6f, sigW, 16f), sfCenter);
+        if (opt.MostrarFirmas)
+        {
+            const float sigY = 758f;
+            const float sigW = 205f;
+            g.DrawLine(pSig, MarginPt + 12f, sigY, MarginPt + 12f + sigW, sigY);
+            g.DrawString("Firma / Timbre Operador Báscula", fFoot, bMuted, new RectangleF(MarginPt + 12f, sigY + 6f, sigW, 16f), sfCenter);
 
-        float rSigX = MarginPt + ContentWidthPt - 12f - sigW;
-        g.DrawLine(pSig, rSigX, sigY, rSigX + sigW, sigY);
-        g.DrawString("Firma Conductor / Recepción Conforme", fFoot, bMuted, new RectangleF(rSigX, sigY + 6f, sigW, 16f), sfCenter);
+            float rSigX = MarginPt + ContentWidthPt - 12f - sigW;
+            g.DrawLine(pSig, rSigX, sigY, rSigX + sigW, sigY);
+            g.DrawString("Firma Conductor / Recepción Conforme", fFoot, bMuted, new RectangleF(rSigX, sigY + 6f, sigW, 16f), sfCenter);
+        }
 
         const float footY = 796f;
         g.DrawLine(pBorder, MarginPt, footY, MarginPt + ContentWidthPt, footY);
         g.DrawString(t.FooterSistemaTexto, fFoot, bHeaderDark, new RectangleF(MarginPt, footY + 6f, 340f, 16f), sfTrim);
         g.DrawString("Documento Estandarizado · Página 1 de 1", fFootBold, bDark, new RectangleF(MarginPt + ContentWidthPt - 200f, footY + 6f, 200f, 16f), sfRight);
+    }
+
+    private static string NormalizePlantaHeaderWithRut(string raw)
+    {
+        string clean = string.IsNullOrWhiteSpace(raw) ? "-" : raw.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        if (clean.Contains(AppMetadata.CompanyRut, StringComparison.Ordinal))
+        {
+            return clean;
+        }
+
+        int rutIdx = clean.IndexOf("RUT", StringComparison.OrdinalIgnoreCase);
+        if (rutIdx >= 0)
+        {
+            string head = clean[..rutIdx].TrimEnd(' ', '|', '-', ':');
+            return string.IsNullOrEmpty(head)
+                ? $"RUT: {AppMetadata.CompanyRut}"
+                : $"{head} | RUT: {AppMetadata.CompanyRut}";
+        }
+
+        return clean == "-" ? $"RUT: {AppMetadata.CompanyRut}" : $"{clean} | RUT: {AppMetadata.CompanyRut}";
     }
 
     private static void FillRoundedRect(Graphics g, Brush brush, float x, float y, float w, float h, float r)

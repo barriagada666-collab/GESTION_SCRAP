@@ -20,7 +20,9 @@ public sealed partial class ScrapApplicationService(
     IExcelExportService excelExport,
     IMdbMigrationService mdbMigration,
     IAppLogger? logger = null,
-    IPdfTicketExportService? pdfTicketExporter = null)
+    IPdfTicketExportService? pdfTicketExporter = null,
+    AppSettings? settings = null,
+    IAppSettingsStore? settingsStore = null)
 {
     private readonly IScrapRepository _repository = repository;
     private readonly IAuthService _auth = authService;
@@ -29,6 +31,23 @@ public sealed partial class ScrapApplicationService(
     private readonly IMdbMigrationService _mdbMigration = mdbMigration;
     private readonly IAppLogger _logger = logger ?? NullAppLogger.Instance;
     private readonly IPdfTicketExportService? _pdfTicketExporter = pdfTicketExporter;
+    private readonly AppSettings? _settings = settings;
+    private readonly IAppSettingsStore? _settingsStore = settingsStore;
+
+    public TicketDisplayOptions GetTicketDisplayOptions() =>
+        _settings?.TicketOptions?.Clone() ?? TicketDisplayOptions.CreateAllVisible();
+
+    public void SaveTicketDisplayOptions(TicketDisplayOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (_settings is null)
+        {
+            return;
+        }
+
+        _settings.TicketOptions = options.Clone();
+        _settingsStore?.Save(_settings);
+    }
 
     private string Actor => _auth.CurrentUser?.NombreUsuario ?? "SISTEMA";
 
@@ -1429,7 +1448,13 @@ public sealed partial class ScrapApplicationService(
         return await _repository.SearchPesajesByFolioAsync(folioQuery ?? string.Empty, planta, limit, ct).ConfigureAwait(false);
     }
 
-    public async Task<TicketPesajePdfModel> BuildTicketPdfModelAsync(Pesaje pesaje, CancellationToken ct = default)
+    public Task<TicketPesajePdfModel> BuildTicketPdfModelAsync(Pesaje pesaje, CancellationToken ct = default) =>
+        BuildTicketPdfModelAsync(pesaje, displayOptions: null, ct);
+
+    public async Task<TicketPesajePdfModel> BuildTicketPdfModelAsync(
+        Pesaje pesaje,
+        TicketDisplayOptions? displayOptions,
+        CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(pesaje);
         EnsureTicketReadAccess();
@@ -1452,10 +1477,10 @@ public sealed partial class ScrapApplicationService(
 
         string plantaHeader = pesaje.Planta switch
         {
-            Planta.Placilla => "VIRGINIA BRAVO 655 · PLACILLA (BOD. VICKY) | PLANTA PLACILLA",
-            Planta.Santiago => "PLANTA SANTIAGO (PLACILLA 2) | CAMBIASO HNOS. S.A.C.",
-            Planta.Talcahuano => "PLANTA TALCAHUANO | CAMBIASO HNOS. S.A.C.",
-            _ => $"PLANTA {pesaje.Planta.ToDisplayName()} | CAMBIASO HNOS. S.A.C."
+            Planta.Placilla => $"VIRGINIA BRAVO 655 · PLACILLA | RUT: {AppMetadata.CompanyRut}",
+            Planta.Santiago => $"VIRGINIA BRAVO 655 BOD. VICKY (PLACILLA 2) | RUT: {AppMetadata.CompanyRut}",
+            Planta.Talcahuano => $"PLANTA TALCAHUANO | RUT: {AppMetadata.CompanyRut}",
+            _ => $"PLANTA {pesaje.Planta.ToDisplayName()} | RUT: {AppMetadata.CompanyRut}"
         };
 
         string patDisp = string.IsNullOrWhiteSpace(pesaje.Patente)
@@ -1479,15 +1504,7 @@ public sealed partial class ScrapApplicationService(
         string codProd = !string.IsNullOrWhiteSpace(pesaje.CodProducto) ? pesaje.CodProducto.Trim() : (prod?.Codigo ?? string.Empty);
         string productoTexto = string.IsNullOrWhiteSpace(codProd) ? nomProd : $"{codProd} - {nomProd}";
 
-        string chofer = pesaje.Chofer.Trim();
-        string transp = pesaje.Transportista.Trim();
-        string transportistaTexto = (string.IsNullOrEmpty(transp), string.IsNullOrEmpty(chofer)) switch
-        {
-            (false, false) => string.Equals(transp, chofer, StringComparison.OrdinalIgnoreCase) ? transp : $"{transp} · Chofer: {chofer}",
-            (false, true) => transp,
-            (true, false) => chofer,
-            (true, true) => "No registrado"
-        };
+        string choferTexto = string.IsNullOrWhiteSpace(pesaje.Chofer) ? "-" : pesaje.Chofer.Trim();
 
         string obs = pesaje.Observacion.Trim();
         Match fardosMatch = FardosRegex().Match(obs);
@@ -1527,6 +1544,8 @@ public sealed partial class ScrapApplicationService(
         string emitido = DateTime.Now.ToString("dd-MM-yyyy HH:mm", CultureInfo.InvariantCulture);
         string footerSoftware = $"{AppMetadata.ProductName} {AppMetadata.ShortVersion} - N° Folio: {folioTexto} - Emitido {emitido}";
 
+        TicketDisplayOptions effectiveOpts = (displayOptions ?? _settings?.TicketOptions ?? TicketDisplayOptions.CreateAllVisible()).Clone();
+
         return new TicketPesajePdfModel(
             pesaje.Id,
             pesaje.Folio,
@@ -1540,7 +1559,7 @@ public sealed partial class ScrapApplicationService(
             patenteAcoplado,
             clienteTexto,
             productoTexto,
-            transportistaTexto,
+            choferTexto,
             fardosTexto,
             guiaTexto,
             origDest,
@@ -1557,7 +1576,8 @@ public sealed partial class ScrapApplicationService(
             opBase,
             string.IsNullOrWhiteSpace(obs) ? "Sin observaciones registradas." : obs,
             emitido,
-            footerSoftware);
+            footerSoftware,
+            effectiveOpts);
     }
 
     public async Task<byte[]> GenerateTicketPdfBytesAsync(Pesaje pesaje, CancellationToken ct = default)

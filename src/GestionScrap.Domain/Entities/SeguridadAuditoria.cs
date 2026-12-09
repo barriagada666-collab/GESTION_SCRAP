@@ -191,5 +191,7 @@ public sealed class AppSettings
 {
     public string SqliteDatabasePath { get; set; } = string.Empty;
     public string LastMdbPath { get; set; } = string.Empty;
+    public Planta DefaultFirebirdPlanta { get; set; } = Planta.Santiago;
+    public TicketDisplayOptions TicketOptions { get; set; } = new();
     public List<FirebirdPlantaEndpoint> FirebirdEndpoints { get; set; } = [];
 }

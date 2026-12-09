@@ -227,8 +227,8 @@ public sealed partial class AuditMigrationsAndReliabilityTests : IDisposable
     [Fact]
     public void AppMetadata_And_PublicRepositoryDocs_ContainValidVersionAndNoExposedSecrets()
     {
-        Assert.StartsWith("6.4.", AppMetadata.Version, StringComparison.Ordinal);
-        Assert.StartsWith("v6.4.", AppMetadata.ShortVersion, StringComparison.Ordinal);
+        Assert.StartsWith("6.5.", AppMetadata.Version, StringComparison.Ordinal);
+        Assert.StartsWith("v6.5.", AppMetadata.ShortVersion, StringComparison.Ordinal);
 
         string? repoRoot = FindRepoRoot();
         if (repoRoot is null)

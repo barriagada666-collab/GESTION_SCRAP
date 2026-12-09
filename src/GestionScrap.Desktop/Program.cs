@@ -56,6 +56,7 @@ internal static class Program
             ServiceCollection services = new();
             services.AddSingleton<IAppLogger>(AppLogger);
             services.AddSingleton(settingsStore);
+            services.AddSingleton<IAppSettingsStore>(sp => sp.GetRequiredService<AppSettingsStore>());
             services.AddSingleton(settings);
             services.AddSingleton(_ => new SqliteScrapRepository(settings.SqliteDatabasePath));
             services.AddSingleton<IScrapRepository>(sp => sp.GetRequiredService<SqliteScrapRepository>());

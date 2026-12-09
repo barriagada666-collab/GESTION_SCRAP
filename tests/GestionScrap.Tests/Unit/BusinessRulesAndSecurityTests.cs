@@ -272,7 +272,7 @@ public sealed class BusinessRulesAndSecurityTests
             PatenteAcoplado: "CH-HW-80",
             ClienteTexto: "89201400-1 - ENV. IMPRESOS CORDILLERA SPA",
             ProductoTexto: "5300000009 - SCRAP MIX SUPERMERCADO",
-            TransportistaTexto: "17050099 - CRISTOFER MARTINEZ",
+            ChoferTexto: "JUAN PEREZ",
             CantidadFardosTexto: "51",
             GuiaDespachoTexto: "1333023",
             OrigenDestinoTexto: "P. ALTO -> PLACILLA",
@@ -289,7 +289,7 @@ public sealed class BusinessRulesAndSecurityTests
             OperadorSalida: "CARLOS VALDIVIA",
             Observaciones: "GUIA 1333023 / P. ALTO / 51 FARDOS",
             EmitidoFechaHora: "02-12-2026 10:30",
-            FooterSistemaTexto: "Gestión de Scrap v6.3.0 - N° Folio: 002740");
+            FooterSistemaTexto: "Gestión de Scrap v6.5.0 - N° Folio: 002740");
 
         byte[] bytes = pdfSvc.GenerateTicketPdfBytes(model);
         string ascii = Encoding.ASCII.GetString(bytes);
@@ -327,11 +327,31 @@ public sealed class BusinessRulesAndSecurityTests
 
         Assert.Contains("TICKET DE PESAJE COMERCIAL", contentStream, StringComparison.Ordinal);
         Assert.Contains("002740", contentStream, StringComparison.Ordinal);
-        Assert.Contains("30.440 kg", contentStream, StringComparison.Ordinal);
-        Assert.Contains("14.990 kg", contentStream, StringComparison.Ordinal);
-        Assert.Contains("15.450 kg", contentStream, StringComparison.Ordinal);
+        Assert.Contains(GestionScrap.Domain.AppMetadata.CompanyRut, contentStream, StringComparison.Ordinal);
+        Assert.DoesNotContain("TRANSPORTISTA", contentStream, StringComparison.Ordinal);
+        Assert.Contains("CANTIDAD DE FARDOS:", contentStream, StringComparison.Ordinal);
+        Assert.Contains("DE DESPACHO:", contentStream, StringComparison.Ordinal);
+        Assert.Contains("PESO BRUTO", contentStream, StringComparison.Ordinal);
+        Assert.Contains("PESO TARA", contentStream, StringComparison.Ordinal);
         Assert.Contains("PESO NETO", contentStream, StringComparison.Ordinal);
+        Assert.Contains("30.440 kg", contentStream, StringComparison.Ordinal);
+        Assert.Contains("15.450 kg", contentStream, StringComparison.Ordinal);
         Assert.Contains("/Im1 Do", contentStream, StringComparison.Ordinal);
+
+        TicketDisplayOptions optMin = TicketDisplayOptions.CreateAllVisible();
+        optMin.MostrarFardos = false;
+        optMin.MostrarPesosColumna = false;
+        byte[] filteredBytes = pdfSvc.GenerateTicketPdfBytes(model with { DisplayOptions = optMin });
+        string filteredAscii = Encoding.ASCII.GetString(filteredBytes);
+        int obj6F = filteredAscii.IndexOf("6 0 obj\n", StringComparison.Ordinal);
+        int stStartF = filteredAscii.IndexOf("stream\n", obj6F, StringComparison.Ordinal) + 7;
+        int stEndF = filteredAscii.IndexOf("\nendstream", stStartF, StringComparison.Ordinal);
+        using MemoryStream compMsF = new(filteredBytes[stStartF..stEndF]);
+        using ZLibStream zlibF = new(compMsF, CompressionMode.Decompress);
+        using StreamReader srF = new(zlibF, Encoding.ASCII);
+        string filteredStream = srF.ReadToEnd();
+        Assert.DoesNotContain("CANTIDAD DE FARDOS:", filteredStream, StringComparison.Ordinal);
+        Assert.DoesNotContain("PESO BRUTO", filteredStream, StringComparison.Ordinal);
     }
 
     private sealed class PersistenceMockRepoStub : IScrapRepository

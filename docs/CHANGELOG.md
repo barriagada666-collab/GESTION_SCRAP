@@ -1,5 +1,17 @@
 # Historial de Cambios (Changelog) · Gestión de Scrap
 
+## [6.5.0] — 2026-12-09 — Formato Ticket Corporativo (RUT 91.438.000-6), Checkboxes Universales, Pesos en Columna y Placilla 2 por Defecto
+
+### Tickets PDF, Interfaz Visual y Paridad con Subproyecto Firebird (`v1.1.0`)
+- **Eliminación de Transportista y Separación Lado a Lado de Fardos / Guía ([PdfTicketExportService.cs](../src/GestionScrap.Infrastructure/Export/PdfTicketExportService.cs), [TicketPesajeVisualRenderer.cs](../src/GestionScrap.Desktop/Theme/TicketPesajeVisualRenderer.cs), [TicketPesajePdfModel.cs](../src/GestionScrap.Domain/Entities/TicketPesajePdfModel.cs)):** Retirado el campo Transportista del comprobante PDF, visor GDI+ y editor paralelo de `FirebirdTicketsDirecto v1.1.0`. Presenta **`CANTIDAD DE FARDOS:`** y **`GUÍA DE DESPACHO:`** en celdas paralelas lado a lado con divisor vertical nítido.
+- **RUT Corporativo Unificado `91.438.000-6` ([AppMetadata.cs](../src/GestionScrap.Domain/AppMetadata.cs), [ScrapApplicationService.cs](../src/GestionScrap.Application/Services/ScrapApplicationService.cs), [EnterpriseApplicationService.DualSync.cs](../src/GestionScrap.Application/Services/EnterpriseApplicationService.DualSync.cs)):** Todo encabezado de Ticket PDF y previsualización muestra siempre **Cambiaso Hnos. S.A.C. · `RUT: 91.438.000-6`** en todas las plantas (corrigiendo encabezados heredados con `RUT: 1`).
+- **Pesos en Columna Vertical con Neto Destacado:** Reorganizado el bloque oscuro superior-central de pesos en columna vertical ordenada (`1° PESO BRUTO`, `2° PESO TARA`, **`3° PESO NETO` ampliado a tamaño mayor y destacado en esmeralda**) en ambos renderizadores (`PdfTicketExportService` y `TicketPesajeVisualRenderer`).
+- **Checkboxes Universales Persistentes ([TicketDisplayOptionsBar.cs](../src/GestionScrap.Desktop/Controls/TicketDisplayOptionsBar.cs), [AppSettingsStore.cs](../src/GestionScrap.Infrastructure/Configuration/AppSettingsStore.cs)):** Incorporada barra responsiva **`Datos en Ticket:`** (`Patente`, `Cliente`, `Producto`, `Fardos`, `Guía`, `Ruta`, `Chofer`, `Estado/ERP`, `Bruto/Tara/Neto`, `Fechas/Horas`, `Operadores`, `Observaciones`, `Firmas` + accesos rápidos `Todos` / `Esencial`) en [`TicketPesajePreviewDialog`](../src/GestionScrap.Desktop/Forms/Dialogs/TicketPesajePreviewDialog.cs) y [`PesajePreCreatePreviewDialog`](../src/GestionScrap.Desktop/Forms/Dialogs/PesajePreCreatePreviewDialog.cs), persistida en `settings.json`.
+- **Conexión Predeterminada a `Santiago (placilla2)` ([UiHelpers.cs](../src/GestionScrap.Desktop/Controls/UiHelpers.cs), [ConfiguracionDbDialog.cs](../src/GestionScrap.Desktop/Forms/Dialogs/ConfiguracionDbDialog.cs), [SeguridadAuditoria.cs](../src/GestionScrap.Domain/Entities/SeguridadAuditoria.cs)):** Establecida `Planta.Santiago` (`Santiago / Bodega Vicky (placilla2)`, `\\192.168.2.56\bdwm\placilla2\WMDBSPC.GDB`) como opción predeterminada en combos de planta, editor de pesajes, configuración de BD DPAPI y aplicación paralela `FirebirdTicketsDirecto v1.1.0`.
+- **Calidad y Empaquetado `v6.5.0`:** **`45/45` pruebas `xUnit`** en `Gestión de Scrap` (+ **`10/10`** en `FirebirdTicketsDirecto v1.1.0`), `0` errores, `0` advertencias, `0` vulnerabilidades NuGet, MSI `WiX Toolset v5.0.2` (`LZX High`, `41.889.792` bytes / `39,95 MiB`) y Portable ZIP (`49.292.619` bytes / `47,01 MiB`).
+
+---
+
 ## [6.4.0] — 2026-12-09 — Sincronización Dual de Pesajes SQLite + Firebird, Folios Coordinados y Previsualización con Prueba Previa (Dry-Run)
 
 ### Sincronización Bidireccional SQLite + Firebird y Control de Folios

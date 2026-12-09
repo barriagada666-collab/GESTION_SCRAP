@@ -1,8 +1,8 @@
-# Manual Funcional · Gestión de Scrap v6.4.0
+# Manual Funcional · Gestión de Scrap v6.5.0
 
 ## 1. Inicio de Sesión y Navegación (`Ctrl+1` .. `Ctrl+8`)
 
-Al abrir **Gestión de Scrap v6.4.0**, el sistema ejecuta automáticamente las migraciones versionadas SQLite WAL (`v6`), verifica integridad (`PRAGMA quick_check` y `PRAGMA foreign_key_check`), presenta `SplashForm` y solicita autenticación en `LoginForm`. Tras **5 intentos fallidos consecutivos**, la cuenta se bloquea por **5 minutos** y todo intento fallido o usuario inactivo queda registrado en `audit_log`.
+Al abrir **Gestión de Scrap v6.5.0**, el sistema ejecuta automáticamente las migraciones versionadas SQLite WAL (`v6`), verifica integridad (`PRAGMA quick_check` y `PRAGMA foreign_key_check`), presenta `SplashForm` y solicita autenticación en `LoginForm`. Tras **5 intentos fallidos consecutivos**, la cuenta se bloquea por **5 minutos** y todo intento fallido o usuario inactivo queda registrado en `audit_log`.
 
 ### Atajos de Teclado y Menú Reorganizado (`3` Secciones)
 - **Barra Global Superior (`MainForm`)**: Buscador rápido **`Folio:` (`Ctrl+B`)** + botón **`Ticket PDF` (`Ctrl+T`)** disponible desde cualquier pantalla para consultar y abrir inmediatamente el comprobante PDF de pesaje.
@@ -18,7 +18,7 @@ Al abrir **Gestión de Scrap v6.4.0**, el sistema ejecuta automáticamente las m
 - **`ADMINISTRACIÓN`**
   - `Ctrl+8` (`Ctrl+NumPad8`): **Seguridad y Perfiles** (Usuarios, Perfiles RBAC con `13` permisos, Auditoría en hora local y Respaldo SQLite)
 - `Ctrl+F` / `Ctrl+B` / `Ctrl+T` / `F5`: Enfocar búsqueda de la vista activa / enfocar buscador global por Folio / abrir previsualizador Ticket PDF / recargar pestaña activa (el cambio normal entre vistas es instantáneo mediante caché invalidada selectivamente vía `MarkDirty()`).
-- **Botón `Ticket PDF` y Clic derecho (`ContextMenuStrip`)**: Disponibles en los **8 módulos** y sus grillas/árboles (más **`Ver Ticket PDF`** en `PesajeEditorDialog` y doble clic sobre pesajes) para abrir directamente el ticket seleccionado o buscar cualquier Folio dentro de `TicketPesajePreviewDialog` (zoom, filtro por planta, selector de coincidencias múltiples, `Guardar PDF...`, impresión nativa Windows y `Abrir PDF`).
+- **Botón `Ticket PDF` y Clic derecho (`ContextMenuStrip`)**: Disponibles en los **8 módulos** y sus grillas/árboles (más **`Ver Ticket PDF`** en `PesajeEditorDialog` y doble clic sobre pesajes) para abrir directamente el ticket seleccionado o buscar cualquier Folio dentro de `TicketPesajePreviewDialog` (RUT institucional `91.438.000-6`, Fardos y Guía lado a lado, columna vertical Bruto/Tara/Neto con Neto ampliado, barra universal de checkboxes `Datos en Ticket` persistente, zoom, filtro por planta, selector de coincidencias múltiples, `Guardar PDF...`, impresión nativa Windows y `Abrir PDF`). La planta predeterminada de operación Firebird inicia configurada en **`Santiago (placilla2)`**.
 
 ---
 

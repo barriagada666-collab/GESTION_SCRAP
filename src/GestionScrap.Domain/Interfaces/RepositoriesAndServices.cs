@@ -189,3 +189,9 @@ public interface IAuthService
     IReadOnlyCollection<PermisoSistema> GetEffectivePermissions(Usuario usuario, PerfilUsuario? perfil = null);
     Task<bool> ChangePasswordAsync(string currentPassword, string newPassword, CancellationToken ct = default);
 }
+
+public interface IAppSettingsStore
+{
+    AppSettings Load();
+    void Save(AppSettings settings);
+}

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using GestionScrap.Domain;
 using GestionScrap.Domain.Entities;
 using GestionScrap.Domain.Interfaces;
 
@@ -68,15 +69,16 @@ public sealed class PdfTicketExportService : IPdfTicketExportService
         const string textDark = "#0F172A";
         const string textMuted = "#475569";
 
-        // 1. Cabecera Corporativa Dark Petrol + Logo Cambiaso
+        // 1. Cabecera Corporativa Dark Petrol + Logo Cambiaso + RUT fijo 91.438.000-6
         const double hdrY = 28.0;
         const double hdrH = 78.0;
         g.FillRoundRect(Margin, hdrY, ContentWidth, hdrH, 4.0, petrolDark);
         g.FillRect(Margin, hdrY + hdrH - 3.0, ContentWidth, 3.0, goldAccent);
 
+        string headerSubLine = NormalizePlantaHeaderWithRut(t.PlantaEncabezado);
         g.DrawText("TICKET DE PESAJE COMERCIAL", Margin + 18.0, hdrY + 26.0, 16.0, bold: true, "#FFFFFF");
         g.DrawText(t.EmpresaNombre, Margin + 18.0, hdrY + 46.0, 10.5, bold: true, goldAccent);
-        g.DrawText(FitText(t.PlantaEncabezado, 8.5, false, ContentWidth - 140.0), Margin + 18.0, hdrY + 62.0, 8.5, bold: false, "#CBD5E1");
+        g.DrawText(FitText(headerSubLine, 8.5, false, ContentWidth - 140.0), Margin + 18.0, hdrY + 62.0, 8.5, bold: false, "#CBD5E1");
 
         if (WordmarkRgba.Value is { } wm)
         {
@@ -108,110 +110,213 @@ public sealed class PdfTicketExportService : IPdfTicketExportService
         g.StrokeRoundRect(badgeX, stripY + 9.0, badgeW, 26.0, 3.0, badgeStroke, 1.1);
         g.DrawCenteredText(badgeLabel, badgeX, badgeW, stripY + 25.0, 9.0, bold: true, "#FFFFFF");
 
-        // 3. Tabla de Datos Comerciales y Logísticos
-        const double tblY = 178.0;
-        const double rowH = 34.0;
-        (string Label, string Value)[] detailRows =
-        [
-            ("PATENTE / ACOPLADO:", $"{t.PatenteAcoplado}    ·    Báscula: {t.BasculaTexto}"),
-            ("CLIENTE / PROVEEDOR:", t.ClienteTexto),
-            ("PRODUCTO / MATERIAL:", t.ProductoTexto),
-            ("TRANSPORTISTA / CHOFER:", t.TransportistaTexto),
-            ("GUÍA / FARDOS:", $"Guía: {t.GuiaDespachoTexto}    ·    Cantidad de Fardos: {t.CantidadFardosTexto}    ·    Ruta: {t.OrigenDestinoTexto}"),
-            ("ESTADO / ORDEN ERP:", $"{t.EstadoTexto}    ·    Referencia: {t.OrdenErpTexto}")
-        ];
+        TicketDisplayOptions opt = t.EffectiveDisplayOptions;
+        double curY = 176.0;
 
-        double tblH = detailRows.Length * rowH + 16.0;
-        g.StrokeRoundRect(Margin, tblY, ContentWidth, tblH, 4.0, slateBorder, 0.8);
-
-        double labelColW = 165.0;
-        double valueMaxW = ContentWidth - labelColW - 28.0;
-
-        for (int i = 0; i < detailRows.Length; i++)
+        // 3. Tabla de Datos Comerciales y Logísticos (sin Transportista; Fardos y Guía lado a lado)
+        List<(string Kind, string Label, string Value, bool Bold)> detailRows = [];
+        if (opt.MostrarPatenteAcoplado)
         {
-            double ry = tblY + 8.0 + (i * rowH);
-            if (i % 2 == 1)
+            string patVal = opt.MostrarBascula ? $"{t.PatenteAcoplado}    ·    Báscula: {t.BasculaTexto}" : t.PatenteAcoplado;
+            detailRows.Add(("STD", "PATENTE / ACOPLADO:", patVal, true));
+        }
+        if (opt.MostrarCliente) detailRows.Add(("STD", "CLIENTE / PROVEEDOR:", t.ClienteTexto, false));
+        if (opt.MostrarProducto) detailRows.Add(("STD", "PRODUCTO / MATERIAL:", t.ProductoTexto, true));
+        if (opt.MostrarFardos || opt.MostrarGuia) detailRows.Add(("SPLIT_FG", string.Empty, string.Empty, true));
+        if (opt.MostrarRuta) detailRows.Add(("STD", "RUTA / DESTINO:", t.OrigenDestinoTexto, false));
+        if (opt.MostrarChofer) detailRows.Add(("STD", "CHOFER:", t.ChoferTexto, false));
+        if (opt.MostrarEstadoReferencia) detailRows.Add(("STD", "ESTADO / ORDEN ERP:", $"{t.EstadoTexto}    ·    Referencia: {t.OrdenErpTexto}", false));
+
+        if (detailRows.Count > 0)
+        {
+            const double rowH = 31.0;
+            double tblH = detailRows.Count * rowH + 14.0;
+            g.StrokeRoundRect(Margin, curY, ContentWidth, tblH, 4.0, slateBorder, 0.8);
+
+            double labelColW = 162.0;
+            double valueMaxW = ContentWidth - labelColW - 28.0;
+
+            for (int i = 0; i < detailRows.Count; i++)
             {
-                g.FillRect(Margin + 1.0, ry, ContentWidth - 2.0, rowH, cardLight);
+                double ry = curY + 7.0 + (i * rowH);
+                if (i % 2 == 1)
+                {
+                    g.FillRect(Margin + 1.0, ry, ContentWidth - 2.0, rowH, cardLight);
+                }
+
+                if (i > 0)
+                {
+                    g.DrawLine(Margin + 8.0, ry, Margin + ContentWidth - 8.0, ry, "#E2E8F0", 0.5);
+                }
+
+                if (detailRows[i].Kind == "SPLIT_FG")
+                {
+                    double midX = Margin + (ContentWidth / 2.0);
+                    g.DrawLine(midX, ry + 4.0, midX, ry + rowH - 4.0, slateBorder, 0.8);
+
+                    if (opt.MostrarFardos)
+                    {
+                        g.DrawText("CANTIDAD DE FARDOS:", Margin + 14.0, ry + 19.5, 8.5, bold: true, textMuted);
+                        g.DrawText(FitText(t.CantidadFardosTexto, 10.0, true, (ContentWidth / 2.0) - 146.0), Margin + 138.0, ry + 19.5, 10.0, bold: true, textDark);
+                    }
+
+                    if (opt.MostrarGuia)
+                    {
+                        g.DrawText("GUÍA DE DESPACHO:", midX + 14.0, ry + 19.5, 8.5, bold: true, textMuted);
+                        g.DrawText(FitText(t.GuiaDespachoTexto, 10.0, true, (ContentWidth / 2.0) - 144.0), midX + 132.0, ry + 19.5, 10.0, bold: true, textDark);
+                    }
+                }
+                else
+                {
+                    g.DrawText(detailRows[i].Label, Margin + 14.0, ry + 19.5, 8.6, bold: true, textMuted);
+                    g.DrawText(FitText(detailRows[i].Value, 9.4, detailRows[i].Bold, valueMaxW), Margin + 14.0 + labelColW, ry + 19.5, 9.4, bold: detailRows[i].Bold, textDark);
+                }
             }
 
-            if (i > 0)
-            {
-                g.DrawLine(Margin + 8.0, ry, Margin + ContentWidth - 8.0, ry, "#E2E8F0", 0.5);
-            }
-
-            g.DrawText(detailRows[i].Label, Margin + 14.0, ry + 21.0, 8.8, bold: true, textMuted);
-            g.DrawText(FitText(detailRows[i].Value, 9.5, false, valueMaxW), Margin + 14.0 + labelColW, ry + 21.0, 9.5, bold: i is 0 or 2, textDark);
+            curY += tblH + 12.0;
         }
 
-        // 4. Bloque Hero de Pesos (Bruto / Tara / Neto)
-        double heroY = tblY + tblH + 18.0;
-        const double heroH = 114.0;
-        g.FillRoundRect(Margin, heroY, ContentWidth, heroH, 5.0, petrolDark);
-        g.FillRect(Margin, heroY, ContentWidth, 3.0, goldAccent);
-
-        double colW = ContentWidth / 3.0;
-        g.DrawLine(Margin + colW, heroY + 20.0, Margin + colW, heroY + heroH - 20.0, "#1E4E6D", 0.9);
-        g.DrawLine(Margin + (colW * 2.0), heroY + 20.0, Margin + (colW * 2.0), heroY + heroH - 20.0, "#1E4E6D", 0.9);
-
-        string unitLower = t.UnidadMedida.Equals("TON", StringComparison.OrdinalIgnoreCase) ? "ton" : "kg";
-        string brutoVal = t.EsPendienteSegunda && t.PrimeraMedicionKg.HasValue
-            ? $"{t.PrimeraMedicionKg.Value.ToString("N0", EsCl)} {unitLower}"
-            : $"{t.PesoBrutoKg.ToString("N0", EsCl)} {unitLower}";
-        string taraVal = t.EsPendienteSegunda ? "Pendiente" : $"{t.PesoTaraKg.ToString("N0", EsCl)} {unitLower}";
-        string netoVal = t.EsPendienteSegunda ? "Pendiente 2ª" : $"{t.PesoNetoKg.ToString("N0", EsCl)} {unitLower}";
-        string netoColor = t.EsAnulado ? "#FCA5A5" : t.EsPendienteSegunda ? "#FCD34D" : "#34D399";
-
-        g.DrawCenteredText(t.EsPendienteSegunda ? "1ª MEDICIÓN" : "PESO BRUTO", Margin, colW, heroY + 34.0, 9.2, bold: true, "#94A3B8");
-        g.DrawCenteredText(brutoVal, Margin, colW, heroY + 74.0, 21.0, bold: true, "#FFFFFF");
-
-        g.DrawCenteredText("PESO TARA", Margin + colW, colW, heroY + 34.0, 9.2, bold: true, "#94A3B8");
-        g.DrawCenteredText(taraVal, Margin + colW, colW, heroY + 74.0, 21.0, bold: true, "#FFFFFF");
-
-        g.DrawCenteredText(t.EsAnulado ? "PESO NETO (ANULADO)" : "PESO NETO", Margin + (colW * 2.0), colW, heroY + 34.0, 9.2, bold: true, "#94A3B8");
-        g.DrawCenteredText(netoVal, Margin + (colW * 2.0), colW, heroY + 75.0, t.EsPendienteSegunda ? 17.0 : 23.0, bold: true, netoColor);
-
-        // 5. Bloque Tiempos de Planta y Observaciones
-        double obsBoxY = heroY + heroH + 18.0;
-        const double obsBoxH = 166.0;
-        g.FillRoundRect(Margin, obsBoxY, ContentWidth, obsBoxH, 4.0, cardLight);
-        g.StrokeRoundRect(Margin, obsBoxY, ContentWidth, obsBoxH, 4.0, slateBorder, 0.8);
-
-        double halfW = ContentWidth / 2.0;
-        double splitX = Margin + halfW;
-        g.DrawLine(splitX, obsBoxY + 14.0, splitX, obsBoxY + 80.0, slateBorder, 0.7);
-
-        g.DrawText("ENTRADA A PLANTA", Margin + 16.0, obsBoxY + 28.0, 9.8, bold: true, cyanAccent);
-        g.DrawText($"Fecha / Hora :  {t.EntradaFechaHora}", Margin + 16.0, obsBoxY + 49.0, 9.2, bold: false, textDark);
-        g.DrawText(FitText($"Operador       :  {t.OperadorEntrada}", 9.2, false, halfW - 28.0), Margin + 16.0, obsBoxY + 67.0, 9.2, bold: false, textDark);
-
-        g.DrawText("SALIDA DE PLANTA", splitX + 16.0, obsBoxY + 28.0, 9.8, bold: true, cyanAccent);
-        g.DrawText($"Fecha / Hora :  {t.SalidaFechaHora}", splitX + 16.0, obsBoxY + 49.0, 9.2, bold: false, textDark);
-        g.DrawText(FitText($"Operador       :  {t.OperadorSalida}", 9.2, false, halfW - 28.0), splitX + 16.0, obsBoxY + 67.0, 9.2, bold: false, textDark);
-
-        g.DrawLine(Margin + 14.0, obsBoxY + 90.0, Margin + ContentWidth - 14.0, obsBoxY + 90.0, slateBorder, 0.7);
-        g.DrawText("OBSERVACIONES:", Margin + 16.0, obsBoxY + 112.0, 9.0, bold: true, textMuted);
-
-        List<string> obsLines = WrapText(t.Observaciones, 9.3, false, ContentWidth - 134.0, maxLines: 3);
-        for (int i = 0; i < obsLines.Count; i++)
+        // 4. Bloque de Pesos EN COLUMNA: 1° Bruto -> 2° Tara -> 3° Neto (más grande y resaltado)
+        if (opt.MostrarPesosColumna)
         {
-            g.DrawText(obsLines[i], Margin + 118.0, obsBoxY + 112.0 + (i * 15.0), 9.3, bold: false, textDark);
+            const double brutoRowH = 38.0;
+            const double taraRowH = 38.0;
+            const double netoRowH = 54.0;
+            const double heroH = 6.0 + brutoRowH + taraRowH + netoRowH;
+
+            g.FillRoundRect(Margin, curY, ContentWidth, heroH, 5.0, petrolDark);
+            g.FillRect(Margin, curY, ContentWidth, 3.0, goldAccent);
+
+            string unitLower = t.UnidadMedida.Equals("TON", StringComparison.OrdinalIgnoreCase) ? "ton" : "kg";
+            string brutoVal = t.EsPendienteSegunda && t.PrimeraMedicionKg.HasValue
+                ? $"{t.PrimeraMedicionKg.Value.ToString("N0", EsCl)} {unitLower}"
+                : $"{t.PesoBrutoKg.ToString("N0", EsCl)} {unitLower}";
+            string taraVal = t.EsPendienteSegunda ? "Pendiente" : $"{t.PesoTaraKg.ToString("N0", EsCl)} {unitLower}";
+            string netoVal = t.EsPendienteSegunda ? "Pendiente 2ª" : $"{t.PesoNetoKg.ToString("N0", EsCl)} {unitLower}";
+
+            double yBruto = curY + 4.0;
+            g.DrawText(t.EsPendienteSegunda ? "1ª MEDICIÓN" : "PESO BRUTO", Margin + 24.0, yBruto + 24.0, 10.5, bold: true, "#CBD5E1");
+            g.DrawRightText(brutoVal, Margin + ContentWidth - 24.0, yBruto + 26.0, 17.5, bold: true, "#FFFFFF");
+            g.DrawLine(Margin + 16.0, yBruto + brutoRowH, Margin + ContentWidth - 16.0, yBruto + brutoRowH, "#1E4E6D", 0.8);
+
+            double yTara = yBruto + brutoRowH;
+            g.DrawText("PESO TARA", Margin + 24.0, yTara + 24.0, 10.5, bold: true, "#CBD5E1");
+            g.DrawRightText(taraVal, Margin + ContentWidth - 24.0, yTara + 26.0, t.EsPendienteSegunda ? 15.0 : 17.5, bold: true, "#FFFFFF");
+
+            double yNeto = yTara + taraRowH;
+            string netHighlightBg = t.EsAnulado ? redDark : t.EsPendienteSegunda ? amberDark : emeraldDark;
+            string netHighlightBar = t.EsAnulado ? redAccent : t.EsPendienteSegunda ? amberAccent : emeraldAccent;
+            string netoColor = t.EsAnulado ? "#FCA5A5" : t.EsPendienteSegunda ? "#FCD34D" : "#34D399";
+
+            g.FillRect(Margin + 3.0, yNeto, ContentWidth - 6.0, netoRowH, netHighlightBg);
+            g.FillRect(Margin + 3.0, yNeto, 6.0, netoRowH, netHighlightBar);
+            g.DrawLine(Margin + 3.0, yNeto, Margin + ContentWidth - 3.0, yNeto, netHighlightBar, 1.0);
+
+            g.DrawText(t.EsAnulado ? "PESO NETO (ANULADO)" : "PESO NETO", Margin + 24.0, yNeto + 32.0, 12.2, bold: true, "#E2E8F0");
+            g.DrawRightText(netoVal, Margin + ContentWidth - 24.0, yNeto + 36.0, t.EsPendienteSegunda ? 18.0 : 25.0, bold: true, netoColor);
+
+            curY += heroH + 12.0;
+        }
+
+        // 5. Bloque Tiempos de Planta, Operadores y Observaciones (adaptativo según checkboxes)
+        bool showTiming = opt.MostrarEntradaSalida || opt.MostrarOperadores;
+        bool showObs = opt.MostrarObservaciones;
+        if (showTiming || showObs)
+        {
+            double timingH = showTiming ? (opt.MostrarEntradaSalida && opt.MostrarOperadores ? 74.0 : 54.0) : 0.0;
+            double obsH = showObs ? 74.0 : 0.0;
+            double boxH = timingH + obsH + 12.0;
+
+            g.FillRoundRect(Margin, curY, ContentWidth, boxH, 4.0, cardLight);
+            g.StrokeRoundRect(Margin, curY, ContentWidth, boxH, 4.0, slateBorder, 0.8);
+
+            if (showTiming)
+            {
+                double halfW = ContentWidth / 2.0;
+                double splitX = Margin + halfW;
+                g.DrawLine(splitX, curY + 12.0, splitX, curY + timingH - 6.0, slateBorder, 0.7);
+
+                g.DrawText("ENTRADA A PLANTA", Margin + 16.0, curY + 24.0, 9.2, bold: true, cyanAccent);
+                double rowLineY = curY + 42.0;
+                if (opt.MostrarEntradaSalida)
+                {
+                    g.DrawText($"Fecha / Hora :  {t.EntradaFechaHora}", Margin + 16.0, rowLineY, 8.9, bold: false, textDark);
+                    rowLineY += 17.0;
+                }
+                if (opt.MostrarOperadores)
+                {
+                    g.DrawText(FitText($"Operador       :  {t.OperadorEntrada}", 8.9, false, halfW - 28.0), Margin + 16.0, rowLineY, 8.9, bold: false, textDark);
+                }
+
+                g.DrawText("SALIDA DE PLANTA", splitX + 16.0, curY + 24.0, 9.2, bold: true, cyanAccent);
+                double rowLineOutY = curY + 42.0;
+                if (opt.MostrarEntradaSalida)
+                {
+                    g.DrawText($"Fecha / Hora :  {t.SalidaFechaHora}", splitX + 16.0, rowLineOutY, 8.9, bold: false, textDark);
+                    rowLineOutY += 17.0;
+                }
+                if (opt.MostrarOperadores)
+                {
+                    g.DrawText(FitText($"Operador       :  {t.OperadorSalida}", 8.9, false, halfW - 28.0), splitX + 16.0, rowLineOutY, 8.9, bold: false, textDark);
+                }
+            }
+
+            if (showObs)
+            {
+                double obsTopY = curY + timingH;
+                if (showTiming)
+                {
+                    g.DrawLine(Margin + 14.0, obsTopY + 4.0, Margin + ContentWidth - 14.0, obsTopY + 4.0, slateBorder, 0.7);
+                }
+
+                double obsTextY = obsTopY + 22.0;
+                g.DrawText("OBSERVACIONES:", Margin + 16.0, obsTextY, 8.8, bold: true, textMuted);
+
+                List<string> obsLines = WrapText(t.Observaciones, 9.0, false, ContentWidth - 134.0, maxLines: 3);
+                for (int i = 0; i < obsLines.Count; i++)
+                {
+                    g.DrawText(obsLines[i], Margin + 118.0, obsTextY + (i * 14.5), 9.0, bold: false, textDark);
+                }
+            }
         }
 
         // 6. Firmas y Pie de Página Corporativo
-        const double sigY = 758.0;
-        const double sigLineW = 205.0;
-        g.DrawLine(Margin + 12.0, sigY, Margin + 12.0 + sigLineW, sigY, "#94A3B8", 0.8);
-        g.DrawCenteredText("Firma / Timbre Operador Báscula", Margin + 12.0, sigLineW, sigY + 14.0, 8.2, bold: false, textMuted);
+        if (opt.MostrarFirmas)
+        {
+            const double sigY = 758.0;
+            const double sigLineW = 205.0;
+            g.DrawLine(Margin + 12.0, sigY, Margin + 12.0 + sigLineW, sigY, "#94A3B8", 0.8);
+            g.DrawCenteredText("Firma / Timbre Operador Báscula", Margin + 12.0, sigLineW, sigY + 14.0, 8.2, bold: false, textMuted);
 
-        double rightSigX = Margin + ContentWidth - 12.0 - sigLineW;
-        g.DrawLine(rightSigX, sigY, rightSigX + sigLineW, sigY, "#94A3B8", 0.8);
-        g.DrawCenteredText("Firma Conductor / Recepción Conforme", rightSigX, sigLineW, sigY + 14.0, 8.2, bold: false, textMuted);
+            double rightSigX = Margin + ContentWidth - 12.0 - sigLineW;
+            g.DrawLine(rightSigX, sigY, rightSigX + sigLineW, sigY, "#94A3B8", 0.8);
+            g.DrawCenteredText("Firma Conductor / Recepción Conforme", rightSigX, sigLineW, sigY + 14.0, 8.2, bold: false, textMuted);
+        }
 
         const double footY = 796.0;
         g.DrawLine(Margin, footY, Margin + ContentWidth, footY, slateBorder, 0.7);
         g.DrawText(FitText(t.FooterSistemaTexto, 8.0, false, 340.0), Margin, footY + 14.0, 8.0, bold: false, headerDark);
         g.DrawRightText("Documento Estandarizado · Página 1 de 1", Margin + ContentWidth, footY + 14.0, 8.0, bold: true, textDark);
+    }
+
+    private static string NormalizePlantaHeaderWithRut(string raw)
+    {
+        string clean = NormalizeSingleLine(raw);
+        if (clean.Contains(AppMetadata.CompanyRut, StringComparison.Ordinal))
+        {
+            return clean;
+        }
+
+        int rutIdx = clean.IndexOf("RUT", StringComparison.OrdinalIgnoreCase);
+        if (rutIdx >= 0)
+        {
+            string head = clean[..rutIdx].TrimEnd(' ', '|', '-', ':');
+            return string.IsNullOrEmpty(head)
+                ? $"RUT: {AppMetadata.CompanyRut}"
+                : $"{head} | RUT: {AppMetadata.CompanyRut}";
+        }
+
+        return clean == "-" ? $"RUT: {AppMetadata.CompanyRut}" : $"{clean} | RUT: {AppMetadata.CompanyRut}";
     }
 
     private static string FitText(string text, double sizePt, bool bold, double maxWidthPt)

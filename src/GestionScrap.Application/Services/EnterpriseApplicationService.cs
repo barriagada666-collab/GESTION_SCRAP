@@ -19,7 +19,8 @@ public sealed partial class EnterpriseApplicationService(
     IAppLogger? logger = null,
     IFirebirdSyncService? firebirdSync = null,
     AppSettings? settings = null,
-    ScrapApplicationService? scrapApp = null)
+    ScrapApplicationService? scrapApp = null,
+    IAppSettingsStore? settingsStore = null)
 {
     private static readonly CultureInfo EsCl = CultureInfo.GetCultureInfo("es-CL");
     private static readonly SemaphoreSlim DualSyncLock = new(1, 1);
@@ -32,9 +33,27 @@ public sealed partial class EnterpriseApplicationService(
     private readonly IFirebirdSyncService? _firebirdSync = firebirdSync;
     private readonly AppSettings? _settings = settings;
     private readonly ScrapApplicationService? _scrapApp = scrapApp;
+    private readonly IAppSettingsStore? _settingsStore = settingsStore;
 
     private string Actor => _auth.CurrentUser?.NombreUsuario ?? "SISTEMA";
     public bool HasFirebirdDualSync => _firebirdSync is not null && _settings is { FirebirdEndpoints.Count: > 0 };
+
+    public TicketDisplayOptions GetTicketDisplayOptions() =>
+        _scrapApp?.GetTicketDisplayOptions()
+        ?? _settings?.TicketOptions?.Clone()
+        ?? TicketDisplayOptions.CreateAllVisible();
+
+    public void SaveTicketDisplayOptions(TicketDisplayOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (_settings is not null)
+        {
+            _settings.TicketOptions = options.Clone();
+            _settingsStore?.Save(_settings);
+        }
+
+        _scrapApp?.SaveTicketDisplayOptions(options);
+    }
 
     // =========================================================================
     // 1. CRM UNIFICADO (CLIENTES / PROVEEDORES POR RUT SIN DUPLICADOS)

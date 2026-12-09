@@ -1,13 +1,13 @@
 <div align="center">
   <img src="installer/assets/app_logo.png" alt="Cambiaso Gestión de Scrap Logo" width="120" />
-  <h1>Cambiaso · Gestión de Scrap y Pesajes v6.4.0</h1>
-  <p><strong>Plataforma corporativa .NET 10 WinForms x64 autocontenida para gestión integral de scrap, sincronización dual SQLite + Firebird con folio coordinado, previsualización con Dry-Run antes de grabar, ticket PDF nativo, CRM, ERP, libro mayor e importación Firebird / Access</strong></p>
+  <h1>Cambiaso · Gestión de Scrap y Pesajes v6.5.0</h1>
+  <p><strong>Plataforma corporativa .NET 10 WinForms x64 autocontenida para gestión integral de scrap, sincronización dual SQLite + Firebird con folio coordinado y conexión predeterminada a <code>placilla2</code>, previsualización con Dry-Run antes de grabar, ticket PDF nativo personalizable con checkboxes universales, CRM, ERP, libro mayor e importación Firebird / Access</strong></p>
 
-  ![Version](https://img.shields.io/badge/Version-v6.4.0-0B3C5D?style=for-the-badge)
+  ![Version](https://img.shields.io/badge/Version-v6.5.0-0B3C5D?style=for-the-badge)
   ![.NET 10](https://img.shields.io/badge/.NET-10.0%20WinForms%20x64-0E608A?style=for-the-badge&logo=dotnet)
   ![Self-Contained](https://img.shields.io/badge/Instalador-WiX%20v5%20Zero%20Dependencias-C9A46E?style=for-the-badge)
   ![SQLite WAL](https://img.shields.io/badge/Database-SQLite%20WAL%20v6%20%2B%20Firebird-0891B2?style=for-the-badge&logo=sqlite)
-  ![Tests](https://img.shields.io/badge/Tests-44%2F44%20Passing-059669?style=for-the-badge)
+  ![Tests](https://img.shields.io/badge/Tests-45%2F45%20Passing-059669?style=for-the-badge)
   ![Warnings](https://img.shields.io/badge/Build-0%20Errors%20%7C%200%20Warnings-10B981?style=for-the-badge)
   ![License](https://img.shields.io/badge/License-MIT-475569?style=for-the-badge)
 </div>
@@ -16,7 +16,7 @@
 
 ## Descripción
 
-**Gestión de Scrap v6.4.0** es la plataforma corporativa de **Cambiaso Hnos. S.A.C.** desarrollada en **.NET 10 (`C# 14` + Windows Forms `x64` `PerMonitorV2`)** y distribuida exclusivamente en modalidad **Zero Dependencias + Compresión Máxima** (**WiX Toolset v5.0.2 MSI** con compresión sólida `LZX High` + `.NET 10 Single-File` depurado de diagnósticos, junto a paquete **Portable ZIP Single-File**). Centraliza el ciclo operativo completo de recepción, despacho, pesaje industrial (1 y 2 mediciones) **sincronizado bidireccionalmente entre SQLite y Firebird (`WMDBSPC.GDB` y `PWAREHOUSE.FDB`) con incremento coordinado de folios y previsualización con prueba transaccional (*Dry-Run*) previa al guardado**, emisión y vista previa nativa de **Ticket de Pesaje PDF** (`Ctrl+B` / `Ctrl+T` / clic derecho), control de flota/patentes, CRM unificado por RUT, órdenes comerciales ERP, libro mayor inmutable de inventario y réplica automatizada del **Avance de Recepción de Scrap**.
+**Gestión de Scrap v6.5.0** es la plataforma corporativa de **Cambiaso Hnos. S.A.C.** *(RUT corporativo unificado `91.438.000-6`)* desarrollada en **.NET 10 (`C# 14` + Windows Forms `x64` `PerMonitorV2`)** y distribuida exclusivamente en modalidad **Zero Dependencias + Compresión Máxima** (**WiX Toolset v5.0.2 MSI** con compresión sólida `LZX High` + `.NET 10 Single-File` depurado de diagnósticos, junto a paquete **Portable ZIP Single-File**). Centraliza el ciclo operativo completo de recepción, despacho, pesaje industrial (1 y 2 mediciones) **sincronizado bidireccionalmente entre SQLite y Firebird (`WMDBSPC.GDB` y `PWAREHOUSE.FDB`, con conexión predeterminada inicial en `Santiago / Bodega Vicky · placilla2`) con incremento coordinado de folios y previsualización con prueba transaccional (*Dry-Run*) previa al guardado**, emisión y vista previa nativa de **Ticket de Pesaje PDF** (`Ctrl+B` / `Ctrl+T` / clic derecho) con **selección universal mediante checkboxes (`Datos en Ticket`)**, control de flota/patentes, CRM unificado por RUT, órdenes comerciales ERP, libro mayor inmutable de inventario y réplica automatizada del **Avance de Recepción de Scrap**.
 
 Todo el almacenamiento opera localmente en **SQLite WAL `v6`** (`12` índices adicionales de cobertura incluyendo índices dedicados por `folio` y `folio_codigo`, `PRAGMA foreign_keys = ON`, sincronización continua de flota vehicular tras limpieza/importación, caché en memoria y consultas dirigidas de inventario/pesajes), con migración automática sin pérdida de datos históricos (`32.194+` pesajes reales), navegación agrupada por secciones, caché instantánea entre módulos, exportación nativa a Excel vía **ClosedXML** y PDF vectorial 1.4 puro `.NET 10` (`FlateDecode`), sin dependencias externas ni Office COM, con seguridad granular **RBAC** (`13` permisos).
 
@@ -34,8 +34,9 @@ Todo el almacenamiento opera localmente en **SQLite WAL `v6`** (`12` índices ad
 4. **Grupos de Material — Árbol CRUD Jerárquico (`Ctrl+4`):** Árbol Padre / Subgrupo / Producto Hijo editable con Drag & Drop, protección anti-ciclos y menú contextual.
 
 ### Despliegue Global de Ticket PDF + Operación (`Ctrl+5` .. `Ctrl+7`)
-5. **Ticket de Pesaje PDF, Previsualizador Integrado y Buscador Global por Folio (`Ctrl+B` / `Ctrl+T`):**
-   - Genera tickets PDF vectoriales corporativos (`TICKET DE PESAJE COMERCIAL`, `N° Folio`, `PATENTE / ACOPLADO`, `CLIENTE`, `PRODUCTO`, `TRANSPORTISTA`, `CANTIDAD DE FARDOS`, `GUÍA`, recuadro destacado `PESO BRUTO / PESO TARA / PESO NETO`, `ENTRADA A PLANTA / SALIDA DE PLANTA`, `OBSERVACIONES`, firmas y logotipo Cambiaso embebido) **sin dependencias externas**.
+5. **Ticket de Pesaje PDF, Previsualizador Integrado, Checkboxes Universales y Buscador Global por Folio (`Ctrl+B` / `Ctrl+T`):**
+   - Genera tickets PDF vectoriales corporativos (`TICKET DE PESAJE COMERCIAL`, **RUT corporativo fijo `91.438.000-6`**, `N° Folio`, `PATENTE / ACOPLADO`, `CLIENTE`, `PRODUCTO`, **sin campo Transportista**, **`CANTIDAD DE FARDOS` y `GUÍA DE DESPACHO` separados lado a lado**, bloque de pesos **en columna vertical `PESO BRUTO` -> `PESO TARA` -> `PESO NETO` ampliado y destacado**, `ENTRADA A PLANTA / SALIDA DE PLANTA`, `OBSERVACIONES`, firmas y logotipo Cambiaso embebido) **sin dependencias externas**.
+   - Incorpora barra universal persistente de **checkboxes (`Datos en Ticket`)** para elegir exactamente qué secciones y campos se visualizan, imprimen o exportan a PDF desde `TicketPesajePreviewDialog`, `PesajePreCreatePreviewDialog` y la aplicación paralela `Tickets Firebird Directo`.
    - Previsualizador nativo integrado (`TicketPesajePreviewDialog`) con zoom, `Ctrl + Rueda`, buscador global por Folio (soporte para ceros iniciales `002740` / `2740`), filtro por planta, selector de coincidencias múltiples, `Guardar PDF...` (`TICKET_PDF_EXPORTADO` en `audit_log`), impresión directa Windows (`PrintDocument`) y botón `Abrir PDF`.
    - Accesible desde **cualquier formulario** mediante el **buscador `Folio:` en la barra superior (`Ctrl+B` / `Ctrl+T`)**, **botón `Ticket PDF`**, **clic derecho** en grillas/árbol o **doble clic** sobre pesajes, además de **`Ver Ticket PDF`** dentro de `PesajeEditorDialog`.
 6. **Pesajes Industriales Sincronizados (SQLite + Firebird), Folio Coordinado y Previsualización con Prueba (`Ctrl+5`):**
@@ -65,25 +66,25 @@ Todo el almacenamiento opera localmente en **SQLite WAL `v6`** (`12` índices ad
 
 ## Instalación
 
-Descargue los paquetes desde **[GitHub Releases — v6.4.0](https://github.com/barriagada666-collab/GESTION_SCRAP/releases/tag/v6.4.0)** o desde la carpeta local `Instalador\`:
+Descargue los paquetes desde **[GitHub Releases — v6.5.0](https://github.com/barriagada666-collab/GESTION_SCRAP/releases/tag/v6.5.0)** o desde la carpeta local `Instalador\`:
 
 | Artefacto | Modalidad | Uso Recomendado |
 | :--- | :--- | :--- |
-| `GestionScrap_Setup_v6.4.0_x64_SelfContained.msi` | Instalador **WiX Toolset v5.0.2 MSI Zero Dependencias** (`LZX High`, `39,91 MiB`) | **Recomendado** — estación limpia o despliegue GPO sin requisitos previos ni UAC |
-| `GestionScrap_Portable_v6.4.0_win-x64.zip` | Paquete **Portable Single-File** autocontenido (`47,00 MiB`) | Descomprimir un único `GestionScrap.exe` y ejecutar sin instalar |
+| `GestionScrap_Setup_v6.5.0_x64_SelfContained.msi` | Instalador **WiX Toolset v5.0.2 MSI Zero Dependencias** (`LZX High`, `39,95 MiB`) | **Recomendado** — estación limpia o despliegue GPO sin requisitos previos ni UAC |
+| `GestionScrap_Portable_v6.5.0_win-x64.zip` | Paquete **Portable Single-File** autocontenido (`47,01 MiB`) | Descomprimir un único `GestionScrap.exe` y ejecutar sin instalar |
 | `checksums_sha256.txt` | Verificación SHA-256 | Validar integridad mediante `Get-FileHash -Algorithm SHA256` |
 
 ### Despliegue Silencioso (Desatendido MSI)
 
 ```cmd
 :: Instalación silenciosa para usuario actual (sin elevación UAC, conserva base de datos existente)
-msiexec /i GestionScrap_Setup_v6.4.0_x64_SelfContained.msi /qn /norestart
+msiexec /i GestionScrap_Setup_v6.5.0_x64_SelfContained.msi /qn /norestart
 
 :: Instalación silenciosa para toda la estación (administrador / GPO)
-msiexec /i GestionScrap_Setup_v6.4.0_x64_SelfContained.msi ALLUSERS=1 /qn /norestart
+msiexec /i GestionScrap_Setup_v6.5.0_x64_SelfContained.msi ALLUSERS=1 /qn /norestart
 
 :: Desinstalación silenciosa
-msiexec /x GestionScrap_Setup_v6.4.0_x64_SelfContained.msi /qn /norestart
+msiexec /x GestionScrap_Setup_v6.5.0_x64_SelfContained.msi /qn /norestart
 ```
 
 ---
@@ -135,7 +136,7 @@ dotnet restore GestionScrap.sln
 dotnet build GestionScrap.sln -c Debug --no-restore --no-incremental --disable-build-servers
 dotnet build GestionScrap.sln -c Release --no-restore --no-incremental --disable-build-servers
 
-# 3. Ejecutar la suite automatizada completa (44/44 pruebas xUnit)
+# 3. Ejecutar la suite automatizada completa (45/45 pruebas xUnit)
 dotnet test GestionScrap.sln -c Release --no-build --disable-build-servers --verbosity normal
 
 # 4. Empaquetar Release (WiX Toolset v5.0.2 MSI LZX High + Portable Single-File ZIP + checksums_sha256.txt)
@@ -148,8 +149,9 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\Build-Release.ps1
 
 Este proyecto sigue **Versionado Semántico (`SemVer`)** centralizado en [Directory.Build.props](Directory.Build.props) y expuesto en runtime mediante [AppMetadata.cs](src/GestionScrap.Domain/AppMetadata.cs).
 
-- **Versión actual:** `v6.4.0` (`AssemblyVersion` / `FileVersion`: `6.4.0.0`)
+- **Versión actual:** `v6.5.0` (`AssemblyVersion` / `FileVersion`: `6.5.0.0`)
 - **Resumen histórico:**
+  - **`v6.5.0`:** Rediseño corporativo universal de Tickets PDF y visuales en **`Gestión de Scrap`** y **`Tickets Firebird Directo v1.1.0`**: eliminación de Transportista en ticket/visualizador, **`Cantidad de Fardos` y `Guía de Despacho` lado a lado**, **RUT institucional fijo `91.438.000-6`**, bloque de pesos **en columna vertical (`PESO BRUTO`, `PESO TARA` y `PESO NETO` ampliado y resaltado)**, **checkboxes universales persistentes (`TicketDisplayOptions`)** y **planta predeterminada `Santiago (placilla2)`** (`45/45` + `10/10` pruebas `xUnit`).
   - **`v6.4.0`:** **Sincronización dual automática SQLite + Firebird (`WMDBSPC.GDB` / `PWAREHOUSE.FDB`) al crear, iniciar/completar 2ª medición, autorizar, corregir o anular pesajes**, coordinación e **incremento simultáneo de folios (`DBFOLIOS.FLPESAJE` / `PARAMETROS.IDPSJ` y `MAX(folio)+1`)**, **Previsualización con Prueba Transaccional (*Dry-Run ROLLBACK* + Ticket PDF visual)** antes de confirmar en [`PesajePreCreatePreviewDialog`](src/GestionScrap.Desktop/Forms/Dialogs/PesajePreCreatePreviewDialog.cs) (`44/44` pruebas xUnit).
   - **`v6.3.0`:** Generador vectorial **Ticket de Pesaje PDF 1.4 sin dependencias externas** (`PdfTicketExportService` puro `.NET 10` con `FlateDecode` y logotipo Cambiaso), **Previsualizador In-App** (`TicketPesajePreviewDialog`) con zoom/impresión nativa, **buscador global por Folio (`Ctrl+B` / `Ctrl+T`)**, acceso en **todos los 8 módulos** mediante botón **`Ticket PDF`** y **clic derecho** (más **`Ver Ticket PDF`** en `PesajeEditorDialog`), migración SQLite **`v6`** (`idx_pesajes_folio_global` / `idx_pesajes_folio_codigo`) y auditoría `TICKET_PDF_EXPORTADO` (`42/42` pruebas xUnit).
   - **`v6.2.0`:** Selector de **Planta** en **Avance Recepción Scrap** (`Ctrl+1`), eliminación de `Avance Día (Kg)` en exportado Excel de 4 hojas (`ANALISIS DE PROVEEDORES` `A..G` + panel `I..M`), **KPIs ejecutivos enfocados** (`Kg Peso Neto`, `Mismo Mes Año Ant. + Var %`, `Proveedor Top`, `Material Top` y `Comparativo Año`), corrección integral de anchos Excel ClosedXML (eliminación de `#####`, `##` y traslapes logo/título) y migración SQLite **`v5`** con sincronización automática de flota vehicular tras limpieza/importación (`41/41` pruebas xUnit).
@@ -160,7 +162,7 @@ Este proyecto sigue **Versionado Semántico (`SemVer`)** centralizado en [Direct
   - **`v5.0.0`:** Plataforma unificada CRM, ERP, pesajes de 1/2 mediciones, flota, libro mayor de inventario, 9 segmentadores multi-selección y réplica completa **`Avance Recepción de Scrap`**.
   - **`v4.1.1` / `v4.1.0` / `v4.0.0`:** Auditoría SQLite WAL, `.NET 10 x64`, comparativos YoY/MoM y ajuste UI High-DPI.
 
-Consulte el detalle completo en [CHANGELOG.md](docs/CHANGELOG.md) y [Notas de Versión v6.4.0](docs/releases/README-v6.4.0.md).
+Consulte el detalle completo en [CHANGELOG.md](docs/CHANGELOG.md) y [Notas de Versión v6.5.0](docs/releases/README-v6.5.0.md).
 
 ---
 

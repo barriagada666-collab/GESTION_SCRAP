@@ -35,7 +35,9 @@ public sealed class PesajePreCreatePreviewDialog : Form
     private readonly Button _btnProbarAhora;
     private readonly DoubleBufferedDataGridView _dgvChecks = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = false };
     private readonly TicketPdfPreviewCanvas _canvas = new("Ejecutando prueba previa y generando vista previa del Ticket...");
+    private readonly TicketDisplayOptionsBar _optionsBar = new();
     private readonly Label _lblStatus = new();
+    private TicketDisplayOptions _displayOptions;
 
     private readonly Button _btnVolver;
     private readonly Button _btnReintentar;
@@ -67,6 +69,7 @@ public sealed class PesajePreCreatePreviewDialog : Form
         _horaSalida = horaSalida;
         _observacion2Paso = observacion2Paso;
         _autoRunProbeOnShown = autoRunProbeOnShown;
+        _displayOptions = _enterprise.GetTicketDisplayOptions();
 
         Text = "Previsualización y Prueba Previa · SQLite + Firebird";
         StartPosition = FormStartPosition.CenterParent;
@@ -229,7 +232,20 @@ public sealed class PesajePreCreatePreviewDialog : Form
         };
         _canvas.Dock = DockStyle.Fill;
         _canvas.SizeChanged += (_, _) => RenderCanvasWithFit();
+        _optionsBar.LoadFromOptions(_displayOptions);
+        _optionsBar.OptionsChanged += (_, _) =>
+        {
+            _displayOptions = _optionsBar.BuildOptions();
+            _enterprise.SaveTicketDisplayOptions(_displayOptions);
+            if (LastPreview?.TicketPreview is not null)
+            {
+                LastPreview = LastPreview with { TicketPreview = LastPreview.TicketPreview with { DisplayOptions = _displayOptions.Clone() } };
+                RenderCanvasWithFit();
+            }
+        };
+
         previewCard.Controls.Add(_canvas);
+        previewCard.Controls.Add(_optionsBar);
         previewCard.Controls.Add(lblTicketHdr);
         rightPane.Controls.Add(previewCard);
 
@@ -327,8 +343,10 @@ public sealed class PesajePreCreatePreviewDialog : Form
                 _horaSalida,
                 _observacion2Paso);
 
-            LastPreview = preview;
-            ApplyPreviewResult(preview);
+            LastPreview = preview.TicketPreview is not null
+                ? preview with { TicketPreview = preview.TicketPreview with { DisplayOptions = _displayOptions.Clone() } }
+                : preview;
+            ApplyPreviewResult(LastPreview);
         }
         catch (Exception ex)
         {

@@ -541,6 +541,92 @@ public sealed class WinFormsAuditTests
         });
     }
 
+    [Fact]
+    public void PreviewAndConfigDialogs_DefaultToPlacilla2AndExposeUniversalTicketCheckboxes()
+    {
+        RunInSta(() =>
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "GestionScrap_Chk_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            string dbPath = Path.Combine(tempDir, "chk.db");
+            string settingsPath = Path.Combine(tempDir, "settings.json");
+
+            try
+            {
+                using SqliteScrapRepository repo = new(dbPath);
+                repo.InitializeAsync().GetAwaiter().GetResult();
+                SecuritySessionService auth = new(repo);
+                auth.LoginAsync("barriagada", "Cambias0").GetAwaiter().GetResult();
+
+                AppSettingsStore store = new(settingsPath);
+                AppSettings settings = store.Load();
+                Assert.Equal(Planta.Santiago, settings.DefaultFirebirdPlanta);
+                Assert.Equal(Planta.Santiago, settings.FirebirdEndpoints[0].Planta);
+
+                ScrapApplicationService app = new(repo, auth, new FirebirdSyncService(), new ClosedXmlExcelExportService(),
+                    new MdbMigrationService(repo), null, new PdfTicketExportService(), settings, store);
+                EnterpriseApplicationService enterprise = new(repo, repo, auth, new ClosedXmlExcelExportService(),
+                    null, new FirebirdSyncService(), settings, app, store);
+
+                using ConfiguracionDbDialog cfgDlg = new(store, settings, app);
+                ComboBox? cfgPlanta = FindChild<ComboBox>(cfgDlg);
+                Assert.NotNull(cfgPlanta);
+                Assert.Equal(Planta.Santiago, UiHelpers.GetSelectedPlanta(cfgPlanta!));
+
+                Pesaje sample = new()
+                {
+                    Id = 1,
+                    Folio = 2740,
+                    Planta = Planta.Santiago,
+                    TipoPesaje = TipoPesaje.RecepcionCarga,
+                    Patente = "CH-HW-80",
+                    CodProducto = "5300000009",
+                    NomProducto = "SCRAP MIX SUPERMERCADO",
+                    PesoBruto = 30_440,
+                    PesoTara = 14_990,
+                    PesoNeto = 15_450
+                };
+
+                using TicketPesajePreviewDialog previewDlg = new(app, sample);
+                Assert.True(CountChildren<CheckBox>(previewDlg) >= 13);
+
+                using PesajePreCreatePreviewDialog preDlg = new(
+                    enterprise,
+                    new GestionScrap.Application.DTOs.PesajeRegistroRequestDto
+                    {
+                        Planta = Planta.Santiago,
+                        TipoPesaje = TipoPesaje.RecepcionCarga,
+                        Patente = "CH-HW-80",
+                        CodProducto = "5300000009",
+                        PesoBruto = 30_440,
+                        PesoTara = 14_990
+                    },
+                    FirebirdWriteOperation.CreateCompleted,
+                    autoRunProbeOnShown: false);
+                Assert.True(CountChildren<CheckBox>(preDlg) >= 13);
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                {
+                    try { Directory.Delete(tempDir, recursive: true); } catch { }
+                }
+            }
+        });
+    }
+
+    private static int CountChildren<T>(Control root) where T : Control
+    {
+        int count = 0;
+        foreach (Control c in root.Controls)
+        {
+            if (c is T) count++;
+            if (c.HasChildren) count += CountChildren<T>(c);
+        }
+
+        return count;
+    }
+
     private static T? FindChild<T>(Control root) where T : Control
     {
         foreach (Control c in root.Controls)

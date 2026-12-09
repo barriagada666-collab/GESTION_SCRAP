@@ -1,4 +1,5 @@
 using GestionScrap.Application.Services;
+using GestionScrap.Desktop.Controls;
 using GestionScrap.Desktop.Theme;
 using GestionScrap.Domain.Entities;
 using GestionScrap.Domain.Enums;
@@ -62,10 +63,8 @@ public sealed class ConfiguracionDbDialog : Form
         };
 
         Label lp = new() { Text = "Planta:", Font = AppTheme.FontBodyBold, Location = new Point(16, 34), AutoSize = true };
-        _cmbPlanta.DropDownStyle = ComboBoxStyle.DropDownList;
-        _cmbPlanta.Font = AppTheme.FontBody;
+        UiHelpers.PopulatePlantaCombo(_cmbPlanta, includeTalcahuano: true);
         _cmbPlanta.SetBounds(130, 30, 230, 28);
-        _cmbPlanta.Items.AddRange(["Placilla", "Santiago", "Talcahuano"]);
         _cmbPlanta.SelectedIndexChanged += (_, _) => LoadEndpointFields();
 
         Label lip = new() { Text = "IP Servidor:", Font = AppTheme.FontBodyBold, Location = new Point(16, 74), AutoSize = true };
@@ -134,16 +133,18 @@ public sealed class ConfiguracionDbDialog : Form
         Controls.Add(footer);
         AcceptButton = btnGuardar;
         CancelButton = btnCerrar;
-        _cmbPlanta.SelectedIndex = 0;
+        UiHelpers.SelectPlanta(_cmbPlanta, _settings.DefaultFirebirdPlanta);
+        LoadEndpointFields();
     }
 
     private FirebirdPlantaEndpoint GetSelectedEndpoint()
     {
-        Planta p = (Planta)(_cmbPlanta.SelectedIndex + 1);
+        Planta p = UiHelpers.GetSelectedPlanta(_cmbPlanta);
         FirebirdPlantaEndpoint? ep = _settings.FirebirdEndpoints.FirstOrDefault(e => e.Planta == p);
         if (ep is null)
         {
-            ep = new FirebirdPlantaEndpoint { Planta = p, Nombre = $"Firebird {p.ToShortTitle()}" };
+            ep = Infrastructure.Configuration.AppSettingsStore.CreateDefaultEndpoints().FirstOrDefault(e => e.Planta == p)
+                ?? new FirebirdPlantaEndpoint { Planta = p, Nombre = $"Firebird {p.ToShortTitle()}" };
             _settings.FirebirdEndpoints.Add(ep);
         }
 
@@ -164,6 +165,7 @@ public sealed class ConfiguracionDbDialog : Form
     private void SaveCurrentEndpoint()
     {
         FirebirdPlantaEndpoint ep = GetSelectedEndpoint();
+        _settings.DefaultFirebirdPlanta = ep.Planta;
         ep.ServidorIp = _txtIp.Text.Trim();
         ep.Puerto = (int)_numPort.Value;
         ep.RutaArchivo = _txtRuta.Text.Trim();

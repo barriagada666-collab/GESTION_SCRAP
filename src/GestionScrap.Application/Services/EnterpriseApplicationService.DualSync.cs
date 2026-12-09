@@ -154,9 +154,10 @@ public sealed partial class EnterpriseApplicationService
                 "Sincronización Firebird desactivada manualmente por el usuario para este registro (solo SQLite)."));
         }
 
+        TicketDisplayOptions activeOpts = GetTicketDisplayOptions();
         TicketPesajePdfModel ticketModel = _scrapApp is not null
-            ? await _scrapApp.BuildTicketPdfModelAsync(proposed, ct).ConfigureAwait(false)
-            : BuildFallbackTicketModel(proposed, ent, mat);
+            ? await _scrapApp.BuildTicketPdfModelAsync(proposed, activeOpts, ct).ConfigureAwait(false)
+            : BuildFallbackTicketModel(proposed, ent, mat, activeOpts);
 
         bool collision = !sqliteFolioFree || (fbDry?.FolioCollisionInFirebird ?? false);
         bool fbConnected = fbDry?.FirebirdReachable ?? false;
@@ -629,17 +630,29 @@ public sealed partial class EnterpriseApplicationService
         }, ct).ConfigureAwait(false);
     }
 
-    private static TicketPesajePdfModel BuildFallbackTicketModel(Pesaje pesaje, Cliente? cli, Producto? prod)
+    private static TicketPesajePdfModel BuildFallbackTicketModel(
+        Pesaje pesaje,
+        Cliente? cli,
+        Producto? prod,
+        TicketDisplayOptions? options = null)
     {
         string folioTexto = !string.IsNullOrWhiteSpace(pesaje.FolioCodigo)
             ? pesaje.FolioCodigo.Trim()
             : pesaje.Folio.ToString("D6", CultureInfo.InvariantCulture);
+        string plantaHeader = pesaje.Planta switch
+        {
+            Planta.Placilla => $"VIRGINIA BRAVO 655 · PLACILLA | RUT: {Domain.AppMetadata.CompanyRut}",
+            Planta.Santiago => $"VIRGINIA BRAVO 655 BOD. VICKY (PLACILLA 2) | RUT: {Domain.AppMetadata.CompanyRut}",
+            Planta.Talcahuano => $"PLANTA TALCAHUANO | RUT: {Domain.AppMetadata.CompanyRut}",
+            _ => $"PLANTA {pesaje.Planta.ToShortTitle().ToUpperInvariant()} | RUT: {Domain.AppMetadata.CompanyRut}"
+        };
         string clienteTexto = string.IsNullOrWhiteSpace(pesaje.RutCliente)
             ? (string.IsNullOrWhiteSpace(cli?.RazonSocial ?? pesaje.NomCliente) ? "Entidad no especificada" : (cli?.RazonSocial ?? pesaje.NomCliente))
             : $"{pesaje.RutCliente.Trim()} - {(cli?.RazonSocial ?? pesaje.NomCliente)}";
         string productoTexto = string.IsNullOrWhiteSpace(pesaje.CodProducto)
             ? pesaje.NomProducto
             : $"{pesaje.CodProducto.Trim()} - {(prod?.NombreVisible ?? pesaje.NomProducto)}";
+        string choferTexto = string.IsNullOrWhiteSpace(pesaje.Chofer) ? "-" : pesaje.Chofer.Trim();
         string emitido = DateTime.Now.ToString("dd-MM-yyyy HH:mm", CultureInfo.InvariantCulture);
 
         return new TicketPesajePdfModel(
@@ -648,14 +661,14 @@ public sealed partial class EnterpriseApplicationService
             folioTexto,
             pesaje.TipoPesajeDisplay.ToUpperInvariant(),
             Domain.AppMetadata.CompanyName.ToUpperInvariant(),
-            $"PLANTA {pesaje.Planta.ToShortTitle()} | CAMBIASO HNOS. S.A.C.",
+            plantaHeader,
             pesaje.EstadoDisplay,
             pesaje.Estado == EstadoPesaje.Anulado,
             pesaje.Estado == EstadoPesaje.PendienteSegundaMedicion,
             string.IsNullOrWhiteSpace(pesaje.Acoplado) ? pesaje.Patente : $"{pesaje.Patente} / {pesaje.Acoplado}",
             clienteTexto,
             productoTexto,
-            string.IsNullOrWhiteSpace(pesaje.Chofer) ? (string.IsNullOrWhiteSpace(pesaje.Transportista) ? "No registrado" : pesaje.Transportista) : pesaje.Chofer,
+            choferTexto,
             "-",
             string.IsNullOrWhiteSpace(pesaje.GuiaDespacho) ? "-" : pesaje.GuiaDespacho,
             pesaje.Planta.ToShortTitle(),
@@ -672,7 +685,8 @@ public sealed partial class EnterpriseApplicationService
             string.IsNullOrWhiteSpace(pesaje.Operador) ? "OPERADOR" : pesaje.Operador.ToUpperInvariant(),
             string.IsNullOrWhiteSpace(pesaje.Observacion) ? "Sin observaciones registradas." : pesaje.Observacion,
             emitido,
-            $"{Domain.AppMetadata.ProductName} {Domain.AppMetadata.ShortVersion} - N° Folio: {folioTexto} (Vista Previa)");
+            $"{Domain.AppMetadata.ProductName} {Domain.AppMetadata.ShortVersion} - N° Folio: {folioTexto} (Vista Previa)",
+            options?.Clone() ?? TicketDisplayOptions.CreateAllVisible());
     }
 
     private async Task<(

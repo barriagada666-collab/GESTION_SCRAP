@@ -10,6 +10,8 @@ public static class AppMetadata
 {
     private static readonly Assembly EntryOrDomainAssembly = Assembly.GetEntryAssembly() ?? typeof(AppMetadata).Assembly;
 
+    public const string CompanyRut = "91.438.000-6";
+
     public static string ProductName =>
         typeof(AppMetadata).Assembly.GetCustomAttribute<AssemblyProductAttribute>()?.Product ?? "Gestión de Scrap";
 
@@ -29,7 +31,7 @@ public static class AppMetadata
             }
 
             Version? asmVer = typeof(AppMetadata).Assembly.GetName().Version;
-            return asmVer is not null ? $"{asmVer.Major}.{asmVer.Minor}.{asmVer.Build}" : "6.4.0";
+            return asmVer is not null ? $"{asmVer.Major}.{asmVer.Minor}.{asmVer.Build}" : "6.5.0";
         }
     }
 

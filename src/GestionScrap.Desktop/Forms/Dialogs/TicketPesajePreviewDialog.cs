@@ -37,10 +37,12 @@ public sealed class TicketPesajePreviewDialog : Form
     private readonly DoubleBufferedDataGridView _dgvMatches = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = false };
     private readonly Label _lblMatchesHeader = new();
     private readonly TicketPdfPreviewCanvas _canvas = new();
+    private readonly TicketDisplayOptionsBar _optionsBar = new();
     private readonly Label _lblStatus = new();
 
     private Pesaje? _currentPesaje;
     private TicketPesajePdfModel? _currentModel;
+    private TicketDisplayOptions _displayOptions;
     private byte[] _currentPdfBytes = [];
     private bool _suppressSelection;
     private bool _suppressZoomEvent;
@@ -59,6 +61,7 @@ public sealed class TicketPesajePreviewDialog : Form
             ? initialPesaje.FolioDisplay
             : (initialFolioQuery?.Trim() ?? string.Empty);
         _initialPlanta = initialPesaje?.Planta ?? initialPlanta;
+        _displayOptions = _app.GetTicketDisplayOptions();
 
         Text = "Previsualizador PDF · Ticket de Pesaje Comercial";
         StartPosition = FormStartPosition.CenterParent;
@@ -177,7 +180,11 @@ public sealed class TicketPesajePreviewDialog : Form
                 RecalculateFitZoom();
             }
         };
+        _optionsBar.LoadFromOptions(_displayOptions);
+        _optionsBar.OptionsChanged += (_, _) => OnDisplayOptionsChanged();
+
         viewerHost.Controls.Add(_canvas);
+        viewerHost.Controls.Add(_optionsBar);
 
         UiHelpers.ConfigureSplitter(_split, 0.31, 220, 440);
         _split.Panel1.Controls.Add(leftCard);
@@ -334,7 +341,7 @@ public sealed class TicketPesajePreviewDialog : Form
         }
 
         _currentPesaje = pesaje;
-        _currentModel = await _app.BuildTicketPdfModelAsync(pesaje);
+        _currentModel = await _app.BuildTicketPdfModelAsync(pesaje, _displayOptions);
         if (IsDisposed)
         {
             return;
@@ -359,6 +366,22 @@ public sealed class TicketPesajePreviewDialog : Form
             ? $"Vista previa PDF activa · Folio {_currentModel.FolioTexto} · {pesaje.Planta.ToShortTitle()} · Documento PDF listo ({kb.ToString("N1", UiHelpers.EsCl)} KB)"
             : $"Vista previa de Ticket activa · Folio {_currentModel.FolioTexto} · {pesaje.Planta.ToShortTitle()}";
         UpdateActionState();
+    }
+
+    private void OnDisplayOptionsChanged()
+    {
+        _displayOptions = _optionsBar.BuildOptions();
+        _app.SaveTicketDisplayOptions(_displayOptions);
+        if (_currentModel is null)
+        {
+            return;
+        }
+
+        _currentModel = _currentModel with { DisplayOptions = _displayOptions.Clone() };
+        _currentPdfBytes = _app.HasPdfTicketExporter
+            ? _app.PdfTicketExporter.GenerateTicketPdfBytes(_currentModel)
+            : [];
+        _canvas.SetTicket(_currentModel, _zoomScale);
     }
 
     private void ToggleMatchesPanel()

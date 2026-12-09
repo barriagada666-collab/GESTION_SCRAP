@@ -144,8 +144,8 @@ public static class UiHelpers
         cmb.DropDownStyle = ComboBoxStyle.DropDownList;
         cmb.Font = AppTheme.FontBody;
         cmb.Items.Clear();
+        cmb.Items.Add(new PlantaComboItem(Planta.Santiago, "Santiago (placilla2)"));
         cmb.Items.Add(new PlantaComboItem(Planta.Placilla, "Placilla"));
-        cmb.Items.Add(new PlantaComboItem(Planta.Santiago, "Santiago"));
         if (includeTalcahuano)
         {
             cmb.Items.Add(new PlantaComboItem(Planta.Talcahuano, "Talcahuano"));
@@ -155,7 +155,7 @@ public static class UiHelpers
     }
 
     public static Planta GetSelectedPlanta(ComboBox cmb) =>
-        cmb.SelectedItem is PlantaComboItem item ? item.Planta : Planta.Placilla;
+        cmb.SelectedItem is PlantaComboItem item ? item.Planta : Planta.Santiago;
 
     public static void SelectPlanta(ComboBox cmb, Planta planta)
     {
