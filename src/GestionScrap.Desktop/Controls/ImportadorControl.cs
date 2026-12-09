@@ -182,7 +182,8 @@ public sealed class ImportadorControl : ScrapTabControlBase
 
         Panel topCardFb = UiHelpers.BuildAutoFilterCard(fbRow1, fbRow2);
 
-        Panel gridCardFb = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(10), BorderStyle = BorderStyle.FixedSingle };
+        Panel gridCardFb = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(10) };
+        AppTheme.StyleCorporateCard(gridCardFb, AppTheme.AccentBlue, null, AppTheme.CardBorder);
         _lblResumenExtract.Text = "Use 'Ver Diferencias' para comparar contra SQLite, 'Importar Incremental' para sumar cambios, o 'Limpiar e Importar' para reiniciar desde cero.";
         _lblResumenExtract.Font = AppTheme.FontSection;
         _lblResumenExtract.ForeColor = AppTheme.SidebarDark;
@@ -296,7 +297,8 @@ public sealed class ImportadorControl : ScrapTabControlBase
         };
         UiHelpers.ConfigureSplitter(mdbSplit, 0.68, 150, 88);
 
-        Panel mdbGridCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(10), BorderStyle = BorderStyle.FixedSingle };
+        Panel mdbGridCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(10) };
+        AppTheme.StyleCorporateCard(mdbGridCard, AppTheme.AccentBlue, null, AppTheme.CardBorder);
         _lblMdbResumenExtract.Text = "Seleccione un archivo .mdb/.accdb y use 'Ver Diferencias', 'Importar Incremental' o 'Limpiar e Importar' desde cero.";
         _lblMdbResumenExtract.Font = AppTheme.FontSection;
         _lblMdbResumenExtract.ForeColor = AppTheme.SidebarDark;
@@ -325,7 +327,8 @@ public sealed class ImportadorControl : ScrapTabControlBase
         mdbGridCard.Controls.Add(_lblMdbResumenExtract);
         mdbSplit.Panel1.Controls.Add(mdbGridCard);
 
-        Panel mdbLogCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Panel mdbLogCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8) };
+        AppTheme.StyleCorporateCard(mdbLogCard, AppTheme.HeaderDark, null, AppTheme.CardBorder);
         Label lblMdbLogTitle = new()
         {
             Text = "Bitácora de Extracción y Migración Access",
@@ -382,7 +385,8 @@ public sealed class ImportadorControl : ScrapTabControlBase
             _btnTicketHist);
         Panel histToolbar = UiHelpers.BuildAutoFilterCard(histFlow);
 
-        Panel histGridCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Panel histGridCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8) };
+        AppTheme.StyleCorporateCard(histGridCard, AppTheme.AccentBlue, null, AppTheme.CardBorder);
         _dgvHistory.Columns.AddRange(
         [
             UiHelpers.AddTextCol("Fecha / Hora", nameof(ImportacionHistorial.FechaHoraLocal), 95),

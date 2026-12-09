@@ -58,30 +58,57 @@ public sealed class EndpointsConfigDialog : Form
 
         Text = "Configurar Conexiones Firebird Remotas";
         Icon = AppTheme.LoadAppIcon();
-        Width = 820;
-        Height = 560;
-        MinimumSize = new Size(720, 480);
+        Width = 860;
+        Height = 590;
+        MinimumSize = new Size(760, 520);
         StartPosition = FormStartPosition.CenterParent;
         BackColor = AppTheme.CanvasLight;
+
+        foreach (TextBox tb in new[] { _txtNombre, _txtIp, _txtPath, _txtUser, _txtPass })
+        {
+            AppTheme.ApplyInputStyle(tb);
+        }
+
+        Panel header = new() { Dock = DockStyle.Top, Height = 48, BackColor = AppTheme.HeaderDark, Padding = new Padding(14, 0, 14, 2) };
+        header.Paint += (_, e) =>
+        {
+            using SolidBrush gold = new(AppTheme.AccentGold);
+            e.Graphics.FillRectangle(gold, 0, header.Height - 2, header.Width, 2);
+        };
+        header.Controls.Add(new Label
+        {
+            Dock = DockStyle.Fill,
+            Text = "CONEXIONES REMOTAS FIREBIRD (PROTEGIDAS CON CIFRADO DPAPI)",
+            Font = AppTheme.FontSection,
+            ForeColor = Color.White,
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false
+        });
 
         _cmbPlant.DataSource = Enum.GetValues<PlantKind>();
         _cmbSchema.DataSource = Enum.GetValues<FirebirdSchemaKind>();
 
-        SplitContainer split = new() { Dock = DockStyle.Fill, Orientation = Orientation.Vertical, SplitterWidth = 6 };
-        Panel left = new() { Dock = DockStyle.Fill, Padding = new Padding(12), BackColor = AppTheme.CanvasLight };
+        SplitContainer split = new() { Dock = DockStyle.Fill, Orientation = Orientation.Vertical, SplitterWidth = 7, Padding = new Padding(10), BackColor = AppTheme.CanvasLight };
+        Panel left = new() { Dock = DockStyle.Fill, Padding = new Padding(0, 0, 3, 0), BackColor = AppTheme.CanvasLight };
+        Panel listCard = new() { Dock = DockStyle.Fill, Padding = new Padding(6, 7, 6, 6), BackColor = Color.White };
+        AppTheme.StyleCorporateCard(listCard, AppTheme.AccentBlue, null, AppTheme.CardBorder);
+        _lstEndpoints.BorderStyle = BorderStyle.None;
+        listCard.Controls.Add(_lstEndpoints);
+
+        Button btnAdd = AppTheme.CreateButton("Agregar", IconKind.Plus, AppTheme.ButtonVariant.Primary, (_, _) => AddNewEndpoint(), "Agregar un servidor o archivo Firebird personalizado", _tip, 98, 30);
+        Button btnDefaults = AppTheme.CreateButton("Restaurar", IconKind.Refresh, AppTheme.ButtonVariant.Secondary, (_, _) => RestoreDefaults(), "Restaurar plantas predeterminadas Cambiaso", _tip, 102, 30);
         Panel leftBtns = new() { Dock = DockStyle.Bottom, Height = 42, Padding = new Padding(0, 6, 0, 0) };
-        Button btnAdd = AppTheme.CreateButton("Agregar", IconKind.Plus, AppTheme.ButtonVariant.Primary, (_, _) => AddNewEndpoint(), "Agregar un servidor o archivo Firebird personalizado", _tip, 95, 30);
-        Button btnDefaults = AppTheme.CreateButton("Restaurar", IconKind.Refresh, AppTheme.ButtonVariant.Secondary, (_, _) => RestoreDefaults(), "Restaurar plantas predeterminadas Cambiaso", _tip, 100, 30);
         FlowLayoutPanel leftFlow = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
         leftFlow.Controls.AddRange([btnAdd, btnDefaults]);
         leftBtns.Controls.Add(leftFlow);
-        left.Controls.Add(_lstEndpoints);
+        left.Controls.Add(listCard);
         left.Controls.Add(leftBtns);
         split.Panel1.Controls.Add(left);
 
         Panel right = new() { Dock = DockStyle.Fill, Padding = new Padding(14), BackColor = Color.White, AutoScroll = true };
+        AppTheme.StyleCorporateCard(right, AppTheme.AccentBlue, null, AppTheme.CardBorder);
         TableLayoutPanel tbl = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
-        tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140));
+        tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 148));
         tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         AddField(tbl, 0, "Nombre Mostrado:", _txtNombre);
@@ -93,33 +120,30 @@ public sealed class EndpointsConfigDialog : Form
         AddField(tbl, 6, "Usuario Firebird:", _txtUser);
         AddField(tbl, 7, "Contraseña:", _txtPass);
 
-        Button btnTest = AppTheme.CreateButton("Probar Conexión Firebird", IconKind.Play, AppTheme.ButtonVariant.Gold, (_, _) => _ = TestSelectedAsync(), "Verificar conectividad TCP, tablas y correlativo en vivo", _tip, 190, 32);
-        Button btnSetDefault = AppTheme.CreateButton("Fijar Predeterminada", IconKind.Check, AppTheme.ButtonVariant.Secondary, (_, _) => SetSelectedAsDefault(), "Establecer esta conexión como planta predeterminada al iniciar", _tip, 162, 32);
-        FlowLayoutPanel testBar = new() { Dock = DockStyle.Top, Height = 44, Padding = new Padding(0, 6, 0, 6), WrapContents = false };
-        testBar.Controls.AddRange([btnTest, btnSetDefault]);
+        Button btnTest = AppTheme.CreateButton("Probar Conexión Firebird", IconKind.Play, AppTheme.ButtonVariant.Gold, (_, _) => _ = TestSelectedAsync(), "Verificar conectividad TCP, tablas y correlativo en vivo", _tip, 194, 32);
+        Button btnSetDefault = AppTheme.CreateButton("Fijar Predeterminada", IconKind.Check, AppTheme.ButtonVariant.Secondary, (_, _) => SetSelectedAsDefault(), "Establecer esta conexión como planta predeterminada al iniciar", _tip, 166, 32);
+        Panel testBar = AppTheme.BuildAutoWrapToolbar(Color.FromArgb(248, 250, 252), AppTheme.CardBorder, null, new Padding(8, 6, 8, 6), btnTest, btnSetDefault);
 
         right.Controls.Add(_lblTestOutput);
         right.Controls.Add(testBar);
         right.Controls.Add(tbl);
         split.Panel2.Controls.Add(right);
 
-        Panel footer = new() { Dock = DockStyle.Bottom, Height = 54, BackColor = Color.White, Padding = new Padding(14, 10, 14, 10) };
-        FlowLayoutPanel fFlow = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
         Button btnSave = AppTheme.CreateButton("Guardar y Usar", IconKind.Save, AppTheme.ButtonVariant.Success, (_, _) =>
         {
             CommitCurrentFields();
             DialogResult = DialogResult.OK;
             Close();
-        }, "Guardar endpoints cifrados con DPAPI", _tip, 140, 34);
+        }, "Guardar endpoints cifrados con DPAPI", _tip, 144, 34);
         Button btnCancel = AppTheme.CreateButton("Cancelar", IconKind.Close, AppTheme.ButtonVariant.Secondary, (_, _) =>
         {
             DialogResult = DialogResult.Cancel;
             Close();
-        }, "Descartar cambios", _tip, 95, 34);
-        fFlow.Controls.AddRange([btnCancel, btnSave]);
-        footer.Controls.Add(fFlow);
+        }, "Descartar cambios", _tip, 96, 34);
+        Panel footer = AppTheme.CreateDialogFooter(btnCancel, btnSave);
 
         Controls.Add(split);
+        Controls.Add(header);
         Controls.Add(footer);
 
         _lstEndpoints.SelectedIndexChanged += (_, _) =>
@@ -137,7 +161,9 @@ public sealed class EndpointsConfigDialog : Form
             PerformLayout();
             if (split.Width > 540)
             {
-                split.SplitterDistance = 260;
+                split.Panel1MinSize = 240;
+                split.Panel2MinSize = 380;
+                split.SplitterDistance = 265;
             }
         };
     }

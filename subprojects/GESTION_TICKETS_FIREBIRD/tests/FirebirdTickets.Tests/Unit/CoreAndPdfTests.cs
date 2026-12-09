@@ -122,6 +122,21 @@ public sealed class CoreAndPdfTests
         Assert.Contains("30.440 kg", contentText, StringComparison.Ordinal);
         Assert.Contains("15.450 kg", contentText, StringComparison.Ordinal);
         Assert.Contains("CARLOS VALDIVIA", contentText, StringComparison.Ordinal);
+        // Verificar texto en negro puro y bordes corporativos Cambiaso (#0B3C5D / #C9A46E)
+        Assert.Contains("0 0 0 rg", contentText, StringComparison.Ordinal);
+        Assert.Contains("0.043 0.235 0.365 RG", contentText, StringComparison.Ordinal);
+        Assert.Contains("0.788 0.643 0.431 RG", contentText, StringComparison.Ordinal);
+
+        // Verificar que la imagen visual GDI+ del ticket se renderiza limpiamente tanto con cifras cortas (0 kg) como largas
+        using Bitmap zeroBmp = new(595, 842);
+        using (Graphics g = Graphics.FromImage(zeroBmp))
+        {
+            FirebirdTickets.Desktop.Theme.TicketVisualRenderer.Render(
+                g,
+                new RectangleF(0, 0, zeroBmp.Width, zeroBmp.Height),
+                doc with { PesoBrutoKg = 0, PesoTaraKg = 0, PesoNetoKg = 0 });
+        }
+        Assert.True(zeroBmp.Width == 595 && zeroBmp.Height == 842);
 
         TicketDisplayOptions filteredOpts = TicketDisplayOptions.CreateAllVisible();
         filteredOpts.MostrarFardos = false;

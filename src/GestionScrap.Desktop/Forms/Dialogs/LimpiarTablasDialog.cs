@@ -64,10 +64,10 @@ public sealed class LimpiarTablasDialog : Form
             Dock = DockStyle.Fill,
             Height = 96,
             BackColor = Color.FromArgb(254, 242, 242),
-            BorderStyle = BorderStyle.FixedSingle,
-            Padding = new Padding(12, 10, 12, 10),
+            Padding = new Padding(14, 10, 12, 10),
             Margin = new Padding(0, 0, 0, 10)
         };
+        AppTheme.StyleCorporateCard(warnBox, null, AppTheme.AccentRed, Color.FromArgb(252, 165, 165));
 
         string headline = string.IsNullOrWhiteSpace(importSummaryBanner)
             ? "ATENCIÓN: Esta acción eliminará datos en la base SQLite según el alcance seleccionado."

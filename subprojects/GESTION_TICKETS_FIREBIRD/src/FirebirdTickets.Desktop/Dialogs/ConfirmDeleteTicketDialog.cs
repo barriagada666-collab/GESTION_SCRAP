@@ -46,11 +46,15 @@ public sealed class ConfirmDeleteTicketDialog : Form
         };
         top.Controls.Add(lblTop);
 
-        Panel body = new() { Dock = DockStyle.Fill, Padding = new Padding(16) };
+        Panel body = new() { Dock = DockStyle.Fill, Padding = new Padding(14) };
+        AppTheme.ApplyInputStyle(_txtConfirmFolio);
+
+        Panel infoCard = new() { Dock = DockStyle.Top, Height = 122, BackColor = Color.White, Padding = new Padding(12, 10, 12, 8) };
+        AppTheme.StyleCorporateCard(infoCard, null, AppTheme.AccentRed, AppTheme.CardBorder);
+
         Label lblInfo = new()
         {
-            Dock = DockStyle.Top,
-            Height = 115,
+            Dock = DockStyle.Fill,
             Font = AppTheme.FontBody,
             ForeColor = AppTheme.TextPrimary,
             Text =
@@ -60,11 +64,13 @@ public sealed class ConfirmDeleteTicketDialog : Form
                 $"Cliente     : {ticket.ClienteResumen}\r\n" +
                 $"Pesos (kg)  : Bruto {ticket.PesoBrutoKg:N0} · Tara {ticket.PesoTaraKg:N0} · Neto {ticket.PesoNetoKg:N0}"
         };
+        infoCard.Controls.Add(lblInfo);
 
         Label lblPrompt = new()
         {
             Dock = DockStyle.Top,
-            Height = 26,
+            Height = 32,
+            Padding = new Padding(0, 8, 0, 0),
             Text = $"Para confirmar el DELETE definitivo en Firebird, escriba exactamente el Folio ({_folio}):",
             Font = AppTheme.FontSmallBold,
             ForeColor = AppTheme.TextPrimary
@@ -80,10 +86,8 @@ public sealed class ConfirmDeleteTicketDialog : Form
         body.Controls.Add(chkPanel);
         body.Controls.Add(confirmRow);
         body.Controls.Add(lblPrompt);
-        body.Controls.Add(lblInfo);
+        body.Controls.Add(infoCard);
 
-        Panel footer = new() { Dock = DockStyle.Bottom, Height = 54, BackColor = Color.White, Padding = new Padding(14, 10, 14, 10) };
-        FlowLayoutPanel flow = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
         _btnDelete = AppTheme.CreateButton("Eliminar Definitivamente", IconKind.Trash, AppTheme.ButtonVariant.Danger, (_, _) =>
         {
             DialogResult = DialogResult.OK;
@@ -97,8 +101,7 @@ public sealed class ConfirmDeleteTicketDialog : Form
             Close();
         }, "Cancelar eliminación", _tip, 95, 34);
 
-        flow.Controls.AddRange([btnCancel, _btnDelete]);
-        footer.Controls.Add(flow);
+        Panel footer = AppTheme.CreateDialogFooter(btnCancel, _btnDelete);
 
         _txtConfirmFolio.TextChanged += (_, _) =>
         {

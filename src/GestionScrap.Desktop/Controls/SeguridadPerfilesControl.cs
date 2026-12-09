@@ -87,7 +87,8 @@ public sealed class SeguridadPerfilesControl : ScrapTabControlBase
         usersSplit.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 54F));
         usersSplit.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46F));
 
-        Panel pnlUGrid = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(10), Margin = new Padding(4), BorderStyle = BorderStyle.FixedSingle };
+        Panel pnlUGrid = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(10), Margin = new Padding(4) };
+        AppTheme.StyleCorporateCard(pnlUGrid, AppTheme.SidebarDark, null, AppTheme.CardBorder);
         Label lblUG = new() { Text = "Cuentas Registradas (clic para editar o asignar perfil)", Font = AppTheme.FontSection, ForeColor = AppTheme.SidebarDark, Dock = DockStyle.Top, Height = 28 };
         _dgvUsers.Columns.AddRange(
         [
@@ -123,7 +124,8 @@ public sealed class SeguridadPerfilesControl : ScrapTabControlBase
         pnlUGrid.Controls.Add(_dgvUsers);
         pnlUGrid.Controls.Add(lblUG);
 
-        Panel pnlUEd = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(12), Margin = new Padding(4), BorderStyle = BorderStyle.FixedSingle, AutoScroll = true };
+        Panel pnlUEd = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(12), Margin = new Padding(4), AutoScroll = true };
+        AppTheme.StyleCorporateCard(pnlUEd, AppTheme.AccentBlue, null, AppTheme.CardBorder);
         AppTheme.ApplyInputStyle(_txtUsername);
         AppTheme.ApplyInputStyle(_txtNombre);
         AppTheme.ApplyInputStyle(_txtPass);
@@ -221,7 +223,8 @@ public sealed class SeguridadPerfilesControl : ScrapTabControlBase
         perfSplit.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52F));
         perfSplit.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48F));
 
-        Panel pnlPGrid = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(10), Margin = new Padding(4), BorderStyle = BorderStyle.FixedSingle };
+        Panel pnlPGrid = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(10), Margin = new Padding(4) };
+        AppTheme.StyleCorporateCard(pnlPGrid, AppTheme.AccentBlue, null, AppTheme.CardBorder);
         Label lblPG = new() { Text = "Perfiles de Acceso Configurables (clic para editar permisos)", Font = AppTheme.FontSection, ForeColor = AppTheme.AccentBlue, Dock = DockStyle.Top, Height = 28 };
         _dgvPerfiles.Columns.AddRange(
         [
@@ -255,7 +258,8 @@ public sealed class SeguridadPerfilesControl : ScrapTabControlBase
         pnlPGrid.Controls.Add(_dgvPerfiles);
         pnlPGrid.Controls.Add(lblPG);
 
-        Panel pnlPEd = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(12), Margin = new Padding(4), BorderStyle = BorderStyle.FixedSingle, AutoScroll = true };
+        Panel pnlPEd = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(12), Margin = new Padding(4), AutoScroll = true };
+        AppTheme.StyleCorporateCard(pnlPEd, AppTheme.SidebarDark, null, AppTheme.CardBorder);
         AppTheme.ApplyInputStyle(_txtPerfilNombre);
         AppTheme.ApplyInputStyle(_txtPerfilDesc);
         foreach (PermisoSistema p in Enum.GetValues<PermisoSistema>())
@@ -377,7 +381,8 @@ public sealed class SeguridadPerfilesControl : ScrapTabControlBase
             _btnTicketAudit);
         Panel auditTop = UiHelpers.BuildAutoFilterCard(aFlow);
 
-        Panel auditGridCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(10), BorderStyle = BorderStyle.FixedSingle };
+        Panel auditGridCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(10) };
+        AppTheme.StyleCorporateCard(auditGridCard, AppTheme.AccentBlue, null, AppTheme.CardBorder);
         _dgvAudit.Columns.AddRange(
         [
             UiHelpers.AddNumberCol("ID", nameof(AuditLogEntry.Id), "N0", 40),
@@ -424,7 +429,12 @@ public sealed class SeguridadPerfilesControl : ScrapTabControlBase
             BackColor = AppTheme.CardSurface,
             Padding = new Padding(12, 10, 12, 10),
             Margin = new Padding(0, 8, 0, 0),
-            BorderStyle = BorderStyle.FixedSingle
+            BorderStyle = BorderStyle.None
+        };
+        maintCard.Paint += (_, e) =>
+        {
+            using Pen p = new(AppTheme.CardBorder, 1f);
+            e.Graphics.DrawRectangle(p, 0, 0, Math.Max(1, maintCard.Width - 1), Math.Max(1, maintCard.Height - 1));
         };
         maintCard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         maintCard.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));

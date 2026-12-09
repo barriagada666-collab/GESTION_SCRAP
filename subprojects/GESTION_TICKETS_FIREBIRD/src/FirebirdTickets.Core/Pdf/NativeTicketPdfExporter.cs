@@ -129,7 +129,7 @@ public static class NativeTicketPdfExporter
         {
             const double rowH = 29.0;
             double tblH = (tableRows.Count * rowH) + 12.0;
-            g.StrokeRoundRect(Margin, curY, ContentWidth, tblH, 4.0, slateBorder, 0.8);
+            g.StrokeRoundRect(Margin, curY, ContentWidth, tblH, 4.0, "#0E608A", 1.0);
             const double lblW = 160.0;
             double singleValW = ContentWidth - lblW - 26.0;
             double halfW = ContentWidth / 2.0;
@@ -146,10 +146,10 @@ public static class NativeTicketPdfExporter
                     double midX = Margin + halfW;
                     g.DrawLine(midX, ry + 4.0, midX, ry + rowH - 4.0, slateBorder, 0.7);
                     g.DrawText(row.Lbl1, Margin + 14.0, ry + 18.5, 8.3, true, textMuted);
-                    g.DrawText(FitText(row.Val1, 9.5, true, halfW - 148.0), Margin + 140.0, ry + 18.5, 9.5, true, textDark);
+                    g.DrawText(FitText(row.Val1, 9.5, true, halfW - 160.0), Margin + 150.0, ry + 18.5, 9.5, true, textDark);
 
                     g.DrawText(row.Lbl2, midX + 14.0, ry + 18.5, 8.3, true, textMuted);
-                    g.DrawText(FitText(row.Val2, 9.5, true, halfW - 142.0), midX + 132.0, ry + 18.5, 9.5, true, textDark);
+                    g.DrawText(FitText(row.Val2, 9.5, true, halfW - 150.0), midX + 140.0, ry + 18.5, 9.5, true, textDark);
                 }
                 else
                 {
@@ -161,42 +161,68 @@ public static class NativeTicketPdfExporter
             curY += tblH + 12.0;
         }
 
-        // 4. Bloque de Pesos EN COLUMNA (solo borde negro, fondo blanco, textos y kg en negro, centrados y cercanos)
+        // 4. Bloque de Pesos EN COLUMNA (bordes ajustados dinámicamente al texto/números con marco corporativo Cambiaso, textos/cifras en negro)
         if (opt.MostrarPesosColumna)
         {
-            const double brutoRowH = 36.0;
-            const double taraRowH = 36.0;
+            const double topPad = 5.0;
+            const double brutoRowH = 35.0;
+            const double taraRowH = 35.0;
             const double netoRowH = 54.0;
-            const double heroH = 6.0 + brutoRowH + taraRowH + netoRowH;
-
-            g.FillRoundRect(Margin, curY, ContentWidth, heroH, 5.0, "#FFFFFF");
-            g.StrokeRoundRect(Margin, curY, ContentWidth, heroH, 5.0, "#000000", 1.2);
+            const double heroH = topPad + brutoRowH + taraRowH + netoRowH + 2.0;
 
             string unitLower = t.UnidadMedida.Equals("TON", StringComparison.OrdinalIgnoreCase) ? "ton" : "kg";
+            string brutoLabel = t.EsEnTransito ? "1ª MEDICIÓN" : "PESO BRUTO";
+            string taraLabel = "PESO TARA";
+            string netoLabel = t.EsAnulado ? "NETO (ANULADO)" : "PESO NETO";
+
             string brutoVal = $"{t.PesoBrutoKg.ToString("N0", EsCl)} {unitLower}";
             string taraVal = t.EsEnTransito && t.PesoTaraKg == 0 ? "Pendiente" : $"{t.PesoTaraKg.ToString("N0", EsCl)} {unitLower}";
             string netoVal = t.EsEnTransito ? "Pendiente 2ª" : $"{t.PesoNetoKg.ToString("N0", EsCl)} {unitLower}";
 
-            double centerX = Margin + (ContentWidth / 2.0);
-            double lblX = centerX - 110.0;
-            double valRightX = centerX + 110.0;
+            double taraFontPt = t.EsEnTransito && t.PesoTaraKg == 0 ? 15.0 : 17.5;
+            double netoFontPt = t.EsEnTransito ? 18.0 : 24.5;
 
-            double yBruto = curY + 3.0;
-            g.DrawText("PESO BRUTO", lblX, yBruto + 22.0, 10.8, true, "#000000");
+            double maxLblW = Math.Max(
+                PdfCanvas.MeasureTextWidth(brutoLabel, 10.8, true),
+                Math.Max(
+                    PdfCanvas.MeasureTextWidth(taraLabel, 10.8, true),
+                    PdfCanvas.MeasureTextWidth(netoLabel, 12.5, true)));
+            double maxValW = Math.Max(
+                PdfCanvas.MeasureTextWidth(brutoVal, 17.5, true),
+                Math.Max(
+                    PdfCanvas.MeasureTextWidth(taraVal, taraFontPt, true),
+                    PdfCanvas.MeasureTextWidth(netoVal, netoFontPt, true)));
+
+            const double pairGap = 16.0;
+            const double innerPadX = 16.0;
+            const double outerInsetX = 6.0;
+            double pairW = Math.Ceiling(maxLblW) + pairGap + Math.Ceiling(maxValW);
+            double boxW = Math.Clamp(pairW + (innerPadX + outerInsetX) * 2.0, 214.0, ContentWidth);
+            double boxX = Margin + (ContentWidth - boxW) / 2.0;
+            double spanOffset = (boxW - pairW) / 2.0;
+            double lblX = boxX + spanOffset;
+            double valRightX = lblX + pairW;
+
+            g.FillRoundRect(boxX, curY, boxW, heroH, 6.0, "#FFFFFF");
+            g.StrokeRoundRect(boxX, curY, boxW, heroH, 6.0, petrolDark, 1.5);
+            g.DrawLine(boxX + 8.0, curY + 2.5, boxX + boxW - 8.0, curY + 2.5, goldAccent, 1.3);
+
+            double yBruto = curY + topPad;
+            g.DrawText(brutoLabel, lblX, yBruto + 22.0, 10.8, true, "#000000");
             g.DrawRightText(brutoVal, valRightX, yBruto + 23.5, 17.5, true, "#000000");
-            g.DrawLine(Margin + 12.0, yBruto + brutoRowH, Margin + ContentWidth - 12.0, yBruto + brutoRowH, "#000000", 0.7);
+            g.DrawLine(boxX + 12.0, yBruto + brutoRowH, boxX + boxW - 12.0, yBruto + brutoRowH, slateBorder, 0.85);
 
             double yTara = yBruto + brutoRowH;
-            g.DrawText("PESO TARA", lblX, yTara + 22.0, 10.8, true, "#000000");
-            g.DrawRightText(taraVal, valRightX, yTara + 23.5, t.EsEnTransito && t.PesoTaraKg == 0 ? 15.0 : 17.5, true, "#000000");
+            g.DrawText(taraLabel, lblX, yTara + 22.0, 10.8, true, "#000000");
+            g.DrawRightText(taraVal, valRightX, yTara + 23.5, taraFontPt, true, "#000000");
 
             double yNeto = yTara + taraRowH;
-            g.DrawLine(Margin, yNeto, Margin + ContentWidth, yNeto, "#000000", 1.5);
-            g.StrokeRoundRect(Margin + 5.0, yNeto + 4.0, ContentWidth - 10.0, netoRowH - 8.0, 3.0, "#000000", 1.4);
+            g.DrawLine(boxX + 2.0, yNeto, boxX + boxW - 2.0, yNeto, petrolDark, 1.2);
+            g.StrokeRoundRect(boxX + 5.0, yNeto + 4.0, boxW - 10.0, netoRowH - 6.0, 4.0, petrolDark, 1.4);
+            g.StrokeRoundRect(boxX + 7.0, yNeto + 6.0, boxW - 14.0, netoRowH - 10.0, 3.0, goldAccent, 0.9);
 
-            string netoLabel = t.EsAnulado ? "NETO (ANULADO)" : "PESO NETO";
             g.DrawText(netoLabel, lblX, yNeto + 31.5, 12.5, true, "#000000");
-            g.DrawRightText(netoVal, valRightX, yNeto + 35.0, t.EsEnTransito ? 18.0 : 24.5, true, "#000000");
+            g.DrawRightText(netoVal, valRightX, yNeto + 35.0, netoFontPt, true, "#000000");
 
             curY += heroH + 12.0;
         }
@@ -211,7 +237,7 @@ public static class NativeTicketPdfExporter
             double boxH = timingH + obsH + 12.0;
 
             g.FillRoundRect(Margin, curY, ContentWidth, boxH, 4.0, cardLight);
-            g.StrokeRoundRect(Margin, curY, ContentWidth, boxH, 4.0, slateBorder, 0.8);
+            g.StrokeRoundRect(Margin, curY, ContentWidth, boxH, 4.0, "#0E608A", 1.0);
 
             if (showTiming)
             {

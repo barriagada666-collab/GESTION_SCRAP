@@ -276,9 +276,11 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         SplitContainer split = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6 };
         UiHelpers.ConfigureSplitter(split, 0.68, 160, 110);
 
-        Panel topCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Panel topCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8) };
+        AppTheme.StyleCorporateCard(topCard, AppTheme.AccentBlue, null, AppTheme.CardBorder);
         topCard.Controls.Add(_dgvPesajes);
-        Panel botCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Panel botCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8) };
+        AppTheme.StyleCorporateCard(botCard, AppTheme.AccentCyan, null, AppTheme.CardBorder);
         Label lblHist = new() { Text = "Historial Inmutable de Cambios / Autorizaciones del Pesaje Seleccionado", Font = AppTheme.FontSmallBold, ForeColor = AppTheme.AccentBlue, Dock = DockStyle.Top, Height = 22 };
         botCard.Controls.Add(_dgvPesHistorial);
         botCard.Controls.Add(lblHist);
@@ -389,10 +391,12 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         SplitContainer split = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6 };
         UiHelpers.ConfigureSplitter(split, 0.56, 150, 140);
 
-        Panel topCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Panel topCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8) };
+        AppTheme.StyleCorporateCard(topCard, AppTheme.AccentBlue, null, AppTheme.CardBorder);
         topCard.Controls.Add(_dgvOperaciones);
 
-        Panel botCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Panel botCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8) };
+        AppTheme.StyleCorporateCard(botCard, AppTheme.AccentCyan, null, AppTheme.CardBorder);
         _lblOpTrazabilidad.Text = "Trazabilidad Punta a Punta: Seleccione una operación para ver pesajes y movimientos de inventario asociados.";
         _lblOpTrazabilidad.Font = AppTheme.FontSmallBold;
         _lblOpTrazabilidad.ForeColor = AppTheme.AccentBlue;
@@ -488,12 +492,14 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         SplitContainer split = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6 };
         UiHelpers.ConfigureSplitter(split, 0.45, 140, 150);
 
-        Panel topCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Panel topCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8) };
+        AppTheme.StyleCorporateCard(topCard, AppTheme.SidebarDark, null, AppTheme.CardBorder);
         Label lblStock = new() { Text = "Existencias Derivadas Exclusivamente de Movimientos Confirmados (sin edición directa de stock)", Font = AppTheme.FontSmallBold, ForeColor = AppTheme.SidebarDark, Dock = DockStyle.Top, Height = 22 };
         topCard.Controls.Add(_dgvStock);
         topCard.Controls.Add(lblStock);
 
-        Panel botCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Panel botCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8) };
+        AppTheme.StyleCorporateCard(botCard, AppTheme.AccentCyan, null, AppTheme.CardBorder);
         Label lblMovs = new() { Text = "Libro Mayor de Movimientos Inmutables de Inventario (Entradas, Salidas, Ajustes y Reversos)", Font = AppTheme.FontSmallBold, ForeColor = AppTheme.AccentBlue, Dock = DockStyle.Top, Height = 22 };
         botCard.Controls.Add(_dgvMovimientos);
         botCard.Controls.Add(lblMovs);
@@ -529,7 +535,8 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         _menus.Add(menu);
         UiHelpers.AttachGridContextMenu(_dgvTipos, menu);
 
-        Panel card = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Panel card = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8) };
+        AppTheme.StyleCorporateCard(card, AppTheme.AccentBlue, null, AppTheme.CardBorder);
         card.Controls.Add(_dgvTipos);
         tp.Controls.Add(card);
         tp.Controls.Add(bar);

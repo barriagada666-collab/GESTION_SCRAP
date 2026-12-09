@@ -136,9 +136,9 @@ public sealed class TicketPesajePreviewDialog : Form
         {
             Dock = DockStyle.Fill,
             BackColor = AppTheme.CardSurface,
-            Padding = new Padding(6),
-            BorderStyle = BorderStyle.FixedSingle
+            Padding = new Padding(6)
         };
+        AppTheme.StyleCorporateCard(leftCard, AppTheme.AccentBlue, null, AppTheme.CardBorder);
         _lblMatchesHeader.Text = "Coincidencias de Folio";
         _lblMatchesHeader.Font = AppTheme.FontSmallBold;
         _lblMatchesHeader.ForeColor = AppTheme.SidebarDark;

@@ -124,12 +124,12 @@ public sealed class MainForm : Form
         _workspace.Endpoints = _endpoints;
         _activeEndpoint = ResolveDefaultEndpoint(_workspace, _endpoints);
 
-        string ver = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.2.0";
+        string ver = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.4.0";
         Text = $"Tickets de Pesaje Firebird (Directo) · v{ver} — Conexión Remota CRUD";
         Icon = AppTheme.LoadAppIcon();
         Width = 1440;
         Height = 880;
-        MinimumSize = new Size(1060, 680);
+        MinimumSize = new Size(1120, 680);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = AppTheme.CanvasLight;
         KeyPreview = true;
@@ -164,11 +164,11 @@ public sealed class MainForm : Form
         Load += (_, _) =>
         {
             PerformLayout();
-            if (mainSplit.Width > 900)
+            if (mainSplit.Width > 940)
             {
-                mainSplit.Panel1MinSize = 440;
-                mainSplit.Panel2MinSize = 440;
-                mainSplit.SplitterDistance = (int)(mainSplit.Width * 0.56);
+                mainSplit.Panel1MinSize = 460;
+                mainSplit.Panel2MinSize = 510;
+                mainSplit.SplitterDistance = (int)(mainSplit.Width * 0.52);
             }
         };
 
@@ -178,41 +178,64 @@ public sealed class MainForm : Form
 
     private Panel BuildTopHeader()
     {
-        Panel header = new() { Dock = DockStyle.Top, Height = 64, BackColor = AppTheme.HeaderDark, Padding = new Padding(12, 8, 12, 8) };
+        Panel header = new() { Dock = DockStyle.Top, Height = 96, BackColor = AppTheme.HeaderDark };
         header.Paint += (_, e) =>
         {
             using SolidBrush gold = new(AppTheme.AccentGold);
-            e.Graphics.FillRectangle(gold, 0, header.Height - 3, header.Width, 3);
+            e.Graphics.FillRectangle(gold, 0, header.Height - 2, header.Width, 2);
         };
 
+        Panel topRow = new() { Dock = DockStyle.Top, Height = 54, BackColor = AppTheme.HeaderDark, Padding = new Padding(12, 6, 12, 4) };
         PictureBox picLogo = new()
         {
-            Size = new Size(42, 42),
+            Size = new Size(40, 40),
             SizeMode = PictureBoxSizeMode.Zoom,
             Image = AppTheme.LoadAppLogo(),
             Dock = DockStyle.Left,
             Margin = new Padding(0, 0, 10, 0)
         };
 
-        Panel titlePanel = new() { Dock = DockStyle.Left, Width = 330, Padding = new Padding(10, 0, 8, 0) };
-        Label lblTitle = new() { Text = "TICKETS DE PESAJE FIREBIRD DIRECTO", Font = AppTheme.FontHeader, ForeColor = Color.White, Dock = DockStyle.Top, Height = 24 };
-        Label lblSub = new() { Text = "CRUD directo en BD Remota · Clonación por Folio Modelo · PDF", Font = AppTheme.FontSmall, ForeColor = AppTheme.AccentGold, Dock = DockStyle.Top, Height = 18 };
+        Panel titlePanel = new() { Dock = DockStyle.Fill, Padding = new Padding(10, 1, 8, 0) };
+        Label lblTitle = new() { Text = "TICKETS DE PESAJE FIREBIRD DIRECTO", Font = AppTheme.FontHeader, ForeColor = Color.White, Dock = DockStyle.Top, Height = 23, AutoEllipsis = true, UseMnemonic = false };
+        Label lblSub = new() { Text = "CRUD directo en BD Remota · Clonación por Folio Modelo · Visor PDF", Font = AppTheme.FontSmall, ForeColor = AppTheme.AccentGold, Dock = DockStyle.Top, Height = 17, AutoEllipsis = true, UseMnemonic = false };
         titlePanel.Controls.Add(lblSub);
         titlePanel.Controls.Add(lblTitle);
 
-        FlowLayoutPanel rightFlow = new()
+        Button btnClientesTop = AppTheme.CreateButton("Clientes CRUD", IconKind.Users, AppTheme.ButtonVariant.Primary, (_, _) => _ = ExecuteUiSafeAsync(OpenClientesCrudAsync), "Abrir maestro CRUD de Clientes directo en Firebird (Crear / Editar / Eliminar)", _tip, 124, 32);
+        Button btnConfigBds = AppTheme.CreateButton("Config. BDs", IconKind.Settings, AppTheme.ButtonVariant.GhostDark, (_, _) => OpenEndpointsConfig(), "Configurar servidores Firebird remotos", _tip, 110, 32);
+        _cmbEndpoint.Width = 225;
+        _cmbEndpoint.Margin = new Padding(4, 5, 6, 2);
+        Label lblPlanta = new() { Text = "Planta BD:", ForeColor = Color.FromArgb(203, 213, 225), Font = AppTheme.FontSmallBold, AutoSize = true, Margin = new Padding(4, 9, 4, 0), UseMnemonic = false };
+
+        FlowLayoutPanel connFlow = new()
         {
-            Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.RightToLeft,
+            Dock = DockStyle.Right,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.LeftToRight,
             WrapContents = false,
-            Padding = new Padding(0, 4, 0, 0)
+            Padding = new Padding(0, 4, 0, 0),
+            Margin = Padding.Empty
+        };
+        connFlow.Controls.AddRange([lblPlanta, _cmbEndpoint, btnConfigBds, btnClientesTop]);
+
+        topRow.Controls.Add(titlePanel);
+        topRow.Controls.Add(picLogo);
+        topRow.Controls.Add(connFlow);
+
+        Panel actionRow = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(14, 52, 82), Padding = new Padding(12, 4, 12, 6) };
+        actionRow.Paint += (_, e) =>
+        {
+            using Pen sep = new(Color.FromArgb(30, 80, 115), 1f);
+            e.Graphics.DrawLine(sep, 0, 0, actionRow.Width, 0);
         };
 
-        Button btnNewBlank = AppTheme.CreateButton("Nuevo en Blanco", IconKind.Plus, AppTheme.ButtonVariant.Gold, (_, _) => StartNewBlankTicket(), "Crear ticket nuevo desde cero en Firebird (Ctrl+N)", _tip, 130, 32);
-        Button btnLookupFolio = AppTheme.CreateButton("Buscar Folio", IconKind.Search, AppTheme.ButtonVariant.Primary, (_, _) => _ = ExecuteUiSafeAsync(() => LoadQuickFolioAsync(asModelClone: false)), "Cargar ticket exacto por Folio y editarlo / ver PDF", _tip, 112, 32);
-        Button btnCloneFolio = AppTheme.CreateButton("Clonar Folio Modelo", IconKind.Clone, AppTheme.ButtonVariant.Success, (_, _) => _ = ExecuteUiSafeAsync(() => LoadQuickFolioAsync(asModelClone: true)), "Tomar este Folio como modelo para crear un nuevo ticket con siguiente correlativo", _tip, 152, 32);
+        Button btnNewBlank = AppTheme.CreateButton("Nuevo en Blanco", IconKind.Plus, AppTheme.ButtonVariant.Gold, (_, _) => StartNewBlankTicket(), "Crear ticket nuevo desde cero en Firebird (Ctrl+N)", _tip, 134, 30);
+        Button btnLookupFolio = AppTheme.CreateButton("Buscar Folio", IconKind.Search, AppTheme.ButtonVariant.Primary, (_, _) => _ = ExecuteUiSafeAsync(() => LoadQuickFolioAsync(asModelClone: false)), "Cargar ticket exacto por Folio y editarlo / ver PDF", _tip, 116, 30);
+        Button btnCloneFolio = AppTheme.CreateButton("Clonar Folio Modelo", IconKind.Clone, AppTheme.ButtonVariant.Success, (_, _) => _ = ExecuteUiSafeAsync(() => LoadQuickFolioAsync(asModelClone: true)), "Tomar este Folio como modelo para crear un nuevo ticket con siguiente correlativo", _tip, 156, 30);
 
-        _txtQuickFolio.Margin = new Padding(4, 5, 6, 2);
+        AppTheme.ApplyInputStyle(_txtQuickFolio);
+        _txtQuickFolio.Margin = new Padding(4, 3, 6, 2);
         _txtQuickFolio.KeyDown += (_, e) =>
         {
             if (e.KeyCode == Keys.Enter)
@@ -222,22 +245,26 @@ public sealed class MainForm : Form
             }
         };
 
-        Label lblFolioQuick = new() { Text = "Folio:", ForeColor = Color.FromArgb(203, 213, 225), Font = AppTheme.FontSmallBold, AutoSize = true, Margin = new Padding(10, 9, 2, 0) };
-        Button btnConfigBds = AppTheme.CreateButton("Config. BDs", IconKind.Settings, AppTheme.ButtonVariant.GhostDark, (_, _) => OpenEndpointsConfig(), "Configurar servidores Firebird remotos", _tip, 108, 32);
-        _cmbEndpoint.Margin = new Padding(4, 5, 6, 2);
-        Label lblPlanta = new() { Text = "Planta BD:", ForeColor = Color.FromArgb(203, 213, 225), Font = AppTheme.FontSmallBold, AutoSize = true, Margin = new Padding(4, 9, 2, 0) };
+        Label lblFolioQuick = new() { Text = "Folio:", ForeColor = Color.FromArgb(203, 213, 225), Font = AppTheme.FontSmallBold, AutoSize = true, Margin = new Padding(0, 7, 4, 0), UseMnemonic = false };
+        FlowLayoutPanel actionFlow = new()
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+        actionFlow.Controls.AddRange([lblFolioQuick, _txtQuickFolio, btnLookupFolio, btnCloneFolio, btnNewBlank]);
+        actionRow.Controls.Add(actionFlow);
 
-        rightFlow.Controls.AddRange([btnNewBlank, btnLookupFolio, btnCloneFolio, _txtQuickFolio, lblFolioQuick, btnConfigBds, _cmbEndpoint, lblPlanta]);
-
-        header.Controls.Add(rightFlow);
-        header.Controls.Add(titlePanel);
-        header.Controls.Add(picLogo);
+        header.Controls.Add(actionRow);
+        header.Controls.Add(topRow);
         return header;
     }
 
     private Panel BuildKpiStrip()
     {
-        Panel strip = new() { Dock = DockStyle.Top, Height = 116, BackColor = AppTheme.CanvasLight, Padding = new Padding(10, 6, 10, 4) };
+        Panel strip = new() { Dock = DockStyle.Top, Height = 118, BackColor = AppTheme.CanvasLight, Padding = new Padding(10, 6, 10, 4) };
         TableLayoutPanel cards = new() { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 2 };
         for (int i = 0; i < 4; i++)
         {
@@ -263,12 +290,7 @@ public sealed class MainForm : Form
     private static Panel CreateKpiCard(string title, Label valueLabel, Color accent)
     {
         Panel card = new() { Name = "KpiCardPanel", Dock = DockStyle.Fill, BackColor = Color.White, Margin = new Padding(0, 0, 6, 4), Padding = new Padding(10, 4, 10, 4) };
-        card.Paint += (_, e) =>
-        {
-            ControlPaint.DrawBorder(e.Graphics, card.ClientRectangle, AppTheme.CardBorder, ButtonBorderStyle.Solid);
-            using SolidBrush b = new(accent);
-            e.Graphics.FillRectangle(b, 0, 0, 4, card.Height);
-        };
+        AppTheme.StyleCorporateCard(card, topAccentColor: null, leftAccentColor: accent, borderColor: AppTheme.CardBorder);
 
         Label lblTitle = new()
         {
@@ -310,18 +332,9 @@ public sealed class MainForm : Form
     {
         host.Padding = new Padding(10, 2, 4, 8);
 
-        // Filter bar
-        FlowLayoutPanel filterBar = new()
-        {
-            Dock = DockStyle.Top,
-            Height = 40,
-            BackColor = Color.White,
-            Padding = new Padding(8, 4, 8, 4),
-            WrapContents = false
-        };
-        filterBar.Paint += (_, e) => ControlPaint.DrawBorder(e.Graphics, filterBar.ClientRectangle, AppTheme.CardBorder, ButtonBorderStyle.Solid);
-
-        _txtFilterSearch.Margin = new Padding(0, 4, 6, 0);
+        AppTheme.ApplyInputStyle(_txtFilterSearch);
+        _txtFilterSearch.Width = 190;
+        _txtFilterSearch.Margin = new Padding(0, 4, 6, 2);
         _txtFilterSearch.KeyDown += (_, e) =>
         {
             if (e.KeyCode == Keys.Enter)
@@ -331,31 +344,27 @@ public sealed class MainForm : Form
             }
         };
 
-        _cmbFilterStatus.Margin = new Padding(0, 4, 6, 0);
-        _chkDateRange.Margin = new Padding(2, 6, 2, 0);
+        _cmbFilterStatus.Margin = new Padding(0, 4, 6, 2);
+        _chkDateRange.Margin = new Padding(2, 7, 2, 2);
         _chkDateRange.CheckedChanged += (_, _) =>
         {
             _dtpFilterDesde.Enabled = _chkDateRange.Checked;
             _dtpFilterHasta.Enabled = _chkDateRange.Checked;
         };
-        _dtpFilterDesde.Margin = new Padding(0, 4, 4, 0);
-        _dtpFilterHasta.Margin = new Padding(0, 4, 6, 0);
-        _cmbFilterLimit.Margin = new Padding(0, 4, 6, 0);
+        _dtpFilterDesde.Margin = new Padding(0, 4, 4, 2);
+        _dtpFilterHasta.Margin = new Padding(0, 4, 6, 2);
+        _cmbFilterLimit.Margin = new Padding(0, 4, 6, 2);
 
         Button btnRefresh = AppTheme.CreateButton("Buscar / Refrescar", IconKind.Refresh, AppTheme.ButtonVariant.Primary, (_, _) => _ = ExecuteUiSafeAsync(RefreshTicketsGridAsync), "Consultar tickets en vivo desde Firebird (F5)", _tip, 145, 30);
-        filterBar.Controls.AddRange([_txtFilterSearch, _cmbFilterStatus, _chkDateRange, _dtpFilterDesde, _dtpFilterHasta, _cmbFilterLimit, btnRefresh]);
+        Panel filterBar = AppTheme.BuildAutoWrapToolbar(
+            Color.White,
+            AppTheme.CardBorder,
+            AppTheme.AccentBlue,
+            new Padding(8, 6, 8, 6),
+            _txtFilterSearch, _cmbFilterStatus, _chkDateRange, _dtpFilterDesde, _dtpFilterHasta, _cmbFilterLimit, btnRefresh);
+        filterBar.Margin = new Padding(0, 0, 0, 4);
 
         // CRUD Action Toolbar
-        FlowLayoutPanel crudBar = new()
-        {
-            Dock = DockStyle.Top,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            BackColor = Color.FromArgb(248, 250, 252),
-            Padding = new Padding(6, 4, 6, 4),
-            WrapContents = true
-        };
-
         Button btnCloneSel = AppTheme.CreateButton("Clonar Modelo", IconKind.Clone, AppTheme.ButtonVariant.Success, (_, _) => CloneSelectedAsModel(), "Usar ticket seleccionado como modelo para crear un nuevo Folio", _tip, 118, 30);
         Button btnEditSel = AppTheme.CreateButton("Modificar", IconKind.Edit, AppTheme.ButtonVariant.Primary, (_, _) => EditSelectedTicket(completeTransit: false), "Editar datos o pesos del ticket seleccionado en Firebird", _tip, 90, 30);
         Button btnComplete = AppTheme.CreateButton("Completar 2ª", IconKind.Check, AppTheme.ButtonVariant.Gold, (_, _) => EditSelectedTicket(completeTransit: true), "Completar 2ª medición y mover de DBTRANSITO a DBPESAJES", _tip, 108, 30);
@@ -364,9 +373,15 @@ public sealed class MainForm : Form
         Button btnPdf = AppTheme.CreateButton("Ticket PDF", IconKind.TicketPdf, AppTheme.ButtonVariant.Secondary, (_, _) => OpenSelectedPdfModal(), "Abrir visor PDF e impresión del ticket seleccionado", _tip, 98, 30);
         Button btnClientes = AppTheme.CreateButton("Clientes CRUD", IconKind.Users, AppTheme.ButtonVariant.Primary, (_, _) => _ = ExecuteUiSafeAsync(OpenClientesCrudAsync), "Abrir maestro CRUD de Clientes directo en Firebird (Crear / Editar / Eliminar)", _tip, 118, 30);
 
-        crudBar.Controls.AddRange([btnCloneSel, btnEditSel, btnComplete, btnAnnul, btnDelete, btnPdf, btnClientes]);
+        Panel crudBar = AppTheme.BuildAutoWrapToolbar(
+            Color.FromArgb(248, 250, 252),
+            AppTheme.CardBorder,
+            null,
+            new Padding(8, 5, 8, 5),
+            btnCloneSel, btnEditSel, btnComplete, btnAnnul, btnDelete, btnPdf, btnClientes);
 
-        Panel gridWrap = new() { Dock = DockStyle.Fill, Padding = new Padding(0, 2, 0, 0) };
+        Panel gridWrap = new() { Dock = DockStyle.Fill, Padding = new Padding(4, 6, 4, 4) };
+        AppTheme.StyleCorporateGridHost(gridWrap, _dgvTickets, AppTheme.AccentBlue, AppTheme.CardBorder);
         gridWrap.Controls.Add(_dgvTickets);
 
         host.Controls.Add(gridWrap);
@@ -388,16 +403,17 @@ public sealed class MainForm : Form
 
         // Scrollable form body
         Panel scrollBody = new() { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(12, 8, 14, 12), BackColor = Color.White };
-        TableLayoutPanel tbl = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 4 };
-        tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 118));
+        TableLayoutPanel tbl = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 4, MinimumSize = new Size(490, 0) };
+        tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 112));
         tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-        tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 106));
+        tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 102));
         tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
 
         // Row 0: Folio + Libre + Modo Escritura
-        FlowLayoutPanel folioRow = new() { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
+        FlowLayoutPanel folioRow = new() { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Margin = Padding.Empty };
         Button btnNextFolio = AppTheme.CreateButton("Libre", IconKind.Refresh, AppTheme.ButtonVariant.Secondary, (_, _) => _ = ExecuteUiSafeAsync(AssignNextFreeFolioToEditorAsync), "Consultar último correlativo en Firebird y asignar siguiente Folio libre", _tip, 76, 28);
-        _numFolio.Margin = new Padding(0, 2, 4, 0);
+        _numFolio.Width = 92;
+        _numFolio.Margin = new Padding(0, 2, 4, 2);
         folioRow.Controls.AddRange([_numFolio, btnNextFolio]);
         AddPairRow(tbl, 0, "N° Folio *:", folioRow, "Operación:", _cmbWriteMode);
 
@@ -432,10 +448,10 @@ public sealed class MainForm : Form
         AddPairRow(tbl, 8, "Peso Bruto (kg):", _numBruto, "Peso Tara (kg):", _numTara);
 
         // Row 9: Neto + Auto + Swap
-        FlowLayoutPanel netoFlow = new() { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
-        _numNeto.Width = 105;
-        _numNeto.Margin = new Padding(0, 2, 6, 0);
-        _chkAutoNeto.Margin = new Padding(0, 6, 0, 0);
+        FlowLayoutPanel netoFlow = new() { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Margin = Padding.Empty };
+        _numNeto.Width = 100;
+        _numNeto.Margin = new Padding(0, 2, 6, 2);
+        _chkAutoNeto.Margin = new Padding(0, 6, 0, 2);
         netoFlow.Controls.AddRange([_numNeto, _chkAutoNeto]);
 
         Button btnSwap = AppTheme.CreateButton("Invertir Bruto/Tara", IconKind.Swap, AppTheme.ButtonVariant.Secondary, (_, _) => SwapBrutoTara(), "Intercambiar Bruto y Tara y recalcular Neto", _tip, 140, 28);
@@ -445,16 +461,18 @@ public sealed class MainForm : Form
         AddPairRow(tbl, 10, "Cant. Fardos:", _numFardos, "Guía Despacho:", _txtGuia);
 
         // Row 11: Fecha/Hora Entrada + Salida
-        FlowLayoutPanel ingFlow = new() { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
-        _dtpIngreso.Width = 100;
-        _dtpIngreso.Margin = new Padding(0, 2, 4, 0);
-        _txtHoraIng.Margin = new Padding(0, 2, 0, 0);
+        FlowLayoutPanel ingFlow = new() { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Margin = Padding.Empty };
+        _dtpIngreso.Width = 94;
+        _dtpIngreso.Margin = new Padding(0, 2, 4, 2);
+        _txtHoraIng.Width = 54;
+        _txtHoraIng.Margin = new Padding(0, 2, 0, 2);
         ingFlow.Controls.AddRange([_dtpIngreso, _txtHoraIng]);
 
-        FlowLayoutPanel salFlow = new() { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
-        _dtpSalida.Width = 100;
-        _dtpSalida.Margin = new Padding(0, 2, 4, 0);
-        _txtHoraSal.Margin = new Padding(0, 2, 4, 0);
+        FlowLayoutPanel salFlow = new() { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Margin = Padding.Empty };
+        _dtpSalida.Width = 90;
+        _dtpSalida.Margin = new Padding(0, 2, 4, 2);
+        _txtHoraSal.Width = 52;
+        _txtHoraSal.Margin = new Padding(0, 2, 4, 2);
         Button btnNow = AppTheme.CreateButton("Ahora", IconKind.Clock, AppTheme.ButtonVariant.Secondary, (_, _) => StampNow(), "Actualizar fecha/hora actual", _tip, 74, 28);
         salFlow.Controls.AddRange([_dtpSalida, _txtHoraSal, btnNow]);
 
@@ -488,16 +506,20 @@ public sealed class MainForm : Form
         tabEditor.Controls.Add(editorFooter);
 
         // Tab 2: Live Ticket Preview
-        FlowLayoutPanel prevBar = new() { Dock = DockStyle.Top, Height = 44, BackColor = Color.White, Padding = new Padding(8, 6, 8, 6), WrapContents = false };
         Button btnSrcDraft = AppTheme.CreateButton("Borrador", IconKind.Edit, AppTheme.ButtonVariant.Secondary, (_, _) => { _previewEditorDraft = true; RefreshLivePreviewCanvas(); }, "Previsualizar el borrador actual del editor", _tip, 92, 30);
-        Button btnSrcGrid = AppTheme.CreateButton("Seleccionado", IconKind.Search, AppTheme.ButtonVariant.Secondary, (_, _) => { _previewEditorDraft = false; RefreshLivePreviewCanvas(); }, "Previsualizar el ticket seleccionado en la grilla", _tip, 110, 30);
-        Button btnZOut = AppTheme.CreateButton("-", IconKind.ZoomOut, AppTheme.ButtonVariant.Secondary, (_, _) => AdjustPreviewZoom(-0.1f), "Alejar", _tip, 36, 30);
-        Button btnFit = AppTheme.CreateButton("Ajustar", IconKind.FitWidth, AppTheme.ButtonVariant.Secondary, (_, _) => _previewCanvas.FitWidth(), "Ajustar ancho", _tip, 80, 30);
-        Button btnZIn = AppTheme.CreateButton("+", IconKind.ZoomIn, AppTheme.ButtonVariant.Secondary, (_, _) => AdjustPreviewZoom(0.1f), "Acercar", _tip, 36, 30);
-        Button btnExportPdf = AppTheme.CreateButton("Guardar PDF", IconKind.TicketPdf, AppTheme.ButtonVariant.Success, (_, _) => ExportCurrentPreviewPdf(openAfter: false), "Guardar PDF vectorial", _tip, 110, 30);
+        Button btnSrcGrid = AppTheme.CreateButton("Seleccionado", IconKind.Search, AppTheme.ButtonVariant.Secondary, (_, _) => { _previewEditorDraft = false; RefreshLivePreviewCanvas(); }, "Previsualizar el ticket seleccionado en la grilla", _tip, 112, 30);
+        Button btnZOut = AppTheme.CreateButton("Alejar", IconKind.ZoomOut, AppTheme.ButtonVariant.Secondary, (_, _) => AdjustPreviewZoom(-0.1f), "Alejar vista", _tip, 76, 30);
+        Button btnFit = AppTheme.CreateButton("Ajustar", IconKind.FitWidth, AppTheme.ButtonVariant.Secondary, (_, _) => _previewCanvas.FitWidth(), "Ajustar al ancho", _tip, 84, 30);
+        Button btnZIn = AppTheme.CreateButton("Acercar", IconKind.ZoomIn, AppTheme.ButtonVariant.Secondary, (_, _) => AdjustPreviewZoom(0.1f), "Acercar vista", _tip, 82, 30);
+        Button btnExportPdf = AppTheme.CreateButton("Guardar PDF", IconKind.TicketPdf, AppTheme.ButtonVariant.Success, (_, _) => ExportCurrentPreviewPdf(openAfter: false), "Guardar PDF vectorial", _tip, 112, 30);
         Button btnOpenPdf = AppTheme.CreateButton("Abrir PDF", IconKind.OpenExternal, AppTheme.ButtonVariant.Primary, (_, _) => ExportCurrentPreviewPdf(openAfter: true), "Generar y abrir PDF", _tip, 98, 30);
-        Button btnPrintPrev = AppTheme.CreateButton("Imprimir", IconKind.Printer, AppTheme.ButtonVariant.Gold, (_, _) => PrintCurrentPreview(), "Imprimir Ticket", _tip, 90, 30);
-        prevBar.Controls.AddRange([btnSrcDraft, btnSrcGrid, btnZOut, btnFit, btnZIn, btnExportPdf, btnOpenPdf, btnPrintPrev, _lblPreviewSource]);
+        Button btnPrintPrev = AppTheme.CreateButton("Imprimir", IconKind.Printer, AppTheme.ButtonVariant.Gold, (_, _) => PrintCurrentPreview(), "Imprimir Ticket", _tip, 92, 30);
+        Panel prevBar = AppTheme.BuildAutoWrapToolbar(
+            Color.White,
+            AppTheme.CardBorder,
+            AppTheme.AccentBlue,
+            new Padding(8, 6, 8, 6),
+            btnSrcDraft, btnSrcGrid, btnZOut, btnFit, btnZIn, btnExportPdf, btnOpenPdf, btnPrintPrev, _lblPreviewSource);
 
         _displayOptionsPanel.LoadFromOptions(_workspace.TicketOptions);
         _displayOptionsPanel.OptionsChanged += (_, _) => OnUniversalDisplayOptionsChanged(_displayOptionsPanel.BuildOptions());
@@ -525,8 +547,8 @@ public sealed class MainForm : Form
         tbl.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         Label l1 = new() { Text = lbl1, Font = AppTheme.FontSmallBold, AutoSize = true, Margin = new Padding(0, 7, 4, 5), ForeColor = AppTheme.TextPrimary };
         Label l2 = new() { Text = lbl2, Font = AppTheme.FontSmallBold, AutoSize = true, Margin = new Padding(10, 7, 4, 5), ForeColor = AppTheme.TextPrimary };
-        c1.Dock = c1 is FlowLayoutPanel ? DockStyle.None : DockStyle.Fill;
-        c2.Dock = c2 is FlowLayoutPanel || c2 is CheckBox || c2 is Button ? DockStyle.None : DockStyle.Fill;
+        c1.Dock = c1 is FlowLayoutPanel fl1 ? (fl1.Dock == DockStyle.Fill ? DockStyle.Fill : DockStyle.None) : DockStyle.Fill;
+        c2.Dock = c2 is FlowLayoutPanel fl2 ? (fl2.Dock == DockStyle.Fill ? DockStyle.Fill : DockStyle.None) : (c2 is CheckBox || c2 is Button ? DockStyle.None : DockStyle.Fill);
         c1.Margin = new Padding(0, 3, 4, 4);
         c2.Margin = new Padding(0, 3, 0, 4);
 

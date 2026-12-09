@@ -35,24 +35,20 @@ public sealed class TicketPdfModalDialog : Form
         StartPosition = FormStartPosition.CenterParent;
         BackColor = AppTheme.CanvasLight;
 
-        FlowLayoutPanel bar = new()
-        {
-            Dock = DockStyle.Top,
-            Height = 46,
-            BackColor = Color.White,
-            Padding = new Padding(12, 6, 12, 6),
-            WrapContents = false
-        };
+        Button btnZoomOut = AppTheme.CreateButton("Alejar", IconKind.ZoomOut, AppTheme.ButtonVariant.Secondary, (_, _) => AdjustZoom(-0.12f), "Alejar vista", _tip, 76, 32);
+        Button btnFit = AppTheme.CreateButton("Ajustar", IconKind.FitWidth, AppTheme.ButtonVariant.Secondary, (_, _) => _canvas.FitWidth(), "Ajustar al ancho", _tip, 88, 32);
+        Button btnZoomIn = AppTheme.CreateButton("Acercar", IconKind.ZoomIn, AppTheme.ButtonVariant.Secondary, (_, _) => AdjustZoom(0.12f), "Acercar vista", _tip, 82, 32);
+        Button btnSavePdf = AppTheme.CreateButton("Exportar PDF...", IconKind.TicketPdf, AppTheme.ButtonVariant.Success, (_, _) => ExportPdf(openAfter: false), "Guardar archivo .PDF vectorial", _tip, 128, 32);
+        Button btnOpenPdf = AppTheme.CreateButton("Abrir en Visor PDF", IconKind.OpenExternal, AppTheme.ButtonVariant.Primary, (_, _) => ExportTempAndOpen(), "Generar PDF temporal y abrirlo en lector predeterminado", _tip, 146, 32);
+        Button btnPrint = AppTheme.CreateButton("Imprimir", IconKind.Printer, AppTheme.ButtonVariant.Gold, (_, _) => PrintTicket(), "Enviar ticket a impresora", _tip, 98, 32);
+        Button btnClose = AppTheme.CreateButton("Cerrar", IconKind.Close, AppTheme.ButtonVariant.Secondary, (_, _) => Close(), "Cerrar visor", _tip, 86, 32);
 
-        Button btnZoomOut = AppTheme.CreateButton("-", IconKind.ZoomOut, AppTheme.ButtonVariant.Secondary, (_, _) => AdjustZoom(-0.12f), "Alejar vista", _tip, 42, 32);
-        Button btnFit = AppTheme.CreateButton("Ajustar", IconKind.FitWidth, AppTheme.ButtonVariant.Secondary, (_, _) => _canvas.FitWidth(), "Ajustar al ancho", _tip, 90, 32);
-        Button btnZoomIn = AppTheme.CreateButton("+", IconKind.ZoomIn, AppTheme.ButtonVariant.Secondary, (_, _) => AdjustZoom(0.12f), "Acercar vista", _tip, 42, 32);
-        Button btnSavePdf = AppTheme.CreateButton("Exportar PDF...", IconKind.TicketPdf, AppTheme.ButtonVariant.Success, (_, _) => ExportPdf(openAfter: false), "Guardar archivo .PDF vectorial", _tip, 130, 32);
-        Button btnOpenPdf = AppTheme.CreateButton("Abrir en Visor PDF", IconKind.OpenExternal, AppTheme.ButtonVariant.Primary, (_, _) => ExportTempAndOpen(), "Generar PDF temporal y abrirlo en lector predeterminado", _tip, 150, 32);
-        Button btnPrint = AppTheme.CreateButton("Imprimir", IconKind.Printer, AppTheme.ButtonVariant.Gold, (_, _) => PrintTicket(), "Enviar ticket a impresora", _tip, 100, 32);
-        Button btnClose = AppTheme.CreateButton("Cerrar", IconKind.Close, AppTheme.ButtonVariant.Secondary, (_, _) => Close(), "Cerrar visor", _tip, 88, 32);
-
-        bar.Controls.AddRange([btnZoomOut, btnFit, btnZoomIn, btnSavePdf, btnOpenPdf, btnPrint, btnClose]);
+        Panel bar = AppTheme.BuildAutoWrapToolbar(
+            Color.White,
+            AppTheme.CardBorder,
+            AppTheme.AccentBlue,
+            new Padding(10, 6, 10, 6),
+            btnZoomOut, btnFit, btnZoomIn, btnSavePdf, btnOpenPdf, btnPrint, btnClose);
 
         _optionsPanel.LoadFromOptions(opts);
         _optionsPanel.OptionsChanged += (_, _) =>

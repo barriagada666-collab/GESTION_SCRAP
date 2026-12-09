@@ -153,7 +153,8 @@ public sealed class AnalisisProveedoresControl : ScrapTabControlBase
         topGridCharts.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 64F));
         topGridCharts.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36F));
 
-        Panel pnlRank = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), Margin = new Padding(0, 0, 4, 0), BorderStyle = BorderStyle.FixedSingle };
+        Panel pnlRank = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), Margin = new Padding(0, 0, 4, 0) };
+        AppTheme.StyleCorporateCard(pnlRank, AppTheme.SidebarDark, null, AppTheme.CardBorder);
         Label lblRankT = new() { Text = "Ranking ABC / Pareto de Proveedores (Ctrl/Shift + clic para seleccionar múltiples)", Font = AppTheme.FontSection, ForeColor = AppTheme.SidebarDark, AutoEllipsis = true, Dock = DockStyle.Top, Height = 28 };
 
         _dgvRanking.Columns.AddRange(
@@ -218,7 +219,8 @@ public sealed class AnalisisProveedoresControl : ScrapTabControlBase
         topGridCharts.Controls.Add(rightCharts, 1, 0);
         mainSplit.Panel1.Controls.Add(topGridCharts);
 
-        Panel pnlFicha = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(10), BorderStyle = BorderStyle.FixedSingle };
+        Panel pnlFicha = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(10) };
+        AppTheme.StyleCorporateCard(pnlFicha, AppTheme.AccentBlue, null, AppTheme.CardBorder);
         _lblProveedorSeleccionado.Text = "Ficha Detallada: Seleccione un proveedor del ranking superior";
         _lblProveedorSeleccionado.Font = AppTheme.FontSection;
         _lblProveedorSeleccionado.ForeColor = AppTheme.AccentBlue;

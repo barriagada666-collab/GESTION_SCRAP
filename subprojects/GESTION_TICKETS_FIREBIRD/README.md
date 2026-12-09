@@ -1,16 +1,17 @@
-# Tickets de Pesaje Firebird (Directo) — v1.3.0
+# Tickets de Pesaje Firebird (Directo) — v1.4.0
 
 Aplicación de escritorio paralela e independiente (**Zero Dependencias · `.NET 10 win-x64`**) diseñada para operar **CRUD completo directo de Tickets y Clientes sobre bases de datos Firebird remotas** (`WMDBSPC.GDB` y `PWAREHOUSE.FDB`), sin intervenir ni modificar la aplicación principal `Gestión de Scrap` ni depender de SQLite local.
 
 ---
 
-## Capacidades Principales (v1.3.0)
+## Capacidades Principales (v1.4.0)
 
-1. **Tablero KPI Reparado y Conteo Diario de Movimientos (`HOY`):**
-   - Barra superior de **8 tarjetas KPI HiDPI (`4x2`)** sin recortes verticales ni filas colapsadas: estado en tiempo real de Firebird, tickets en vista, tránsito en `DBTRANSITO`, próximo folio libre, anulados y conteo diario vivo (**`N° Tickets Hoy · Recepción`**, **`N° Hoy · Mov. Interno`** y **`N° Hoy · Despacho`**, mostrando `0` limpio cuando no existen movimientos en la jornada).
+1. **Interfaz Corporativa Responsiva HiDPI, Bordes Institucionales e Iconografía Vectorial:**
+   - Encabezado reorganizado en dos niveles sin recortes ni colapsos en resolución mínima (`1120x680`), barras auto-adaptables (`BuildAutoWrapToolbar`) en filtros, previsualizador PDF (`Alejar`, `Ajustar`, `Acercar`) y editor (`Entrada`/`Salida`/`Folio`).
+   - Tarjetas KPI (`4x2`) y contenedores de grillas con bordes corporativos Cambiaso (`#CBD5E1` / `#0E608A`) y conteo diario vivo (**`N° Tickets Hoy · Recepción`**, **`N° Hoy · Mov. Interno`** y **`N° Hoy · Despacho`**).
 2. **Maestro CRUD Completo de Clientes (`ClientesCrudDialog` · `DBCLIENTES` / `CLI_PROV`):**
-   - Acceso directo desde **`Clientes CRUD`** en la barra de operaciones y en el campo `Cliente / RUT` del editor.
-   - Alta, búsqueda, edición y eliminación protegida *(verifica referencias en `DBPESAJES` / `DBTRANSITO` / `PESAJES_ITEMS`)* con todos los campos tributarios e históricos de `DBCLIENTES`: **`Rut`**, **`Digito` (Módulo 11 automático)**, **`Nombre`**, **`Giro`**, **`Dirección`**, **`Ciudad`**, **`Comuna`**, **`Teléfono`**, **`Fax`**, **`Casilla`** y trazabilidad **`Ingr. por:` / `Modif. por:`**.
+   - Banner visual superior indicador de modo activo (**Crear Nuevo Cliente** vs **Editando Cliente**), buscador adaptable que nunca recorta botones, tabla responsiva `Teléfono / Fax` y trazabilidad ordenada **`Ingr. por:` / `Modif. por:`** (`DBUSUARIOS`).
+   - Acceso directo desde **`Clientes CRUD`** en encabezado/barra de operaciones y desde el botón `CRUD` en `Cliente / RUT`, con cálculo automático **`Calc. DV`** (Módulo 11) y eliminación protegida *(verifica referencias en `DBPESAJES` / `DBTRANSITO` / `PESAJES_ITEMS`)*.
 3. **Conexión Directa Remota Multi-Planta (`192.168.2.56:3050`, predeterminada `placilla2`):**
    - `Santiago / Bodega Vicky (placilla2)` *(Predeterminada)* — `WMDBSPC.GDB`
    - `Placilla Planta 1 (placilla)` — `WMDBSPC.GDB`
@@ -19,16 +20,11 @@ Aplicación de escritorio paralela e independiente (**Zero Dependencias · `.NET
 4. **Clonación desde Ticket Folio Modelo (ej. Folio `2740` -> Nuevo Ticket):**
    - Buscador superior **`Clonar Folio Modelo`** y acción contextual en grilla: carga cliente, producto, patente, acoplado, chofer, origen/destino, fardos, guía, operador y observaciones desde cualquier ticket existente en Firebird y asigna automáticamente el **siguiente Folio libre (`DBFOLIOS.FLPESAJE` / `PARAMETROS.IDPSJ`)** con fechas actualizadas.
 5. **CRUD Completo Directo de Tickets sobre Firebird:**
-   - **Create:** Ticket completo (`DBPESAJES` / `PESAJES + PESAJES_ITEMS`) o `1ª Medición En Tránsito` (`DBTRANSITO`), con creación automática opcional de catálogos faltantes (`DBCLIENTES`, `DBPRODUCTOS`, `DBTRANSP`, `DBCHOFERES` / `CLI_PROV`, `PRODUCTOS`) e incremento coordinado de `DBFOLIOS` / `PARAMETROS`.
-   - **Read:** Grilla filtrable por Folio, Patente, Cliente, Material, Guía, Estado (`Completados`, `En Tránsito`, `Anulados`) y rango de fechas.
-   - **Update:** Edición de pesos, entidades, fechas/horas, observaciones y **Completado de 2ª Medición (`DBTRANSITO -> DBPESAJES`)**.
-   - **Delete / Annul:** Anulación/Reactivación lógica (`ANULADO = '1'/'0'` / `ESTADO = 9`) y eliminación física confirmada por Folio (`DELETE`) con retroceso opcional de correlativo si era el último folio creado.
-6. **Formato Ticket Corporativo + Checkboxes Universales + PDF 1:1 sin dependencias:**
-   - Encabezado corporativo unificado con **RUT institucional Cambiaso `91.438.000-6`** en todas las plantas.
-   - **Sin campo Transportista** en comprobantes ni editor visual; **Cantidad de Fardos** y **Guía de Despacho** presentados por separado uno al lado del otro.
-   - Bloque de pesos en **columna vertical con marco y borde negro sobre fondo blanco** (`Peso Bruto`, `Peso Tara` y **`Peso Neto` ampliado y resaltado con doble marco negro**), con **textos y números en negro centrados y cercanos entre sí**.
-   - Barra universal de **Checkboxes (`Datos en Ticket`)** persistida en pantalla principal, visor PDF modal y diálogo Dry-Run.
-   - Visor 1:1 integrado, impresión directa Windows y generador nativo **PDF 1.4 vectorial (`NativeTicketPdfExporter`)**.
+   - **Create / Read / Update / Delete:** Soporta ticket completo (`DBPESAJES`), `1ª Medición En Tránsito` (`DBTRANSITO`), completado de `2ª Medición`, modificación, anulación/reactivación y eliminación física confirmada por Folio con prueba previa *Dry-Run (`ROLLBACK`)*.
+6. **Formato Ticket Corporativo + Cuadro de Pesos Ajustado + PDF 1:1 sin dependencias:**
+   - Encabezado corporativo unificado con **RUT institucional Cambiaso `91.438.000-6`**, sin campo Transportista, y **`CANTIDAD DE FARDOS:` / `GUÍA DE DESPACHO:`** lado a lado sin truncamientos.
+   - Bloque de pesos en **columna vertical con ancho ajustado dinámicamente al texto y números en negro (`#000000`) sobre fondo blanco, delimitado con bordes corporativos Cambiaso (`#0B3C5D` + acento dorado `#C9A46E`)**, separando `PESO NETO` en doble marco resaltado y evitando colisiones o espacios laterales sobrantes.
+   - Barra universal de **Checkboxes (`Datos en Ticket`)** persistida en pantalla principal, visor PDF modal y diálogo Dry-Run, más visor 1:1, impresión nativa y generador **PDF 1.4 vectorial (`NativeTicketPdfExporter`)**.
 
 ---
 

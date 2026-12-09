@@ -34,11 +34,11 @@ public static class UiHelpers
             Dock = DockStyle.Top,
             AutoSize = false,
             BackColor = AppTheme.CardSurface,
-            BorderStyle = BorderStyle.FixedSingle,
-            Padding = new Padding(12, 8, 12, 8),
+            Padding = new Padding(12, 9, 12, 8),
             Margin = new Padding(0, 0, 0, 10),
             Height = 48
         };
+        AppTheme.StyleCorporateCard(card, AppTheme.AccentBlue, null, AppTheme.CardBorder);
 
         TableLayoutPanel stack = new()
         {
@@ -95,7 +95,7 @@ public static class UiHelpers
                     totalStackHeight += pref.Height + row.Margin.Vertical;
                 }
 
-                int borderAllowance = card.BorderStyle == BorderStyle.None ? 0 : 2;
+                int borderAllowance = 4;
                 int needed = totalStackHeight + card.Padding.Vertical + borderAllowance + 4;
                 if (card.Height != needed)
                 {
@@ -353,9 +353,9 @@ public static class UiHelpers
             Dock = DockStyle.Fill,
             BackColor = AppTheme.CardSurface,
             Margin = new Padding(4, 1, 4, 1),
-            Padding = new Padding(10, 4, 10, 4),
-            BorderStyle = BorderStyle.FixedSingle
+            Padding = new Padding(10, 4, 10, 4)
         };
+        AppTheme.StyleCorporateCard(card, null, null, AppTheme.CardBorder);
 
         Panel bar = new() { Dock = DockStyle.Left, Width = 4, BackColor = accentColor };
         Panel body = new() { Dock = DockStyle.Fill, Padding = new Padding(8, 0, 0, 0) };
@@ -430,9 +430,9 @@ public static class UiHelpers
             BackColor = AppTheme.CardSurface,
             MinimumSize = new Size(120, 84),
             Margin = new Padding(4, 3, 4, 3),
-            Padding = new Padding(12, 6, 12, 6),
-            BorderStyle = BorderStyle.FixedSingle
+            Padding = new Padding(12, 6, 12, 6)
         };
+        AppTheme.StyleCorporateCard(card, null, null, AppTheme.CardBorder);
 
         Panel bar = new()
         {

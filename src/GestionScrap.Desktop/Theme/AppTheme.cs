@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace GestionScrap.Desktop.Theme;
 
@@ -230,7 +231,7 @@ public static class AppTheme
     public static void StyleDataGridView(DataGridView dgv)
     {
         dgv.BackgroundColor = CardSurface;
-        dgv.BorderStyle = BorderStyle.FixedSingle;
+        dgv.BorderStyle = BorderStyle.None;
         dgv.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
         dgv.GridColor = Color.FromArgb(226, 232, 240);
         dgv.EnableHeadersVisualStyles = false;
@@ -277,6 +278,61 @@ public static class AppTheme
             SelectionForeColor = TextPrimary,
             Padding = new Padding(8, 2, 8, 2)
         };
+    }
+
+    private sealed class CorporateCardStyleState(Color borderColor, Color? topAccent, Color? leftAccent)
+    {
+        public Color BorderColor { get; set; } = borderColor;
+        public Color? TopAccent { get; set; } = topAccent;
+        public Color? LeftAccent { get; set; } = leftAccent;
+    }
+
+    private static readonly ConditionalWeakTable<Panel, CorporateCardStyleState> CardStyles = new();
+
+    /// <summary>
+    /// Aplica bordes corporativos Cambiaso (#CBD5E1 / #0E608A / #0B3C5D) sobre un Panel, reemplazando los bordes negros Win32.
+    /// </summary>
+    public static void StyleCorporateCard(
+        Panel panel,
+        Color? topAccent = null,
+        Color? leftAccent = null,
+        Color? borderColor = null)
+    {
+        ArgumentNullException.ThrowIfNull(panel);
+        panel.BorderStyle = BorderStyle.None;
+
+        Color resolvedBorder = borderColor ?? CardBorder;
+        if (CardStyles.TryGetValue(panel, out CorporateCardStyleState? state))
+        {
+            state.BorderColor = resolvedBorder;
+            state.TopAccent = topAccent;
+            state.LeftAccent = leftAccent;
+            panel.Invalidate();
+            return;
+        }
+
+        CorporateCardStyleState cfg = new(resolvedBorder, topAccent, leftAccent);
+        CardStyles.Add(panel, cfg);
+        panel.Paint += (_, e) =>
+        {
+            int w = Math.Max(1, panel.ClientSize.Width);
+            int h = Math.Max(1, panel.ClientSize.Height);
+            if (cfg.TopAccent is { } tc)
+            {
+                using SolidBrush bTop = new(tc);
+                e.Graphics.FillRectangle(bTop, 0, 0, w, 3);
+            }
+
+            if (cfg.LeftAccent is { } lc)
+            {
+                using SolidBrush bLeft = new(lc);
+                e.Graphics.FillRectangle(bLeft, 0, 0, 4, h);
+            }
+
+            using Pen p = new(cfg.BorderColor, 1f);
+            e.Graphics.DrawRectangle(p, 0, 0, w - 1, h - 1);
+        };
+        panel.SizeChanged += (_, _) => panel.Invalidate();
     }
 
     public static void ApplyInputStyle(TextBox tb)

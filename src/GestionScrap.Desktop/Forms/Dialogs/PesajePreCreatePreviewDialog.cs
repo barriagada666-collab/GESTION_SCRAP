@@ -124,10 +124,10 @@ public sealed class PesajePreCreatePreviewDialog : Form
             Dock = DockStyle.Top,
             Height = 148,
             BackColor = AppTheme.CardSurface,
-            BorderStyle = BorderStyle.FixedSingle,
             Padding = new Padding(12, 10, 12, 10),
             Margin = new Padding(0, 0, 0, 8)
         };
+        AppTheme.StyleCorporateCard(summaryCard, AppTheme.AccentBlue, null, AppTheme.CardBorder);
 
         TableLayoutPanel cardsGrid = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
         cardsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
@@ -178,9 +178,9 @@ public sealed class PesajePreCreatePreviewDialog : Form
         {
             Dock = DockStyle.Fill,
             BackColor = AppTheme.CardSurface,
-            BorderStyle = BorderStyle.FixedSingle,
             Padding = new Padding(8)
         };
+        AppTheme.StyleCorporateCard(checksCard, AppTheme.SidebarDark, null, AppTheme.CardBorder);
         Label lblChecksHdr = new()
         {
             Text = "Resultado de Pruebas Previas (Dry-Run sin escritura definitiva)",
@@ -218,9 +218,9 @@ public sealed class PesajePreCreatePreviewDialog : Form
         {
             Dock = DockStyle.Fill,
             BackColor = AppTheme.CardSurface,
-            BorderStyle = BorderStyle.FixedSingle,
             Padding = new Padding(8)
         };
+        AppTheme.StyleCorporateCard(previewCard, AppTheme.AccentBlue, null, AppTheme.CardBorder);
         Label lblTicketHdr = new()
         {
             Text = "Previsualización del Ticket de Pesaje (Folio y Pesos antes de confirmar)",

@@ -30,10 +30,18 @@ public sealed class WinFormsAuditTests
                 AssertValidControlsRecursive(mainForm, "MainForm");
                 Assert.True(GetAllControls<CheckBox>(mainForm).Count >= 13, "MainForm debe incluir checkboxes universales de visualización del Ticket.");
 
+                mainForm.Size = mainForm.MinimumSize;
+                ForceLayoutRecursive(mainForm);
+                AssertValidControlsRecursive(mainForm, "MainForm_MinSize");
+
                 using TicketPdfModalDialog pdfDlg = new(TicketPdfDocumentModel.FromRecord(fakeRepo.SeededTicket));
                 ForceLayoutRecursive(pdfDlg);
                 AssertValidControlsRecursive(pdfDlg, "TicketPdfModalDialog");
                 Assert.True(GetAllControls<CheckBox>(pdfDlg).Count >= 13, "TicketPdfModalDialog debe incluir checkboxes universales del Ticket.");
+
+                pdfDlg.Size = pdfDlg.MinimumSize;
+                ForceLayoutRecursive(pdfDlg);
+                AssertValidControlsRecursive(pdfDlg, "TicketPdfModalDialog_MinSize");
 
                 using DryRunConfirmDialog dryDlg = new(
                     fakeRepo,
@@ -61,6 +69,10 @@ public sealed class WinFormsAuditTests
                 using ClientesCrudDialog cliDlg = new(fakeRepo, EndpointConfigStore.CreateDefaultEndpoints()[0], 14);
                 ForceLayoutRecursive(cliDlg);
                 AssertValidControlsRecursive(cliDlg, "ClientesCrudDialog");
+
+                cliDlg.Size = cliDlg.MinimumSize;
+                ForceLayoutRecursive(cliDlg);
+                AssertValidControlsRecursive(cliDlg, "ClientesCrudDialog_MinSize");
             }
             finally
             {
@@ -179,7 +191,7 @@ public sealed class WinFormsAuditTests
         Assert.Contains("FirebirdTickets.Desktop.Assets.app_icon.ico", names);
         Assert.Contains("FirebirdTickets.Desktop.Assets.app_logo.png", names);
         Assert.Contains("FirebirdTickets.Desktop.Assets.cambiaso_wordmark.png", names);
-        Assert.Equal("1.3.0.0", asm.GetName().Version?.ToString());
+        Assert.Equal("1.4.0.0", asm.GetName().Version?.ToString());
     }
 
     private static void RunInSta(Action action, int timeoutSeconds = 20, Func<string>? stepProvider = null)
@@ -220,11 +232,14 @@ public sealed class WinFormsAuditTests
             {
                 tc.CreateControl();
                 tc.PerformLayout();
+                int pageW = Math.Max(200, tc.ClientSize.Width - 8);
+                int pageH = Math.Max(200, tc.ClientSize.Height - 28);
                 TabPage? original = tc.SelectedTab;
                 foreach (TabPage page in tc.TabPages)
                 {
                     tc.SelectedTab = page;
                     page.CreateControl();
+                    page.Size = new Size(pageW, pageH);
                     ForceLayoutRecursive(page);
                 }
                 if (original is not null)
@@ -271,6 +286,32 @@ public sealed class WinFormsAuditTests
                 int minInner = measured.Width + (btn.Image?.Width ?? 0) + btn.Padding.Horizontal;
                 Assert.True(btn.Width >= minInner, $"{ctx}: Botón '{btn.Text.Trim()}' demasiado estrecho ({btn.Width} < {minInner})");
             }
+
+            Assert.True(btn.Left >= 0 && btn.Top >= 0, $"{ctx}: Botón fuera de bounds negativos ({btn.Text.Trim()} -> {btn.Bounds})");
+            if (btn.Parent is { } parent && parent.ClientSize.Width > 0 && parent is not ScrollableControl { AutoScroll: true })
+            {
+                Assert.True(btn.Right <= parent.ClientSize.Width + 2, $"{ctx}: Botón recortado a la derecha '{btn.Text.Trim()}' ({btn.Right} > {parent.ClientSize.Width})");
+                Assert.True(btn.Bottom <= parent.ClientSize.Height + 2, $"{ctx}: Botón recortado abajo '{btn.Text.Trim()}' ({btn.Bottom} > {parent.ClientSize.Height})");
+            }
+        }
+
+        foreach (IGrouping<Control?, Button> group in buttons.GroupBy(b => b.Parent))
+        {
+            List<Button> siblings = [.. group];
+            for (int i = 0; i < siblings.Count; i++)
+            {
+                for (int j = i + 1; j < siblings.Count; j++)
+                {
+                    Assert.False(siblings[i].Bounds.IntersectsWith(siblings[j].Bounds),
+                        $"{ctx}: Solape de botones '{siblings[i].Text.Trim()}' ({siblings[i].Bounds}) vs '{siblings[j].Text.Trim()}' ({siblings[j].Bounds})");
+                }
+            }
+        }
+
+        foreach (DataGridView dgv in GetAllControls<DataGridView>(root))
+        {
+            Assert.False(dgv.EnableHeadersVisualStyles, $"{ctx}: Grilla sin DisableHeadersVisualStyles");
+            Assert.Equal(dgv.ColumnHeadersDefaultCellStyle.BackColor, dgv.ColumnHeadersDefaultCellStyle.SelectionBackColor);
         }
     }
 

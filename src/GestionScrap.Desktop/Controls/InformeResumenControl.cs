@@ -311,7 +311,8 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35F));
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65F));
 
-        Panel pnlPlantas = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Margin = new Padding(3), Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Panel pnlPlantas = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Margin = new Padding(3), Padding = new Padding(8) };
+        AppTheme.StyleCorporateCard(pnlPlantas, AppTheme.AccentBlue, null, AppTheme.CardBorder);
         Label lblPlTitle = new() { Text = "Resumen por Planta", Font = AppTheme.FontSection, ForeColor = AppTheme.AccentBlue, Dock = DockStyle.Top, Height = 24 };
         _dgvPlantas.Columns.AddRange(
         [
@@ -323,7 +324,8 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         pnlPlantas.Controls.Add(_dgvPlantas);
         pnlPlantas.Controls.Add(lblPlTitle);
 
-        Panel pnlUltimos = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Margin = new Padding(3), Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Panel pnlUltimos = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Margin = new Padding(3), Padding = new Padding(8) };
+        AppTheme.StyleCorporateCard(pnlUltimos, AppTheme.HeaderDark, null, AppTheme.CardBorder);
         Label lblUltTitle = new() { Text = "Últimos Movimientos (multi-selección habilitada)", Font = AppTheme.FontSection, ForeColor = AppTheme.HeaderDark, Dock = DockStyle.Top, Height = 24 };
         _dgvUltimos.Columns.AddRange(
         [
@@ -350,7 +352,8 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         compTop.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52F));
         _chartYoY.Margin = new Padding(3);
 
-        Panel pnlAnual = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Margin = new Padding(3), Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Panel pnlAnual = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Margin = new Padding(3), Padding = new Padding(8) };
+        AppTheme.StyleCorporateCard(pnlAnual, AppTheme.SidebarDark, null, AppTheme.CardBorder);
         Label lblAnualTitle = new() { Text = "Comparativo Año a Año (YoY)", Font = AppTheme.FontSection, ForeColor = AppTheme.SidebarDark, Dock = DockStyle.Top, Height = 24 };
         _dgvAnual.Columns.AddRange(
         [
@@ -375,7 +378,8 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         compTop.Controls.Add(_chartYoY, 0, 0);
         compTop.Controls.Add(pnlAnual, 1, 0);
 
-        Panel pnlMensual = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Margin = new Padding(3, 6, 3, 0), Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Panel pnlMensual = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Margin = new Padding(3, 6, 3, 0), Padding = new Padding(8) };
+        AppTheme.StyleCorporateCard(pnlMensual, AppTheme.AccentBlue, null, AppTheme.CardBorder);
         Label lblMensualTitle = new() { Text = "Comparativo Mes a Mes (MoM) vs Mismo Mes Año Anterior (YoY)", Font = AppTheme.FontSection, ForeColor = AppTheme.AccentBlue, Dock = DockStyle.Top, Height = 24 };
         _dgvMensual.Columns.AddRange(
         [
@@ -408,7 +412,8 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         SplitContainer segSplit = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6 };
         UiHelpers.ConfigureSplitter(segSplit, 0.45, 140, 140);
 
-        Panel pnlSegTop = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Panel pnlSegTop = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8) };
+        AppTheme.StyleCorporateCard(pnlSegTop, AppTheme.SidebarDark, null, AppTheme.CardBorder);
         Panel segHdr = new() { Dock = DockStyle.Top, Height = 40, Padding = new Padding(0, 0, 0, 4) };
         Label lblSegTitle = new() { Text = "Segmentación Dinámica (seleccione una o varias filas para filtrar/exportar)", Font = AppTheme.FontSection, ForeColor = AppTheme.SidebarDark, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
         _btnVerTodosMovs = AppTheme.CreateButton("Ver Todos", IconKind.Refresh, ButtonVariant.Secondary,
@@ -446,7 +451,8 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         pnlSegTop.Controls.Add(_dgvSegmentacion);
         pnlSegTop.Controls.Add(segHdr);
 
-        Panel pnlSegBot = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Panel pnlSegBot = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8) };
+        AppTheme.StyleCorporateCard(pnlSegBot, AppTheme.AccentCyan, null, AppTheme.CardBorder);
         _lblSegStatus.Text = "Movimientos Filtrados (Ctrl/Shift + clic para exportar filas específicas)";
         _lblSegStatus.Font = AppTheme.FontSection;
         _lblSegStatus.ForeColor = AppTheme.AccentBlue;
@@ -535,7 +541,8 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         avanceTop.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58F));
         avanceTop.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42F));
 
-        Panel pnlAvProv = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Margin = new Padding(0, 0, 3, 0), Padding = new Padding(6), BorderStyle = BorderStyle.FixedSingle };
+        Panel pnlAvProv = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Margin = new Padding(0, 0, 3, 0), Padding = new Padding(6) };
+        AppTheme.StyleCorporateCard(pnlAvProv, AppTheme.SidebarDark, null, AppTheme.CardBorder);
         Label lblAvProvTitle = new() { Text = "Hoja 1: ANALISIS DE PROVEEDORES (5 Bloques · Recepción Tipo 1)", Font = AppTheme.FontSection, ForeColor = AppTheme.SidebarDark, Dock = DockStyle.Top, Height = 22 };
         _dgvAvanceProveedores.Columns.AddRange(
         [
@@ -559,7 +566,8 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         pnlAvProv.Controls.Add(_dgvAvanceProveedores);
         pnlAvProv.Controls.Add(lblAvProvTitle);
 
-        Panel pnlAvMat = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Margin = new Padding(3, 0, 0, 0), Padding = new Padding(6), BorderStyle = BorderStyle.FixedSingle };
+        Panel pnlAvMat = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Margin = new Padding(3, 0, 0, 0), Padding = new Padding(6) };
+        AppTheme.StyleCorporateCard(pnlAvMat, AppTheme.AccentBlue, null, AppTheme.CardBorder);
         Label lblAvMatTitle = new() { Text = "Hoja 2: RESUMEN DE COMPRAS POR MATERIAL (6 Categorías)", Font = AppTheme.FontSection, ForeColor = AppTheme.AccentBlue, Dock = DockStyle.Top, Height = 22 };
         _dgvAvanceMateriales.Columns.AddRange(
         [
@@ -596,7 +604,8 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         avanceBot.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 54F));
         avanceBot.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46F));
 
-        Panel pnlAvVicky = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Margin = new Padding(0, 0, 3, 0), Padding = new Padding(6), BorderStyle = BorderStyle.FixedSingle };
+        Panel pnlAvVicky = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Margin = new Padding(0, 0, 3, 0), Padding = new Padding(6) };
+        AppTheme.StyleCorporateCard(pnlAvVicky, AppTheme.HeaderDark, null, AppTheme.CardBorder);
         Label lblAvVickyTitle = new() { Text = "Hoja 3: BOD. VICKY (Recepción Tipo 1 por Producto y Proveedor)", Font = AppTheme.FontSection, ForeColor = AppTheme.HeaderDark, Dock = DockStyle.Top, Height = 22 };
         _dgvAvanceVicky.Columns.AddRange(
         [
@@ -610,7 +619,8 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         pnlAvVicky.Controls.Add(_dgvAvanceVicky);
         pnlAvVicky.Controls.Add(lblAvVickyTitle);
 
-        Panel pnlAvGiaier = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Margin = new Padding(3, 0, 0, 0), Padding = new Padding(6), BorderStyle = BorderStyle.FixedSingle };
+        Panel pnlAvGiaier = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Margin = new Padding(3, 0, 0, 0), Padding = new Padding(6) };
+        AppTheme.StyleCorporateCard(pnlAvGiaier, AppTheme.AccentAmber, null, AppTheme.CardBorder);
         Label lblAvGiaierTitle = new() { Text = "Hoja 4: PROCESADORA GIAIER SPA (Tipos 1 + 2 + 3)", Font = AppTheme.FontSection, ForeColor = AppTheme.AccentAmber, Dock = DockStyle.Top, Height = 22 };
         _dgvAvanceGiaier.Columns.AddRange(
         [

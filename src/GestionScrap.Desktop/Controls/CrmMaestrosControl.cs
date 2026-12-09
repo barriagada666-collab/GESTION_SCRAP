@@ -223,6 +223,13 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
                 await LoadSelectedCrmFichaAsync();
             }
         };
+        _dgvCrm.CellDoubleClick += async (_, e) =>
+        {
+            if (e.RowIndex >= 0 && _auth.HasPermission(PermisoSistema.AdministrarCrmEntidades))
+            {
+                await EditSelectedCrmAsync();
+            }
+        };
 
         ContextMenuStrip menu = new();
         menu.Items.Add("Nueva Entidad CRM", null, async (_, _) => await EditCrmAsync(null));
@@ -264,10 +271,12 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         SplitContainer split = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6 };
         UiHelpers.ConfigureSplitter(split, 0.56, 160, 140);
 
-        Panel topCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Panel topCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8) };
+        AppTheme.StyleCorporateCard(topCard, AppTheme.AccentBlue, null, AppTheme.CardBorder);
         topCard.Controls.Add(_dgvCrm);
 
-        Panel botCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Panel botCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8) };
+        AppTheme.StyleCorporateCard(botCard, AppTheme.AccentCyan, null, AppTheme.CardBorder);
         _lblCrmFicha.Text = "Ficha 360° CRM: seleccione una entidad para ver pesajes, operaciones, vehículos y documentos.";
         _lblCrmFicha.Font = AppTheme.FontSmallBold;
         _lblCrmFicha.ForeColor = AppTheme.AccentBlue;
@@ -391,10 +400,12 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         SplitContainer split = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6 };
         UiHelpers.ConfigureSplitter(split, 0.58, 160, 130);
 
-        Panel topCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Panel topCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8) };
+        AppTheme.StyleCorporateCard(topCard, AppTheme.AccentBlue, null, AppTheme.CardBorder);
         topCard.Controls.Add(_dgvMateriales);
 
-        Panel botCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Panel botCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8) };
+        AppTheme.StyleCorporateCard(botCard, AppTheme.AccentCyan, null, AppTheme.CardBorder);
         _lblMatHistorial.Text = "Historial del Material: seleccione un registro para ver stock derivado y pesajes recientes.";
         _lblMatHistorial.Font = AppTheme.FontSmallBold;
         _lblMatHistorial.ForeColor = AppTheme.AccentBlue;
@@ -488,10 +499,12 @@ public sealed class CrmMaestrosControl : ScrapTabControlBase
         SplitContainer split = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6 };
         UiHelpers.ConfigureSplitter(split, 0.58, 160, 130);
 
-        Panel topCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Panel topCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8) };
+        AppTheme.StyleCorporateCard(topCard, AppTheme.AccentBlue, null, AppTheme.CardBorder);
         topCard.Controls.Add(_dgvVehiculos);
 
-        Panel botCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Panel botCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8) };
+        AppTheme.StyleCorporateCard(botCard, AppTheme.AccentCyan, null, AppTheme.CardBorder);
         _lblVehHistorial.Text = "Historial del Vehículo: seleccione una patente para ver todos sus pesajes registrados.";
         _lblVehHistorial.Font = AppTheme.FontSmallBold;
         _lblVehHistorial.ForeColor = AppTheme.AccentBlue;

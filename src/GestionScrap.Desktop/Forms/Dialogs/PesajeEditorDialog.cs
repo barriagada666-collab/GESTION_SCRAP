@@ -266,8 +266,8 @@ public sealed class PesajeEditorDialog : Form
         if (_enterpriseApp is not null && _mode != PesajeDialogMode.TwoStepComplete)
         {
             Panel entWrap = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
-            Button btnNewCli = AppTheme.CreateButton("Nuevo", IconKind.Plus, ButtonVariant.Secondary,
-                (_, _) => _ = QuickCreateClienteAsync(), "Crear nuevo Cliente / RUT en CRM y Firebird sin salir del pesaje", null, 82, 28, AppTheme.FontButtonCompact);
+            Button btnNewCli = AppTheme.CreateButton("Nuevo Cliente", IconKind.Plus, ButtonVariant.Secondary,
+                (_, _) => _ = QuickCreateClienteAsync(), "Crear nuevo Cliente / RUT en CRM y Firebird sin salir del pesaje", null, 118, 28, AppTheme.FontButtonCompact);
             btnNewCli.Dock = DockStyle.Right;
             _cmbEntidad.Dock = DockStyle.Fill;
             entWrap.Controls.Add(_cmbEntidad);

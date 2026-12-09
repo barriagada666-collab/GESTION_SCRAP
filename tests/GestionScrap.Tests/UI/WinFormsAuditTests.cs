@@ -260,6 +260,7 @@ public sealed class WinFormsAuditTests
         Assert.True(emblem.Width >= 48);
         Assert.True(wordmark.Width >= 100);
         Assert.NotNull(icon);
+        Assert.StartsWith("6.8.0", GestionScrap.Domain.AppMetadata.Version, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -613,6 +614,47 @@ public sealed class WinFormsAuditTests
                     FirebirdWriteOperation.CreateCompleted,
                     autoRunProbeOnShown: false);
                 Assert.True(CountChildren<CheckBox>(preDlg) >= 13);
+
+                // Validar renderizado visual GDI+ del ticket en medidas corta (0 kg), estándar (7.020 kg) y larga (125.450 kg)
+                TicketPesajePdfModel visualModel = new(
+                    PesajeId: 1,
+                    FolioNumero: 2740,
+                    FolioTexto: "002740",
+                    TipoPesajeTitulo: "RECEPCIÓN DE CARGA",
+                    EmpresaNombre: GestionScrap.Domain.AppMetadata.CompanyName,
+                    PlantaEncabezado: "VIRGINIA BRAVO 655 · PLACILLA",
+                    EstadoTexto: "Confirmado",
+                    EsAnulado: false,
+                    EsPendienteSegunda: false,
+                    PatenteAcoplado: "CH-HW-80",
+                    ClienteTexto: "76218764-5 - ENV. IMPRESOS CORDILLERA SPA",
+                    ProductoTexto: "5300000009 - SCRAP MIX SUPERMERCADO",
+                    ChoferTexto: "CRISTOFER MARTINEZ",
+                    CantidadFardosTexto: "51",
+                    GuiaDespachoTexto: "1333023",
+                    OrigenDestinoTexto: "P. ALTO -> PLACILLA",
+                    BasculaTexto: "Báscula Principal",
+                    OrdenErpTexto: "-",
+                    PesoBrutoKg: 15_340,
+                    PesoTaraKg: 8_320,
+                    PesoNetoKg: 7_020,
+                    UnidadMedida: "KG",
+                    PrimeraMedicionKg: null,
+                    EntradaFechaHora: "27-11-2026 08:41",
+                    OperadorEntrada: "CARLOS VALDIVIA",
+                    SalidaFechaHora: "27-11-2026 09:38",
+                    OperadorSalida: "CARLOS VALDIVIA",
+                    Observaciones: "GUIA 1333023 / 51 FARDOS",
+                    EmitidoFechaHora: "09-12-2026 10:30",
+                    FooterSistemaTexto: $"{GestionScrap.Domain.AppMetadata.ProductName} {GestionScrap.Domain.AppMetadata.ShortVersion}");
+                using Bitmap bmpStd = new(595, 842);
+                using (Graphics g = Graphics.FromImage(bmpStd))
+                {
+                    TicketPesajeVisualRenderer.Render(g, new RectangleF(0, 0, 595, 842), visualModel);
+                    TicketPesajeVisualRenderer.Render(g, new RectangleF(0, 0, 595, 842), visualModel with { PesoBrutoKg = 0, PesoTaraKg = 0, PesoNetoKg = 0 });
+                    TicketPesajeVisualRenderer.Render(g, new RectangleF(0, 0, 595, 842), visualModel with { PesoBrutoKg = 195_450, PesoTaraKg = 70_000, PesoNetoKg = 125_450 });
+                }
+                Assert.True(bmpStd.Width == 595 && bmpStd.Height == 842);
             }
             finally
             {

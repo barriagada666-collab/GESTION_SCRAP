@@ -61,7 +61,12 @@ public sealed class DryRunConfirmDialog : Form
         StartPosition = FormStartPosition.CenterParent;
         BackColor = AppTheme.CanvasLight;
 
-        Panel header = new() { Dock = DockStyle.Top, Height = 46, BackColor = AppTheme.HeaderEmerald };
+        Panel header = new() { Dock = DockStyle.Top, Height = 48, BackColor = AppTheme.HeaderEmerald };
+        header.Paint += (_, e) =>
+        {
+            using SolidBrush gold = new(AppTheme.AccentGold);
+            e.Graphics.FillRectangle(gold, 0, header.Height - 2, header.Width, 2);
+        };
         header.Controls.Add(_lblBanner);
 
         SplitContainer split = new()
@@ -75,18 +80,23 @@ public sealed class DryRunConfirmDialog : Form
         Panel cardFolio = new()
         {
             Dock = DockStyle.Top,
-            Height = 74,
+            Height = 76,
             BackColor = Color.White,
-            Margin = new Padding(0, 0, 0, 8)
+            Margin = new Padding(0, 0, 0, 8),
+            Padding = new Padding(6, 4, 6, 4)
         };
-        cardFolio.Paint += (_, e) => ControlPaint.DrawBorder(e.Graphics, cardFolio.ClientRectangle, AppTheme.CardBorder, ButtonBorderStyle.Solid);
+        AppTheme.StyleCorporateCard(cardFolio, null, AppTheme.AccentBlue, AppTheme.CardBorder);
         cardFolio.Controls.Add(_lblFolioCard);
 
-        Panel gridHost = new() { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
+        Panel gridHost = new() { Dock = DockStyle.Fill, Padding = new Padding(4, 6, 4, 4) };
         ConfigureGrid();
+        AppTheme.StyleCorporateGridHost(gridHost, _dgvChecks, AppTheme.AccentBlue, AppTheme.CardBorder);
         gridHost.Controls.Add(_dgvChecks);
 
-        leftPane.Controls.Add(gridHost);
+        Panel gridMargin = new() { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
+        gridMargin.Controls.Add(gridHost);
+
+        leftPane.Controls.Add(gridMargin);
         leftPane.Controls.Add(cardFolio);
         split.Panel1.Controls.Add(leftPane);
 

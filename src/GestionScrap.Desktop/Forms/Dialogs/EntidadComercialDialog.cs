@@ -44,9 +44,33 @@ public sealed class EntidadComercialDialog : Form
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(700, 625);
+        ClientSize = new Size(730, showFirebirdSyncOption ? 672 : 636);
         BackColor = AppTheme.CanvasLight;
         Icon = AppTheme.LoadAppIcon();
+
+        Panel header = new()
+        {
+            Dock = DockStyle.Top,
+            Height = 46,
+            BackColor = AppTheme.HeaderDark,
+            Padding = new Padding(16, 0, 16, 2)
+        };
+        header.Paint += (_, e) =>
+        {
+            using SolidBrush gold = new(AppTheme.AccentGold);
+            e.Graphics.FillRectangle(gold, 0, header.Height - 2, header.Width, 2);
+        };
+        header.Controls.Add(new Label
+        {
+            Text = _isEdit
+                ? $"EDITAR FICHA CLIENTE / PROVEEDOR · {existing!.RutFormateado}"
+                : "CREAR NUEVO CLIENTE / PROVEEDOR (CRM ÚNICO POR RUT)",
+            Font = AppTheme.FontSection,
+            ForeColor = Color.White,
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false
+        });
 
         foreach (TextBox tb in new[] { _txtRut, _txtRazonSocial, _txtNombreComercial, _txtGiro, _txtDireccion, _txtComuna, _txtCiudad, _txtContacto, _txtTelefono, _txtFax, _txtCasilla, _txtEmail, _txtCondicion, _txtObservaciones })
         {
@@ -83,17 +107,21 @@ public sealed class EntidadComercialDialog : Form
             UiHelpers.SelectNullablePlanta(_cmbPlanta, existing.PlantaAsociada);
         }
 
+        Panel formHost = new() { Dock = DockStyle.Fill, Padding = new Padding(12), BackColor = AppTheme.CanvasLight };
+        Panel formCard = new() { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(12, 10, 12, 8) };
+        AppTheme.StyleCorporateCard(formCard, AppTheme.AccentBlue, null, AppTheme.CardBorder);
+
         TableLayoutPanel form = new()
         {
             Dock = DockStyle.Fill,
             ColumnCount = 4,
             RowCount = 11,
-            Padding = new Padding(16, 14, 16, 10),
+            Padding = new Padding(4, 4, 4, 4),
             AutoScroll = true
         };
         form.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 118));
         form.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        form.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 118));
+        form.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 112));
         form.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
 
         FlowLayoutPanel roleRow = new() { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false, Margin = Padding.Empty };
@@ -102,7 +130,21 @@ public sealed class EntidadComercialDialog : Form
         _chkActivo.Margin = new Padding(0, 4, 0, 0);
         roleRow.Controls.AddRange([_chkCliente, _chkProveedor, _chkActivo]);
 
-        AddRow(form, 0, "RUT *:", _txtRut, "Planta Asoc.:", _cmbPlanta);
+        Control rutInput = _txtRut;
+        if (!_isEdit)
+        {
+            Panel rutWrap = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
+            Button btnFmtRut = AppTheme.CreateButton("Calc. DV", IconKind.Check, ButtonVariant.Secondary, (_, _) => FormatRutWithDv(),
+                "Calcular dígito verificador y formatear RUT chileno", null, 88, 28, AppTheme.FontButtonCompact);
+            btnFmtRut.Dock = DockStyle.Right;
+            _txtRut.Dock = DockStyle.Fill;
+            _txtRut.Margin = Padding.Empty;
+            rutWrap.Controls.Add(_txtRut);
+            rutWrap.Controls.Add(btnFmtRut);
+            rutInput = rutWrap;
+        }
+
+        AddRow(form, 0, "RUT *:", rutInput, "Planta Asoc.:", _cmbPlanta);
         AddSpanRow(form, 1, "Roles / Estado:", roleRow);
         AddSpanRow(form, 2, "Razón Social *:", _txtRazonSocial);
         AddRow(form, 3, "Nombre Com.:", _txtNombreComercial, "Giro:", _txtGiro);
@@ -114,8 +156,11 @@ public sealed class EntidadComercialDialog : Form
         AddSpanRow(form, 9, "Observaciones:", _txtObservaciones, 60);
         if (showFirebirdSyncOption)
         {
-            AddSpanRow(form, 10, "Firebird Sync:", _chkSyncFirebird, 30);
+            AddSpanRow(form, 10, "Firebird Sync:", _chkSyncFirebird, 32);
         }
+
+        formCard.Controls.Add(form);
+        formHost.Controls.Add(formCard);
 
         Button btnCancel = AppTheme.CreateButton("Cancelar", IconKind.Close, ButtonVariant.Secondary, null, null, null, 0, 34);
         btnCancel.DialogResult = DialogResult.Cancel;
@@ -124,8 +169,25 @@ public sealed class EntidadComercialDialog : Form
 
         AcceptButton = btnSave;
         CancelButton = btnCancel;
-        Controls.Add(form);
+        Controls.Add(formHost);
+        Controls.Add(header);
         Controls.Add(footer);
+    }
+
+    private void FormatRutWithDv()
+    {
+        string raw = _txtRut.Text.Trim();
+        int dash = raw.IndexOf('-');
+        string digits = new([.. (dash > 0 ? raw[..dash] : raw).Where(char.IsDigit)]);
+        if (digits.Length < 5)
+        {
+            MessageBox.Show(this, "Ingrese al menos 5 dígitos numéricos del RUT para calcular el dígito verificador.", "Calcular DV", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            _txtRut.Focus();
+            return;
+        }
+
+        string dv = RutChileno.ComputeDv(digits);
+        _txtRut.Text = $"{digits}-{dv}";
     }
 
     private static Label MkLabel(string text) => new()

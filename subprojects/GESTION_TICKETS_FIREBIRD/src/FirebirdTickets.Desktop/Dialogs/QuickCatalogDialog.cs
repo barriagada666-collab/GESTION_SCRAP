@@ -11,13 +11,13 @@ public sealed class QuickCatalogDialog : Form
     private readonly IFirebirdTicketRepository _repo;
     private readonly FirebirdEndpointConfig _endpoint;
     private readonly bool _isCliente;
-    private readonly TextBox _txtCode = new() { Width = 200 };
-    private readonly TextBox _txtName = new() { Width = 280 };
-    private readonly TextBox _txtExtra1 = new() { Width = 280 };
-    private readonly TextBox _txtExtra2 = new() { Width = 200 };
-    private readonly TextBox _txtGiro = new() { Width = 280 };
-    private readonly TextBox _txtTelefono = new() { Width = 200 };
-    private readonly TextBox _txtFax = new() { Width = 200 };
+    private readonly TextBox _txtCode = new() { Dock = DockStyle.Fill };
+    private readonly TextBox _txtName = new() { Dock = DockStyle.Fill };
+    private readonly TextBox _txtExtra1 = new() { Dock = DockStyle.Fill };
+    private readonly TextBox _txtExtra2 = new() { Dock = DockStyle.Fill };
+    private readonly TextBox _txtGiro = new() { Dock = DockStyle.Fill };
+    private readonly TextBox _txtTelefono = new() { Dock = DockStyle.Fill };
+    private readonly TextBox _txtFax = new() { Dock = DockStyle.Fill };
     private readonly ToolTip _tip = new();
 
     public CatalogClienteItem? CreatedCliente { get; private set; }
@@ -33,16 +33,42 @@ public sealed class QuickCatalogDialog : Form
             ? $"Nuevo Cliente Directo en Firebird ({endpoint.Plant.ToShortTitle()})"
             : $"Nuevo Producto / Material en Firebird ({endpoint.Plant.ToShortTitle()})";
         Icon = AppTheme.LoadAppIcon();
-        Width = 490;
-        Height = isCliente ? 405 : 265;
+        Width = 520;
+        Height = isCliente ? 460 : 300;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent;
         BackColor = AppTheme.CanvasLight;
 
-        TableLayoutPanel tbl = new() { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 2 };
-        tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 125));
+        foreach (TextBox tb in new[] { _txtCode, _txtName, _txtExtra1, _txtExtra2, _txtGiro, _txtTelefono, _txtFax })
+        {
+            AppTheme.ApplyInputStyle(tb);
+            tb.Font = AppTheme.FontBody;
+        }
+
+        Panel header = new() { Dock = DockStyle.Top, Height = 46, BackColor = AppTheme.HeaderDark, Padding = new Padding(14, 0, 14, 2) };
+        header.Paint += (_, e) =>
+        {
+            using SolidBrush gold = new(AppTheme.AccentGold);
+            e.Graphics.FillRectangle(gold, 0, header.Height - 2, header.Width, 2);
+        };
+        header.Controls.Add(new Label
+        {
+            Dock = DockStyle.Fill,
+            Text = isCliente ? $"ALTA RÁPIDA CLIENTE · {endpoint.Nombre}" : $"ALTA RÁPIDA PRODUCTO · {endpoint.Nombre}",
+            Font = AppTheme.FontSection,
+            ForeColor = Color.White,
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false
+        });
+
+        Panel cardWrap = new() { Dock = DockStyle.Fill, Padding = new Padding(12), BackColor = AppTheme.CanvasLight };
+        Panel formCard = new() { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(14, 12, 14, 8) };
+        AppTheme.StyleCorporateCard(formCard, AppTheme.AccentBlue, null, AppTheme.CardBorder);
+
+        TableLayoutPanel tbl = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
+        tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 138));
         tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         if (isCliente)
@@ -63,19 +89,19 @@ public sealed class QuickCatalogDialog : Form
             AddRow(tbl, 2, "Unidad Medida:", _txtExtra1);
         }
 
-        Panel footer = new() { Dock = DockStyle.Bottom, Height = 52, BackColor = Color.White, Padding = new Padding(14, 9, 14, 9) };
-        FlowLayoutPanel flow = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
-        Button btnSave = AppTheme.CreateButton("Grabar en Firebird", IconKind.Save, AppTheme.ButtonVariant.Success, (_, _) => _ = SaveAsync(), "Insertar o actualizar registro de catálogo en Firebird", _tip, 150, 32);
+        formCard.Controls.Add(tbl);
+        cardWrap.Controls.Add(formCard);
+
+        Button btnSave = AppTheme.CreateButton("Grabar en Firebird", IconKind.Save, AppTheme.ButtonVariant.Success, (_, _) => _ = SaveAsync(), "Insertar o actualizar registro de catálogo en Firebird", _tip, 152, 34);
         Button btnCancel = AppTheme.CreateButton("Cancelar", IconKind.Close, AppTheme.ButtonVariant.Secondary, (_, _) =>
         {
             DialogResult = DialogResult.Cancel;
             Close();
-        }, "Cerrar sin guardar", _tip, 92, 32);
+        }, "Cerrar sin guardar", _tip, 96, 34);
+        Panel footer = AppTheme.CreateDialogFooter(btnCancel, btnSave);
 
-        flow.Controls.AddRange([btnCancel, btnSave]);
-        footer.Controls.Add(flow);
-
-        Controls.Add(tbl);
+        Controls.Add(cardWrap);
+        Controls.Add(header);
         Controls.Add(footer);
     }
 

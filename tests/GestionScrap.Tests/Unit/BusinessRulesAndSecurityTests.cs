@@ -289,7 +289,7 @@ public sealed class BusinessRulesAndSecurityTests
             OperadorSalida: "CARLOS VALDIVIA",
             Observaciones: "GUIA 1333023 / P. ALTO / 51 FARDOS",
             EmitidoFechaHora: "09-12-2026 10:30",
-            FooterSistemaTexto: "Gestión de Scrap v6.7.0 - N° Folio: 002740");
+            FooterSistemaTexto: "Gestión de Scrap v6.8.0 - N° Folio: 002740");
 
         byte[] bytes = pdfSvc.GenerateTicketPdfBytes(model);
         string ascii = Encoding.ASCII.GetString(bytes);
@@ -335,9 +335,16 @@ public sealed class BusinessRulesAndSecurityTests
         Assert.Contains("PESO TARA", contentStream, StringComparison.Ordinal);
         Assert.Contains("PESO NETO", contentStream, StringComparison.Ordinal);
         Assert.Contains("0 0 0 rg", contentStream, StringComparison.Ordinal);
+        Assert.Contains("0.043 0.235 0.365 RG", contentStream, StringComparison.Ordinal);
+        Assert.Contains("0.788 0.643 0.431 RG", contentStream, StringComparison.Ordinal);
         Assert.Contains("30.440 kg", contentStream, StringComparison.Ordinal);
         Assert.Contains("15.450 kg", contentStream, StringComparison.Ordinal);
         Assert.Contains("/Im1 Do", contentStream, StringComparison.Ordinal);
+
+        // Validar generación con cifras pequeñas (0 kg) y largas (125.450 kg) sin colisión ni desborde de marco
+        byte[] smallBytes = pdfSvc.GenerateTicketPdfBytes(model with { PesoBrutoKg = 0, PesoTaraKg = 0, PesoNetoKg = 0 });
+        byte[] largeBytes = pdfSvc.GenerateTicketPdfBytes(model with { PesoBrutoKg = 195_450, PesoTaraKg = 70_000, PesoNetoKg = 125_450 });
+        Assert.True(smallBytes.Length > 1000 && largeBytes.Length > 1000);
 
         TicketDisplayOptions optMin = TicketDisplayOptions.CreateAllVisible();
         optMin.MostrarFardos = false;

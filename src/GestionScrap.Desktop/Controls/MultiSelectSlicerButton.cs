@@ -122,9 +122,9 @@ public sealed class MultiSelectSlicerButton : IDisposable
         {
             Size = new Size(340, 355),
             BackColor = AppTheme.CardSurface,
-            Padding = new Padding(10),
-            BorderStyle = BorderStyle.FixedSingle
+            Padding = new Padding(10)
         };
+        AppTheme.StyleCorporateCard(host, AppTheme.AccentBlue, null, AppTheme.CardBorder);
 
         Label lblHeader = new()
         {

@@ -16,22 +16,24 @@ public sealed class ClientesCrudDialog : Form
     private readonly short _operatorId;
     private readonly ToolTip _tip = new();
 
-    private readonly TextBox _txtBuscar = new() { Width = 230, Font = AppTheme.FontBody, PlaceholderText = "Buscar RUT, Nombre, Giro o Ciudad..." };
+    private readonly TextBox _txtBuscar = new() { Dock = DockStyle.Fill, Font = AppTheme.FontBody, PlaceholderText = "Buscar RUT, Nombre, Giro o Ciudad..." };
     private readonly DoubleBufferedGrid _dgvClientes = new() { Dock = DockStyle.Fill };
 
-    private readonly TextBox _txtRutBody = new() { Width = 140, Font = AppTheme.FontMonoBold, MaxLength = 10 };
+    private readonly TextBox _txtRutBody = new() { Width = 132, Font = AppTheme.FontMonoBold, MaxLength = 10 };
     private readonly TextBox _txtDigito = new() { Width = 36, Font = AppTheme.FontMonoBold, MaxLength = 1, CharacterCasing = CharacterCasing.Upper, TextAlign = HorizontalAlignment.Center };
     private readonly TextBox _txtNombre = new() { Dock = DockStyle.Fill, Font = AppTheme.FontBodyBold, MaxLength = 40, CharacterCasing = CharacterCasing.Upper };
     private readonly TextBox _txtGiro = new() { Dock = DockStyle.Fill, Font = AppTheme.FontBody, MaxLength = 30, CharacterCasing = CharacterCasing.Upper };
     private readonly TextBox _txtDireccion = new() { Dock = DockStyle.Fill, Font = AppTheme.FontBody, MaxLength = 40, CharacterCasing = CharacterCasing.Upper };
     private readonly TextBox _txtComuna = new() { Dock = DockStyle.Fill, Font = AppTheme.FontBody, MaxLength = 40, CharacterCasing = CharacterCasing.Upper };
     private readonly TextBox _txtCiudad = new() { Dock = DockStyle.Fill, Font = AppTheme.FontBody, MaxLength = 20, CharacterCasing = CharacterCasing.Upper };
-    private readonly TextBox _txtTelefono = new() { Width = 150, Font = AppTheme.FontBody, MaxLength = 20 };
-    private readonly TextBox _txtFax = new() { Width = 150, Font = AppTheme.FontBody, MaxLength = 20 };
+    private readonly TextBox _txtTelefono = new() { Dock = DockStyle.Fill, Font = AppTheme.FontBody, MaxLength = 20 };
+    private readonly TextBox _txtFax = new() { Dock = DockStyle.Fill, Font = AppTheme.FontBody, MaxLength = 20 };
     private readonly TextBox _txtCasilla = new() { Dock = DockStyle.Fill, Font = AppTheme.FontBody, MaxLength = 20 };
-    private readonly Label _lblIngrPor = new() { AutoSize = true, Font = AppTheme.FontSmallBold, ForeColor = AppTheme.TextSecondary, Text = "Ingr. por: -" };
-    private readonly Label _lblModifPor = new() { AutoSize = true, Font = AppTheme.FontSmallBold, ForeColor = AppTheme.TextSecondary, Text = "Modif. por: -" };
-    private readonly Label _lblStatus = new() { Dock = DockStyle.Fill, Font = AppTheme.FontSmall, ForeColor = AppTheme.TextSecondary, TextAlign = ContentAlignment.MiddleLeft };
+    private readonly Panel _modeBanner = new() { Dock = DockStyle.Top, Height = 34, Padding = new Padding(10, 0, 10, 0) };
+    private readonly Label _lblFormMode = new() { Dock = DockStyle.Fill, Font = AppTheme.FontSmallBold, ForeColor = Color.White, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, AutoEllipsis = true };
+    private readonly Label _lblIngrPor = new() { Dock = DockStyle.Fill, Font = AppTheme.FontSmallBold, ForeColor = AppTheme.TextSecondary, Text = "Ingr. por: -", TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, AutoEllipsis = true };
+    private readonly Label _lblModifPor = new() { Dock = DockStyle.Fill, Font = AppTheme.FontSmallBold, ForeColor = AppTheme.TextSecondary, Text = "Modif. por: -", TextAlign = ContentAlignment.MiddleRight, UseMnemonic = false, AutoEllipsis = true };
+    private readonly Label _lblStatus = new() { Dock = DockStyle.Fill, Font = AppTheme.FontSmall, ForeColor = AppTheme.TextSecondary, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, AutoEllipsis = true };
 
     private readonly Button _btnGuardar;
     private readonly Button _btnEliminar;
@@ -56,13 +58,23 @@ public sealed class ClientesCrudDialog : Form
 
         Text = $"CRUD Clientes Directo Firebird · {endpoint.Plant.ToShortTitle()}";
         Icon = AppTheme.LoadAppIcon();
-        Width = 1040;
-        Height = 610;
-        MinimumSize = new Size(920, 540);
+        Width = 1080;
+        Height = 640;
+        MinimumSize = new Size(960, 580);
         StartPosition = FormStartPosition.CenterParent;
         BackColor = AppTheme.CanvasLight;
 
-        Panel header = new() { Dock = DockStyle.Top, Height = 50, BackColor = AppTheme.HeaderDark, Padding = new Padding(14, 8, 14, 8) };
+        foreach (TextBox tb in new[] { _txtBuscar, _txtRutBody, _txtDigito, _txtNombre, _txtGiro, _txtDireccion, _txtComuna, _txtCiudad, _txtTelefono, _txtFax, _txtCasilla })
+        {
+            AppTheme.ApplyInputStyle(tb);
+        }
+
+        Panel header = new() { Dock = DockStyle.Top, Height = 52, BackColor = AppTheme.HeaderDark, Padding = new Padding(14, 8, 14, 10) };
+        header.Paint += (_, e) =>
+        {
+            using SolidBrush gold = new(AppTheme.AccentGold);
+            e.Graphics.FillRectangle(gold, 0, header.Height - 2, header.Width, 2);
+        };
         Label lblHead = new()
         {
             Text = $"MAESTRO DE CLIENTES FIREBIRD ({(endpoint.SchemaKind == FirebirdSchemaKind.Pwarehouse ? "CLI_PROV" : "DBCLIENTES")}) — {endpoint.Nombre}",
@@ -70,7 +82,8 @@ public sealed class ClientesCrudDialog : Form
             ForeColor = Color.White,
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleLeft,
-            UseMnemonic = false
+            UseMnemonic = false,
+            AutoEllipsis = true
         };
         header.Controls.Add(lblHead);
 
@@ -83,10 +96,12 @@ public sealed class ClientesCrudDialog : Form
             BackColor = AppTheme.CanvasLight
         };
 
-        // Left pane: Search + Grid
+        // Left pane: Responsive Search Card + Bordered Grid Card
         Panel leftPane = split.Panel1;
-        FlowLayoutPanel searchBar = new() { Dock = DockStyle.Top, Height = 40, BackColor = Color.White, Padding = new Padding(6, 5, 6, 4), WrapContents = false };
-        _txtBuscar.Margin = new Padding(0, 2, 6, 0);
+        leftPane.Padding = new Padding(0, 0, 3, 0);
+
+        Panel searchCard = new() { Dock = DockStyle.Top, Height = 46, BackColor = Color.White, Padding = new Padding(8, 7, 8, 7) };
+        AppTheme.StyleCorporateCard(searchCard, AppTheme.AccentBlue, null, AppTheme.CardBorder);
         if (!string.IsNullOrWhiteSpace(initialRutOrSearch))
         {
             _txtBuscar.Text = initialRutOrSearch.Trim();
@@ -101,29 +116,58 @@ public sealed class ClientesCrudDialog : Form
         };
         _txtBuscar.TextChanged += (_, _) => ApplySearchFilter();
 
+        Panel searchTextWrap = new() { Dock = DockStyle.Fill, Padding = new Padding(0, 2, 8, 0) };
+        searchTextWrap.Controls.Add(_txtBuscar);
+
         Button btnRefrescar = AppTheme.CreateButton("Refrescar", IconKind.Refresh, AppTheme.ButtonVariant.Primary, (_, _) => _ = ExecuteUiSafeAsync(LoadClientesAsync), "Recargar lista de clientes desde Firebird", _tip, 102, 30);
         Button btnNuevo = AppTheme.CreateButton("Nuevo", IconKind.Plus, AppTheme.ButtonVariant.Success, (_, _) => PrepareNewCliente(), "Limpiar ficha para crear un nuevo Cliente en Firebird", _tip, 84, 30);
-        searchBar.Controls.AddRange([_txtBuscar, btnRefrescar, btnNuevo]);
+        btnRefrescar.Margin = new Padding(0, 0, 6, 0);
+        btnNuevo.Margin = Padding.Empty;
+
+        FlowLayoutPanel searchActions = new() { Dock = DockStyle.Right, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty, Padding = Padding.Empty };
+        searchActions.Controls.AddRange([btnRefrescar, btnNuevo]);
+
+        searchCard.Controls.Add(searchTextWrap);
+        searchCard.Controls.Add(searchActions);
 
         ConfigureGrid();
-        Panel gridCard = new() { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(4) };
+        Panel gridCard = new() { Dock = DockStyle.Fill, Padding = new Padding(4, 6, 4, 4), Margin = new Padding(0, 8, 0, 0) };
+        AppTheme.StyleCorporateGridHost(gridCard, _dgvClientes, AppTheme.AccentBlue, AppTheme.CardBorder);
         gridCard.Controls.Add(_dgvClientes);
 
-        leftPane.Controls.Add(gridCard);
-        leftPane.Controls.Add(searchBar);
+        Panel gridWrap = new() { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
+        gridWrap.Controls.Add(gridCard);
 
-        // Right pane: Legacy-aligned Client Detail Form (media_1796830792826_0006b90e.png)
+        leftPane.Controls.Add(gridWrap);
+        leftPane.Controls.Add(searchCard);
+
+        // Right pane: Legacy-aligned Client Detail Form with Corporate Borders & Mode Banner
         Panel rightPane = split.Panel2;
-        Panel formCard = new() { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(16, 14, 16, 10) };
+        rightPane.Padding = new Padding(3, 0, 0, 0);
+
+        Panel formCard = new() { Dock = DockStyle.Fill, BackColor = Color.White };
+        AppTheme.StyleCorporateCard(formCard, AppTheme.AccentBlue, null, AppTheme.CardBorder);
+
+        _modeBanner.BackColor = AppTheme.HeaderEmerald;
+        _modeBanner.Paint += (_, e) =>
+        {
+            using SolidBrush gold = new(AppTheme.AccentGold);
+            e.Graphics.FillRectangle(gold, 0, _modeBanner.Height - 2, _modeBanner.Width, 2);
+        };
+        _lblFormMode.Text = "MODO: CREAR NUEVO CLIENTE EN FIREBIRD";
+        _modeBanner.Controls.Add(_lblFormMode);
+
+        Panel formBody = new() { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(14, 12, 14, 10), BackColor = Color.White };
 
         TableLayoutPanel tbl = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
-        tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 96));
+        tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 88));
         tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 
         FlowLayoutPanel rutRow = new() { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
         _txtRutBody.Margin = new Padding(0, 2, 4, 0);
+        Label lblGuion = new() { Text = "-", Font = AppTheme.FontBodyBold, AutoSize = true, Margin = new Padding(0, 5, 4, 0), UseMnemonic = false };
         _txtDigito.Margin = new Padding(0, 2, 8, 0);
-        Button btnCalcDv = AppTheme.CreateButton("Calc DV", IconKind.Check, AppTheme.ButtonVariant.Secondary, (_, _) => AutoComputeDv(), "Calcular dígito verificador chileno automáticamente", _tip, 86, 28);
+        Button btnCalcDv = AppTheme.CreateButton("Calc. DV", IconKind.Check, AppTheme.ButtonVariant.Secondary, (_, _) => AutoComputeDv(), "Calcular dígito verificador chileno automáticamente", _tip, 92, 28);
         _txtRutBody.TextChanged += (_, _) =>
         {
             if (_isCreateNew)
@@ -135,7 +179,7 @@ public sealed class ClientesCrudDialog : Form
                 }
             }
         };
-        rutRow.Controls.AddRange([_txtRutBody, _txtDigito, btnCalcDv]);
+        rutRow.Controls.AddRange([_txtRutBody, lblGuion, _txtDigito, btnCalcDv]);
         AddFormRow(tbl, 0, "Rut *:", rutRow);
         AddFormRow(tbl, 1, "Nombre *:", _txtNombre);
         AddFormRow(tbl, 2, "Giro:", _txtGiro);
@@ -143,48 +187,71 @@ public sealed class ClientesCrudDialog : Form
         AddFormRow(tbl, 4, "Ciudad:", _txtCiudad);
         AddFormRow(tbl, 5, "Comuna:", _txtComuna);
 
-        FlowLayoutPanel telFaxRow = new() { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
-        _txtTelefono.Margin = new Padding(0, 2, 14, 0);
-        Label lblFaxInline = new() { Text = "Fax:", Font = AppTheme.FontSmallBold, ForeColor = AppTheme.TextPrimary, AutoSize = true, Margin = new Padding(0, 6, 6, 0) };
+        TableLayoutPanel telFaxRow = new() { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, Margin = Padding.Empty };
+        telFaxRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        telFaxRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        telFaxRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        telFaxRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _txtTelefono.Margin = new Padding(0, 2, 10, 0);
+        Label lblFaxInline = new() { Text = "Fax:", Font = AppTheme.FontSmallBold, ForeColor = AppTheme.TextPrimary, AutoSize = true, Margin = new Padding(2, 6, 8, 0), UseMnemonic = false };
         _txtFax.Margin = new Padding(0, 2, 0, 0);
-        telFaxRow.Controls.AddRange([_txtTelefono, lblFaxInline, _txtFax]);
+        telFaxRow.Controls.Add(_txtTelefono, 0, 0);
+        telFaxRow.Controls.Add(lblFaxInline, 1, 0);
+        telFaxRow.Controls.Add(_txtFax, 2, 0);
         AddFormRow(tbl, 6, "Teléfono:", telFaxRow);
 
         AddFormRow(tbl, 7, "Casilla:", _txtCasilla);
 
-        Panel auditBox = new()
+        Panel auditCard = new()
         {
             Dock = DockStyle.Top,
-            Height = 44,
+            Height = 40,
             BackColor = AppTheme.CanvasLight,
-            Padding = new Padding(10, 10, 10, 6),
+            Padding = new Padding(10, 6, 10, 6),
             Margin = new Padding(0, 12, 0, 0)
         };
-        auditBox.Controls.Add(_lblModifPor);
-        _lblModifPor.Dock = DockStyle.Right;
-        auditBox.Controls.Add(_lblIngrPor);
-        _lblIngrPor.Dock = DockStyle.Left;
+        AppTheme.StyleCorporateCard(auditCard, null, null, AppTheme.CardBorder);
+
+        TableLayoutPanel auditTbl = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+        auditTbl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        auditTbl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        auditTbl.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+        auditTbl.Controls.Add(_lblIngrPor, 0, 0);
+        auditTbl.Controls.Add(_lblModifPor, 1, 0);
+        auditCard.Controls.Add(auditTbl);
+
+        Panel auditSpacer = new() { Dock = DockStyle.Top, Height = 10 };
 
         if (endpoint.SchemaKind == FirebirdSchemaKind.Pwarehouse)
         {
             Label lblPwNote = new()
             {
                 Text = "Nota PWAREHOUSE (Talcahuano): en BD CLI_PROV se almacenan RUT y Nombre.",
-                Font = AppTheme.FontSmall,
+                Font = AppTheme.FontSmallBold,
                 ForeColor = AppTheme.AccentAmber,
                 Dock = DockStyle.Bottom,
-                Height = 24
+                Height = 26,
+                TextAlign = ContentAlignment.MiddleLeft
             };
-            formCard.Controls.Add(lblPwNote);
+            formBody.Controls.Add(lblPwNote);
         }
 
-        formCard.Controls.Add(auditBox);
-        formCard.Controls.Add(tbl);
+        formBody.Controls.Add(auditCard);
+        formBody.Controls.Add(auditSpacer);
+        formBody.Controls.Add(tbl);
+
+        formCard.Controls.Add(formBody);
+        formCard.Controls.Add(_modeBanner);
         rightPane.Controls.Add(formCard);
 
-        // Footer bar
-        Panel footer = new() { Dock = DockStyle.Bottom, Height = 54, BackColor = Color.White, Padding = new Padding(12, 10, 12, 10) };
-        Panel statusWrap = new() { Dock = DockStyle.Fill };
+        // Footer bar con borde corporativo superior
+        Panel footer = new() { Dock = DockStyle.Bottom, Height = 56, BackColor = Color.White, Padding = new Padding(14, 10, 14, 10) };
+        footer.Paint += (_, e) =>
+        {
+            using Pen p = new(AppTheme.CardBorder, 1f);
+            e.Graphics.DrawLine(p, 0, 0, footer.Width, 0);
+        };
+        Panel statusWrap = new() { Dock = DockStyle.Fill, Padding = new Padding(0, 0, 10, 0) };
         statusWrap.Controls.Add(_lblStatus);
 
         FlowLayoutPanel actions = new() { Dock = DockStyle.Right, AutoSize = true, WrapContents = false };
@@ -194,8 +261,8 @@ public sealed class ClientesCrudDialog : Form
             Close();
         }, "Cerrar ventana", _tip, 92, 32);
         _btnEliminar = AppTheme.CreateButton("Eliminar", IconKind.Trash, AppTheme.ButtonVariant.Danger, (_, _) => _ = ExecuteUiSafeAsync(DeleteSelectedAsync), "Eliminar cliente de Firebird (solo si no tiene tickets)", _tip, 96, 32);
-        _btnGuardar = AppTheme.CreateButton("Guardar Cliente", IconKind.Save, AppTheme.ButtonVariant.Success, (_, _) => _ = ExecuteUiSafeAsync(SaveCurrentAsync), "Crear o actualizar ficha del cliente en Firebird", _tip, 138, 32);
-        _btnUsarEnTicket = AppTheme.CreateButton("Usar en Ticket", IconKind.Check, AppTheme.ButtonVariant.Primary, (_, _) => UseCurrentAndClose(), "Seleccionar este cliente en el editor de ticket", _tip, 130, 32);
+        _btnGuardar = AppTheme.CreateButton("Crear Cliente", IconKind.Save, AppTheme.ButtonVariant.Success, (_, _) => _ = ExecuteUiSafeAsync(SaveCurrentAsync), "Crear o actualizar ficha del cliente en Firebird", _tip, 146, 32);
+        _btnUsarEnTicket = AppTheme.CreateButton("Usar en Ticket", IconKind.Check, AppTheme.ButtonVariant.Primary, (_, _) => UseCurrentAndClose(), "Seleccionar este cliente en el editor de ticket", _tip, 134, 32);
 
         actions.Controls.AddRange([_btnEliminar, _btnGuardar, _btnUsarEnTicket, btnCerrar]);
         footer.Controls.Add(statusWrap);
@@ -208,11 +275,11 @@ public sealed class ClientesCrudDialog : Form
         Load += (_, _) =>
         {
             PerformLayout();
-            if (split.Width > 760)
+            if (split.Width > 860)
             {
-                split.Panel1MinSize = 360;
-                split.Panel2MinSize = 420;
-                split.SplitterDistance = (int)(split.Width * 0.48);
+                split.Panel1MinSize = 410;
+                split.Panel2MinSize = 440;
+                split.SplitterDistance = (int)(split.Width * 0.45);
             }
         };
         Shown += (_, _) => _ = ExecuteUiSafeAsync(LoadClientesAsync);
@@ -234,6 +301,10 @@ public sealed class ClientesCrudDialog : Form
             {
                 LoadIntoForm(item);
             }
+        };
+        _dgvClientes.CellDoubleClick += (_, e) =>
+        {
+            if (e.RowIndex >= 0) UseCurrentAndClose();
         };
     }
 
@@ -329,8 +400,10 @@ public sealed class ClientesCrudDialog : Form
         _txtCasilla.Clear();
         _lblIngrPor.Text = "Ingr. por: (Nuevo)";
         _lblModifPor.Text = "Modif. por: -";
+        _modeBanner.BackColor = AppTheme.HeaderEmerald;
+        _lblFormMode.Text = "MODO: CREAR NUEVO CLIENTE EN FIREBIRD";
         _btnGuardar.Text = "  Crear Cliente";
-        AppTheme.EnsureButtonFitsText(_btnGuardar, 138, 32);
+        AppTheme.EnsureButtonFitsText(_btnGuardar, 146, 32);
         _btnEliminar.Enabled = false;
         _btnUsarEnTicket.Enabled = false;
         _txtRutBody.Focus();
@@ -361,8 +434,10 @@ public sealed class ClientesCrudDialog : Form
         _lblIngrPor.Text = $"Ingr. por: {ingText}";
         _lblModifPor.Text = $"Modif. por: {modText}";
 
+        _modeBanner.BackColor = AppTheme.AccentBlue;
+        _lblFormMode.Text = $"MODO: EDITANDO CLIENTE · {item.RutCompleto}";
         _btnGuardar.Text = "  Actualizar Cliente";
-        AppTheme.EnsureButtonFitsText(_btnGuardar, 138, 32);
+        AppTheme.EnsureButtonFitsText(_btnGuardar, 146, 32);
         _btnEliminar.Enabled = true;
         _btnUsarEnTicket.Enabled = true;
     }

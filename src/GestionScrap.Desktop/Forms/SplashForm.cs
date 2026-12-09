@@ -80,13 +80,28 @@ public sealed class SplashForm : Form
             Padding = new Padding(28)
         };
 
+        Panel wordmarkBanner = new()
+        {
+            Bounds = new Rectangle(28, 22, 188, 92),
+            BackColor = AppTheme.HeaderDark,
+            Padding = new Padding(10, 8, 10, 10)
+        };
+        wordmarkBanner.Paint += (_, e) =>
+        {
+            using SolidBrush gold = new(AppTheme.AccentGold);
+            e.Graphics.FillRectangle(gold, 0, wordmarkBanner.Height - 3, wordmarkBanner.Width, 3);
+            using Pen navyEdge = new(AppTheme.SidebarDark, 1f);
+            e.Graphics.DrawRectangle(navyEdge, 0, 0, wordmarkBanner.Width - 1, wordmarkBanner.Height - 1);
+        };
+
         PictureBox picWordmark = new()
         {
-            Size = new Size(176, 92),
-            Location = new Point(28, 22),
+            Dock = DockStyle.Fill,
             SizeMode = PictureBoxSizeMode.Zoom,
+            BackColor = Color.Transparent,
             Image = AppTheme.LoadCambiasoWordmark()
         };
+        wordmarkBanner.Controls.Add(picWordmark);
 
         Label lblAppTitle = new()
         {
@@ -135,13 +150,13 @@ public sealed class SplashForm : Form
             Bounds = new Rectangle(28, 316, 340, 20)
         };
 
-        rightPane.Controls.AddRange([picWordmark, lblAppTitle, lblAppSub, _progressTrack, _lblStatus, lblVersion, lblCopy]);
+        rightPane.Controls.AddRange([wordmarkBanner, lblAppTitle, lblAppSub, _progressTrack, _lblStatus, lblVersion, lblCopy]);
         Controls.Add(rightPane);
         Controls.Add(leftPane);
 
         Paint += (_, e) =>
         {
-            using Pen border = new(AppTheme.CardBorder, 1f);
+            using Pen border = new(AppTheme.HeaderDark, 2f);
             e.Graphics.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
         };
     }

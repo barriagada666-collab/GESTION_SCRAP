@@ -126,9 +126,9 @@ public sealed class GrupoMaterialControl : ScrapTabControlBase
         {
             Dock = DockStyle.Fill,
             BackColor = AppTheme.CardSurface,
-            Padding = new Padding(10),
-            BorderStyle = BorderStyle.FixedSingle
+            Padding = new Padding(10)
         };
+        AppTheme.StyleCorporateCard(pnlLeft, AppTheme.SidebarDark, null, AppTheme.CardBorder);
         Label lblTreeTitle = new()
         {
             Text = "Estructura Editable de Grupos (Nodos Padre / Hijo)",
@@ -286,9 +286,9 @@ public sealed class GrupoMaterialControl : ScrapTabControlBase
         {
             Dock = DockStyle.Fill,
             BackColor = AppTheme.CardSurface,
-            Padding = new Padding(10),
-            BorderStyle = BorderStyle.FixedSingle
+            Padding = new Padding(10)
         };
+        AppTheme.StyleCorporateCard(gridCard, AppTheme.AccentBlue, null, AppTheme.CardBorder);
         Label lblGridTitle = new() { Text = "Consolidado Jerárquico (multi-selección habilitada)", Font = AppTheme.FontSection, ForeColor = AppTheme.AccentBlue, Dock = DockStyle.Top, Height = 26 };
 
         _dgvJerarquia.Columns.AddRange(

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Drawing.Drawing2D;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace FirebirdTickets.Desktop.Theme;
 
@@ -220,6 +221,194 @@ public static class AppTheme
         };
     }
 
+    private sealed class CorporateCardConfig(Color borderColor, Color? topAccentColor, Color? leftAccentColor)
+    {
+        public Color BorderColor { get; set; } = borderColor;
+        public Color? TopAccentColor { get; set; } = topAccentColor;
+        public Color? LeftAccentColor { get; set; } = leftAccentColor;
+    }
+
+    private static readonly ConditionalWeakTable<Panel, CorporateCardConfig> CardConfigs = new();
+
+    /// <summary>Aplica bordes corporativos Cambiaso sobre un panel contenedor eliminando marcos negros Win32.</summary>
+    public static void StyleCorporateCard(
+        Panel panel,
+        Color? topAccentColor = null,
+        Color? leftAccentColor = null,
+        Color? borderColor = null)
+    {
+        ArgumentNullException.ThrowIfNull(panel);
+        panel.BorderStyle = BorderStyle.None;
+        if (panel.BackColor == CanvasLight || panel.BackColor == SystemColors.Control)
+        {
+            panel.BackColor = CardSurface;
+        }
+
+        Color resolvedBorder = borderColor ?? CardBorder;
+        if (CardConfigs.TryGetValue(panel, out CorporateCardConfig? existing))
+        {
+            existing.BorderColor = resolvedBorder;
+            existing.TopAccentColor = topAccentColor;
+            existing.LeftAccentColor = leftAccentColor;
+            panel.Invalidate();
+            return;
+        }
+
+        CorporateCardConfig cfg = new(resolvedBorder, topAccentColor, leftAccentColor);
+        CardConfigs.Add(panel, cfg);
+        panel.Paint += (_, e) =>
+        {
+            int w = Math.Max(1, panel.ClientSize.Width);
+            int h = Math.Max(1, panel.ClientSize.Height);
+            if (cfg.TopAccentColor is { } topC)
+            {
+                using SolidBrush bTop = new(topC);
+                e.Graphics.FillRectangle(bTop, 0, 0, w, 3);
+            }
+
+            if (cfg.LeftAccentColor is { } leftC)
+            {
+                using SolidBrush bLeft = new(leftC);
+                e.Graphics.FillRectangle(bLeft, 0, 0, 4, h);
+            }
+
+            using Pen p = new(cfg.BorderColor, 1f);
+            e.Graphics.DrawRectangle(p, 0, 0, w - 1, h - 1);
+        };
+        panel.SizeChanged += (_, _) => panel.Invalidate();
+    }
+
+    /// <summary>Estiliza un contenedor de grilla con borde corporativo y quita el borde negro exterior del DataGridView.</summary>
+    public static void StyleCorporateGridHost(Panel host, DataGridView dgv, Color? topAccent = null, Color? borderColor = null)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        ArgumentNullException.ThrowIfNull(dgv);
+        StyleDataGridView(dgv);
+        dgv.BorderStyle = BorderStyle.None;
+        if (host.Padding == Padding.Empty)
+        {
+            host.Padding = new Padding(4, topAccent.HasValue ? 5 : 4, 4, 4);
+        }
+
+        StyleCorporateCard(host, topAccent ?? AccentBlue, null, borderColor ?? CardBorder);
+    }
+
+    /// <summary>Crea un contenedor autoajustable que envuelve controles y botones sin recortes horizontales.</summary>
+    public static Panel BuildAutoWrapToolbar(
+        Color? backColor = null,
+        Color? borderColor = null,
+        Color? topAccent = null,
+        Padding? padding = null,
+        params Control[] controls)
+    {
+        Panel host = new()
+        {
+            Dock = DockStyle.Top,
+            BackColor = backColor ?? CardSurface,
+            Padding = padding ?? new Padding(10, 6, 10, 6),
+            Height = 42
+        };
+        StyleCorporateCard(host, topAccent, null, borderColor ?? CardBorder);
+
+        FlowLayoutPanel flow = new()
+        {
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = true,
+            AutoSize = false,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+        flow.Controls.AddRange(controls);
+        host.Controls.Add(flow);
+
+        bool syncing = false;
+        void SyncHeight()
+        {
+            if (syncing || host.IsDisposed || flow.Controls.Count == 0) return;
+            syncing = true;
+            try
+            {
+                int availW = Math.Max(220, host.ClientSize.Width - host.Padding.Horizontal);
+                Size pref = flow.GetPreferredSize(new Size(availW, 0));
+                int flowH = Math.Max(30, pref.Height + 2);
+                int needed = flowH + host.Padding.Vertical + (topAccent.HasValue ? 2 : 0);
+                if (host.Height != needed) host.Height = needed;
+                Rectangle bounds = new(host.Padding.Left, host.Padding.Top, availW, flowH);
+                if (flow.Bounds != bounds)
+                {
+                    flow.Bounds = bounds;
+                    flow.PerformLayout();
+                }
+            }
+            finally
+            {
+                syncing = false;
+            }
+        }
+
+        host.HandleCreated += (_, _) => SyncHeight();
+        host.SizeChanged += (_, _) => SyncHeight();
+        host.Layout += (_, _) => SyncHeight();
+        return host;
+    }
+
+    /// <summary>Aplica estilo tipográfico uniforme a cuadros de texto.</summary>
+    public static void ApplyInputStyle(TextBox tb)
+    {
+        ArgumentNullException.ThrowIfNull(tb);
+        tb.BorderStyle = BorderStyle.FixedSingle;
+        if (!tb.ReadOnly) tb.BackColor = Color.White;
+        tb.ForeColor = TextPrimary;
+    }
+
+    /// <summary>Genera barra inferior uniforme para diálogos con botones alineados a la derecha y borde superior corporativo.</summary>
+    public static Panel CreateDialogFooter(params Button[] buttonsLeftToRight)
+    {
+        int maxBtnH = buttonsLeftToRight.Length > 0 ? buttonsLeftToRight.Max(b => b.Height) : 34;
+        Panel footer = new()
+        {
+            Dock = DockStyle.Bottom,
+            Height = maxBtnH + 22,
+            BackColor = Color.White,
+            Padding = new Padding(14, 10, 14, 10)
+        };
+        footer.Paint += (_, e) =>
+        {
+            using Pen divider = new(CardBorder, 1f);
+            e.Graphics.DrawLine(divider, 0, 0, footer.Width, 0);
+        };
+
+        FlowLayoutPanel flow = new()
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.RightToLeft,
+            WrapContents = false,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+
+        for (int i = buttonsLeftToRight.Length - 1; i >= 0; i--)
+        {
+            Button btn = buttonsLeftToRight[i];
+            btn.Margin = i == buttonsLeftToRight.Length - 1
+                ? Padding.Empty
+                : new Padding(0, 0, 8, 0);
+            flow.Controls.Add(btn);
+        }
+
+        void SyncHeight()
+        {
+            int h = buttonsLeftToRight.Length > 0 ? buttonsLeftToRight.Max(b => b.Height) : 34;
+            int needed = h + footer.Padding.Vertical;
+            if (footer.Height != needed) footer.Height = needed;
+        }
+
+        footer.HandleCreated += (_, _) => SyncHeight();
+        footer.DpiChangedAfterParent += (_, _) => SyncHeight();
+        footer.Controls.Add(flow);
+        return footer;
+    }
+
     private static Bitmap? LoadEmbeddedImage(string resourceName)
     {
         Assembly asm = typeof(AppTheme).Assembly;
@@ -278,6 +467,7 @@ public static class IconFactory
         Bitmap bmp = new(size, size);
         using Graphics g = Graphics.FromImage(bmp);
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         g.Clear(Color.Transparent);
 
         float u = size / 16f;
@@ -325,6 +515,8 @@ public static class IconFactory
                 g.DrawLine(pen, 2.5f * u, 4.2f * u, 13.5f * u, 4.2f * u);
                 g.DrawRectangle(pen, 6 * u, 2 * u, 4 * u, 2.2f * u);
                 g.DrawPolygon(pen, [P(3.8f * u, 4.2f * u), P(12.2f * u, 4.2f * u), P(11.4f * u, 14 * u), P(4.6f * u, 14 * u)]);
+                g.DrawLine(pen, 6.8f * u, 6.6f * u, 6.8f * u, 11.8f * u);
+                g.DrawLine(pen, 9.2f * u, 6.6f * u, 9.2f * u, 11.8f * u);
                 break;
 
             case IconKind.Ban:
@@ -348,13 +540,21 @@ public static class IconFactory
 
             case IconKind.Settings:
                 g.DrawEllipse(pen, 5.6f * u, 5.6f * u, 4.8f * u, 4.8f * u);
-                g.DrawEllipse(pen, 3.2f * u, 3.2f * u, 9.6f * u, 9.6f * u);
+                g.DrawEllipse(pen, 3.3f * u, 3.3f * u, 9.4f * u, 9.4f * u);
+                for (int i = 0; i < 8; i++)
+                {
+                    double rad = i * Math.PI / 4.0;
+                    float cos = (float)Math.Cos(rad);
+                    float sin = (float)Math.Sin(rad);
+                    g.DrawLine(pen, (8f + 4.7f * cos) * u, (8f + 4.7f * sin) * u, (8f + 6.5f * cos) * u, (8f + 6.5f * sin) * u);
+                }
                 break;
 
             case IconKind.Database:
                 g.DrawEllipse(pen, 2.5f * u, 2 * u, 11 * u, 4 * u);
                 g.DrawLine(pen, 2.5f * u, 4 * u, 2.5f * u, 12 * u);
                 g.DrawLine(pen, 13.5f * u, 4 * u, 13.5f * u, 12 * u);
+                g.DrawArc(pen, 2.5f * u, 6 * u, 11 * u, 4 * u, 0, 180);
                 g.DrawArc(pen, 2.5f * u, 10 * u, 11 * u, 4 * u, 0, 180);
                 break;
 
@@ -369,6 +569,7 @@ public static class IconFactory
                 g.DrawRectangle(pen, 4 * u, 2 * u, 8 * u, 3.5f * u);
                 g.DrawRectangle(pen, 2 * u, 5.5f * u, 12 * u, 5.5f * u);
                 g.DrawRectangle(pen, 4.2f * u, 9 * u, 7.6f * u, 5 * u);
+                g.DrawLine(pen, 5.6f * u, 11.6f * u, 10.4f * u, 11.6f * u);
                 break;
 
             case IconKind.ZoomIn:
@@ -385,8 +586,10 @@ public static class IconFactory
                 break;
 
             case IconKind.FitWidth:
-                g.DrawRectangle(pen, 2.2f * u, 3.2f * u, 11.6f * u, 9.6f * u);
-                g.DrawLine(pen, 4.5f * u, 8 * u, 11.5f * u, 8 * u);
+                g.DrawRectangle(pen, 2 * u, 2.8f * u, 12 * u, 10.4f * u);
+                g.DrawLine(pen, 4.2f * u, 8 * u, 11.8f * u, 8 * u);
+                g.DrawLines(pen, [P(5.9f * u, 6.3f * u), P(4.2f * u, 8 * u), P(5.9f * u, 9.7f * u)]);
+                g.DrawLines(pen, [P(10.1f * u, 6.3f * u), P(11.8f * u, 8 * u), P(10.1f * u, 9.7f * u)]);
                 break;
 
             case IconKind.Swap:

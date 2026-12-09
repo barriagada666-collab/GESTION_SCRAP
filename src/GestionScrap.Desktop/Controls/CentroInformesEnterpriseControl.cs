@@ -394,7 +394,8 @@ public sealed class CentroInformesEnterpriseControl : ScrapTabControlBase
     private static TabPage BuildGridPage(string title, DataGridView dgv)
     {
         TabPage tp = new(title) { BackColor = AppTheme.CanvasLight, Padding = new Padding(6) };
-        Panel card = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Panel card = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8) };
+        AppTheme.StyleCorporateCard(card, AppTheme.AccentBlue, null, AppTheme.CardBorder);
         card.Controls.Add(dgv);
         tp.Controls.Add(card);
         return tp;
@@ -406,7 +407,8 @@ public sealed class CentroInformesEnterpriseControl : ScrapTabControlBase
         SplitContainer split = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6 };
         UiHelpers.ConfigureSplitter(split, 0.62, 150, 140);
 
-        Panel topCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8), BorderStyle = BorderStyle.FixedSingle };
+        Panel topCard = new() { Dock = DockStyle.Fill, BackColor = AppTheme.CardSurface, Padding = new Padding(8) };
+        AppTheme.StyleCorporateCard(topCard, AppTheme.AccentBlue, null, AppTheme.CardBorder);
         topCard.Controls.Add(_dgvMaterial);
         split.Panel1.Controls.Add(topCard);
         split.Panel2.Controls.Add(_chartMateriales);

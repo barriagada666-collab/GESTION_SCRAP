@@ -55,6 +55,7 @@ public static class IconFactory
         Bitmap bmp = new(size, size);
         using Graphics g = Graphics.FromImage(bmp);
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         g.Clear(Color.Transparent);
 
         float u = size / 16f;
@@ -76,9 +77,9 @@ public static class IconFactory
                 break;
 
             case IconKind.Layers:
-                g.DrawPolygon(pen, new[] { P(8 * u, 2 * u), P(14 * u, 5.5f * u), P(8 * u, 9 * u), P(2 * u, 5.5f * u) });
-                g.DrawLines(pen, new[] { P(2 * u, 9 * u), P(8 * u, 12.5f * u), P(14 * u, 9 * u) });
-                g.DrawLines(pen, new[] { P(2 * u, 11.5f * u), P(8 * u, 14.8f * u), P(14 * u, 11.5f * u) });
+                g.DrawPolygon(pen, new[] { P(8 * u, 2 * u), P(14 * u, 5.2f * u), P(8 * u, 8.4f * u), P(2 * u, 5.2f * u) });
+                g.DrawLines(pen, new[] { P(2 * u, 8.6f * u), P(8 * u, 11.6f * u), P(14 * u, 8.6f * u) });
+                g.DrawLines(pen, new[] { P(2 * u, 11.2f * u), P(8 * u, 14.2f * u), P(14 * u, 11.2f * u) });
                 break;
 
             case IconKind.ShoppingCart:
@@ -89,7 +90,7 @@ public static class IconFactory
 
             case IconKind.User:
                 g.DrawEllipse(pen, 5 * u, 2 * u, 6 * u, 6 * u);
-                g.DrawArc(pen, 2.5f * u, 9 * u, 11 * u, 8 * u, 190, 160);
+                g.DrawArc(pen, 2.5f * u, 9.2f * u, 11 * u, 5.4f * u, 180, 180);
                 break;
 
             case IconKind.Store:
