@@ -110,6 +110,27 @@ public interface IFirebirdSyncService
 
     Task<FirebirdExtractPackage> QueryRemotePackageAsync(
         FirebirdPlantaEndpoint endpoint, DateOnly? desde, DateOnly? hasta, bool allowFallbackDemo, CancellationToken ct = default);
+
+    Task<FirebirdFolioSnapshot> GetRemoteFolioSnapshotAsync(
+        FirebirdPlantaEndpoint endpoint, CancellationToken ct = default);
+
+    Task<FirebirdDryRunResult> DryRunPesajeSyncAsync(
+        FirebirdPlantaEndpoint endpoint,
+        Pesaje pesaje,
+        Cliente? cliente,
+        Producto? producto,
+        FirebirdWriteOperation operation,
+        string actor,
+        CancellationToken ct = default);
+
+    Task<FirebirdPesajeSyncResult> SyncPesajeAsync(
+        FirebirdPlantaEndpoint endpoint,
+        Pesaje pesaje,
+        Cliente? cliente,
+        Producto? producto,
+        FirebirdWriteOperation operation,
+        string actor,
+        CancellationToken ct = default);
 }
 
 public interface IExcelExportService

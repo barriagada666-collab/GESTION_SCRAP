@@ -1,5 +1,20 @@
 # Historial de Cambios (Changelog) · Gestión de Scrap
 
+## [6.4.0] — 2026-12-09 — Sincronización Dual de Pesajes SQLite + Firebird, Folios Coordinados y Previsualización con Prueba Previa (Dry-Run)
+
+### Sincronización Bidireccional SQLite + Firebird y Control de Folios
+- **Previsualización con Prueba Previa antes de Crear en Ambas BDs ([PesajePreCreatePreviewDialog.cs](../src/GestionScrap.Desktop/Forms/Dialogs/PesajePreCreatePreviewDialog.cs), [PesajeEditorDialog.cs](../src/GestionScrap.Desktop/Forms/Dialogs/PesajeEditorDialog.cs), [OperacionesPesajesErpControl.cs](../src/GestionScrap.Desktop/Controls/OperacionesPesajesErpControl.cs)):** Al crear un pesaje (1 paso o 1ª/2ª medición), se abre el diálogo de **Previsualización y Prueba** que presenta simultáneamente:
+  1. **Vista previa visual 1:1 del Ticket de Pesaje** (`TicketPdfPreviewCanvas` compartido con `TicketPesajePreviewDialog`) mostrando el **Folio sincronizado exacto** antes de confirmar.
+  2. **Contadores de Folio SQLite vs Firebird:** MAX actual, siguiente disponible y **Post-Creación (`Folio + 1`)** proyectado en ambas bases.
+  3. **Prueba Transaccional *Dry-Run* (`PreviewPesajeWithDualProbeAsync`):** Prueba reglas de negocio/tolerancia, verifica colisión de folio, prueba la transacción completa SQLite + Inventario con `ROLLBACK` (`DryRunPesajeWithInventoryRollbackAsync`) y ejecuta prueba real TCP + tablas + catálogos + `INSERT`/`UPDATE` en Firebird con `ROLLBACK` inmediato (`DryRunPesajeSyncAsync`) sin modificar datos productivos.
+- **Coordinación Transaccional e Incremento de Folio en SQLite y Firebird ([FirebirdSyncService.DualSync.cs](../src/GestionScrap.Infrastructure/Firebird/FirebirdSyncService.DualSync.cs), [EnterpriseApplicationService.DualSync.cs](../src/GestionScrap.Application/Services/EnterpriseApplicationService.DualSync.cs), [SqliteScrapRepository.Enterprise.cs](../src/GestionScrap.Infrastructure/Persistence/SqliteScrapRepository.Enterprise.cs)):**
+  - Calcula el próximo folio libre coordinado (`Max(SQLite_MAX + 1, Firebird_Siguiente)`), previniendo colisiones aunque WeightMate haya emitido tickets recientes en báscula.
+  - Ejecuta escritura atómica SQLite con gancho `beforeCommitAsync`: inserta en **Firebird (`WMDBSPC.GDB`: `DBPESAJES` / `DBTRANSITO` + incremento `DBFOLIOS.FLPESAJE`; `PWAREHOUSE.FDB` Talcahuano: `PESAJES` + `PESAJES_ITEMS` con `BLOB SUB_TYPE 0` + actualización `PARAMETROS.IDPSJ`)** y revierte íntegramente SQLite si Firebird falla cuando la sincronización dual está activa, manteniendo sincronizados también altas de catálogo (`DBCLIENTES`/`DBPRODUCTOS`/`CLI_PROV`/`PRODUCTOS`), cierres de 2ª medición, correcciones y anulaciones (`FIREBIRD_SYNC_PESAJE` en `audit_log`).
+  - Normalización de precisión a minutos (`HH:mm`) en `BuildPesajeEntity` y truncado seguro multi-byte UTF-8 (`TruncateByUtf8Bytes`) para evitar falsas diferencias en `Importador BD` o errores de ancho en columnas Firebird `Charset=NONE`.
+- **Calidad y Empaquetado `v6.4.0`:** **`44/44` pruebas `xUnit` exitosas** (incluyendo `DualSync_FolioAdvancesOnBothSqliteAndFirebird_DryRunRollsBack_AndFailuresRollBackSqlite` y **`FirebirdRealServers_DryRunRollbackAndFolioSyncPreview_AllThreePlantsWhenReachable`** validado en vivo con `ROLLBACK` contra las 3 plantas reales `Santiago WMDBSPC.GDB`, `Placilla WMDBSPC.GDB` y `Talcahuano PWAREHOUSE.FDB`), auditoría STA UI de `PesajePreCreatePreviewDialog`, `0` errores, `0` advertencias, MSI `WiX Toolset v5.0.2` (`LZX High`, `41.852.928` bytes / `39,91 MiB`) y Portable ZIP (`49.285.803` bytes / `47,00 MiB`).
+
+---
+
 ## [6.3.0] — 2026-12-02 — Ticket de Pesaje PDF sin Dependencias, Previsualizador Nativo, Buscador Global por Folio y Acceso Universal
 
 ### Ticket de Pesaje PDF, Previsualizador Integrado y Búsqueda por Folio

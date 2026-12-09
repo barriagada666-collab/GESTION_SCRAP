@@ -270,3 +270,95 @@ public static class TicketPesajeVisualRenderer
         return path;
     }
 }
+
+/// <summary>
+/// Lienzo con desplazamiento y zoom suave compartido por el visor de Tickets PDF y la vista previa de creación.
+/// </summary>
+internal sealed class TicketPdfPreviewCanvas : Panel
+{
+    private TicketPesajePdfModel? _model;
+    private float _scale = 1.0f;
+    private string _emptyText = "Ingrese un Folio y presione 'Buscar Folio' para visualizar el Ticket en PDF.";
+
+    public event Action<float>? ZoomRequested;
+
+    public TicketPdfPreviewCanvas(string? emptyText = null)
+    {
+        if (!string.IsNullOrWhiteSpace(emptyText))
+        {
+            _emptyText = emptyText;
+        }
+
+        DoubleBuffered = true;
+        AutoScroll = true;
+        BackColor = Color.FromArgb(51, 65, 85);
+        ResizeRedraw = true;
+    }
+
+    public void SetEmptyText(string text)
+    {
+        _emptyText = text;
+        Invalidate();
+    }
+
+    public void SetTicket(TicketPesajePdfModel? model, float scale)
+    {
+        _model = model;
+        _scale = Math.Clamp(scale, 0.45f, 2.50f);
+        UpdateScrollCanvas();
+        Invalidate();
+    }
+
+    private void UpdateScrollCanvas()
+    {
+        if (_model is null)
+        {
+            AutoScrollMinSize = Size.Empty;
+            return;
+        }
+
+        int pageW = (int)Math.Ceiling(TicketPesajeVisualRenderer.PageWidthPt * _scale);
+        int pageH = (int)Math.Ceiling(TicketPesajeVisualRenderer.PageHeightPt * _scale);
+        AutoScrollMinSize = new Size(pageW + 32, pageH + 32);
+    }
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        if (ModifierKeys.HasFlag(Keys.Control))
+        {
+            ZoomRequested?.Invoke(e.Delta > 0 ? 0.12f : -0.12f);
+            return;
+        }
+
+        base.OnMouseWheel(e);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+
+        if (_model is null)
+        {
+            using StringFormat sf = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            using SolidBrush b = new(Color.FromArgb(203, 213, 225));
+            e.Graphics.DrawString(_emptyText, AppTheme.FontSection, b, ClientRectangle, sf);
+            return;
+        }
+
+        float pageW = TicketPesajeVisualRenderer.PageWidthPt * _scale;
+        float pageH = TicketPesajeVisualRenderer.PageHeightPt * _scale;
+        float startX = Math.Max(16f, (ClientSize.Width - pageW) / 2f) + AutoScrollPosition.X;
+        float startY = 16f + AutoScrollPosition.Y;
+
+        using (SolidBrush shadow = new(Color.FromArgb(95, 15, 23, 42)))
+        {
+            e.Graphics.FillRectangle(shadow, startX + 5f, startY + 6f, pageW, pageH);
+        }
+
+        RectangleF pageRect = new(startX, startY, pageW, pageH);
+        TicketPesajeVisualRenderer.Render(e.Graphics, pageRect, _model);
+
+        using Pen pageBorder = new(Color.FromArgb(148, 163, 184), 1f);
+        e.Graphics.DrawRectangle(pageBorder, pageRect.X, pageRect.Y, pageRect.Width, pageRect.Height);
+    }
+}

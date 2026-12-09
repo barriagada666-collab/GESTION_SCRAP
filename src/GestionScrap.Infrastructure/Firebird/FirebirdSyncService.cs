@@ -13,7 +13,7 @@ namespace GestionScrap.Infrastructure.Firebird;
 /// Conector directo TCP/IP hacia Firebird (.GDB/.FDB) validado contra WMDBSPC.GDB y PWAREHOUSE.FDB.
 /// Utiliza Charset=NONE + CodePages para compatibilidad exacta con bases Firebird heredadas y tildes/eñes.
 /// </summary>
-public sealed class FirebirdSyncService : IFirebirdSyncService
+public sealed partial class FirebirdSyncService : IFirebirdSyncService
 {
     static FirebirdSyncService()
     {

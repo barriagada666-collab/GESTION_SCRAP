@@ -1862,11 +1862,56 @@ public sealed partial class SqliteScrapRepository
         return Convert.ToInt64(await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false), CultureInfo.InvariantCulture);
     }
 
-    public async Task<Pesaje> SavePesajeIndustrialAsync(
+    public async Task<bool> IsFolioAvailableAsync(Planta planta, long folio, long? excludePesajeId = null, CancellationToken ct = default)
+    {
+        if (folio <= 0)
+        {
+            return false;
+        }
+
+        await InitializeAsync(ct).ConfigureAwait(false);
+        await using SqliteConnection conn = await OpenConnectionAsync(ct).ConfigureAwait(false);
+        return await IsFolioAvailableTxAsync(conn, null, planta, folio, excludePesajeId, ct).ConfigureAwait(false);
+    }
+
+    private static async Task<bool> IsFolioAvailableTxAsync(
+        SqliteConnection conn,
+        SqliteTransaction? tx,
+        Planta planta,
+        long folio,
+        long? excludePesajeId,
+        CancellationToken ct)
+    {
+        await using SqliteCommand cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = excludePesajeId.HasValue
+            ? "SELECT COUNT(*) FROM pesajes WHERE planta = @pl AND folio = @fl AND id <> @ex"
+            : "SELECT COUNT(*) FROM pesajes WHERE planta = @pl AND folio = @fl";
+        cmd.Parameters.AddWithValue("@pl", (int)planta);
+        cmd.Parameters.AddWithValue("@fl", folio);
+        if (excludePesajeId.HasValue)
+        {
+            cmd.Parameters.AddWithValue("@ex", excludePesajeId.Value);
+        }
+
+        long count = Convert.ToInt64(await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false), CultureInfo.InvariantCulture);
+        return count == 0;
+    }
+
+    public Task<Pesaje> SavePesajeIndustrialAsync(
         Pesaje pesaje,
         string actor,
         string accionAuditoria,
         string? motivoCambio = null,
+        CancellationToken ct = default) =>
+        SavePesajeIndustrialAsync(pesaje, actor, accionAuditoria, motivoCambio, beforeCommitAsync: null, ct);
+
+    public async Task<Pesaje> SavePesajeIndustrialAsync(
+        Pesaje pesaje,
+        string actor,
+        string accionAuditoria,
+        string? motivoCambio,
+        Func<Pesaje, CancellationToken, Task>? beforeCommitAsync,
         CancellationToken ct = default)
     {
         await InitializeAsync(ct).ConfigureAwait(false);
@@ -1874,9 +1919,26 @@ public sealed partial class SqliteScrapRepository
         await using SqliteTransaction tx = conn.BeginTransaction();
 
         Pesaje saved = await SavePesajeIndustrialTxAsync(conn, tx, pesaje, actor, accionAuditoria, motivoCambio, ct).ConfigureAwait(false);
+        if (beforeCommitAsync is not null)
+        {
+            await beforeCommitAsync(saved, ct).ConfigureAwait(false);
+        }
+
         await tx.CommitAsync(ct).ConfigureAwait(false);
         return saved;
     }
+
+    public Task<(Pesaje Saved, InventarioMovimiento? Movement)> SavePesajeWithInventoryAtomicAsync(
+        Pesaje pesaje,
+        string actor,
+        string accionAuditoria,
+        string? motivoCambio,
+        bool reverseExistingInventory,
+        TipoMovimientoInventario? postTipo,
+        long postCantidadFirmadaKg,
+        CancellationToken ct = default) =>
+        SavePesajeWithInventoryAtomicAsync(
+            pesaje, actor, accionAuditoria, motivoCambio, reverseExistingInventory, postTipo, postCantidadFirmadaKg, beforeCommitAsync: null, ct);
 
     public async Task<(Pesaje Saved, InventarioMovimiento? Movement)> SavePesajeWithInventoryAtomicAsync(
         Pesaje pesaje,
@@ -1886,6 +1948,7 @@ public sealed partial class SqliteScrapRepository
         bool reverseExistingInventory,
         TipoMovimientoInventario? postTipo,
         long postCantidadFirmadaKg,
+        Func<Pesaje, CancellationToken, Task>? beforeCommitAsync,
         CancellationToken ct = default)
     {
         await InitializeAsync(ct).ConfigureAwait(false);
@@ -1905,8 +1968,42 @@ public sealed partial class SqliteScrapRepository
             movement = await PostInventarioTxAsync(conn, tx, saved, postTipo.Value, postCantidadFirmadaKg, actor, ct).ConfigureAwait(false);
         }
 
+        if (beforeCommitAsync is not null)
+        {
+            await beforeCommitAsync(saved, ct).ConfigureAwait(false);
+        }
+
         await tx.CommitAsync(ct).ConfigureAwait(false);
         return (saved, movement);
+    }
+
+    public async Task<Pesaje> DryRunPesajeWithInventoryRollbackAsync(
+        Pesaje pesaje,
+        string actor,
+        string accionAuditoria,
+        string? motivoCambio,
+        bool reverseExistingInventory,
+        TipoMovimientoInventario? postTipo,
+        long postCantidadFirmadaKg,
+        CancellationToken ct = default)
+    {
+        await InitializeAsync(ct).ConfigureAwait(false);
+        await using SqliteConnection conn = await OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using SqliteTransaction tx = conn.BeginTransaction();
+
+        Pesaje saved = await SavePesajeIndustrialTxAsync(conn, tx, pesaje, actor, accionAuditoria, motivoCambio, ct).ConfigureAwait(false);
+        if (reverseExistingInventory)
+        {
+            _ = await RevertirInventarioTxAsync(conn, tx, saved, motivoCambio ?? "Prueba Dry-Run", actor, ct).ConfigureAwait(false);
+        }
+
+        if (postTipo.HasValue && saved.Estado == EstadoPesaje.Confirmado && postCantidadFirmadaKg != 0)
+        {
+            _ = await PostInventarioTxAsync(conn, tx, saved, postTipo.Value, postCantidadFirmadaKg, actor, ct).ConfigureAwait(false);
+        }
+
+        await tx.RollbackAsync(ct).ConfigureAwait(false);
+        return saved;
     }
 
     private static async Task<Pesaje> SavePesajeIndustrialTxAsync(
@@ -1956,6 +2053,15 @@ public sealed partial class SqliteScrapRepository
             nxt.CommandText = "SELECT COALESCE(MAX(folio), 0) + 1 FROM pesajes WHERE planta = @pl";
             nxt.Parameters.AddWithValue("@pl", (int)pesaje.Planta);
             folio = Convert.ToInt64(await nxt.ExecuteScalarAsync(ct).ConfigureAwait(false), CultureInfo.InvariantCulture);
+        }
+        else if (pesaje.Id == 0)
+        {
+            bool available = await IsFolioAvailableTxAsync(conn, tx, pesaje.Planta, folio, null, ct).ConfigureAwait(false);
+            if (!available)
+            {
+                throw new InvalidOperationException(
+                    $"El Folio {folio} ya existe en la base SQLite para la planta {pesaje.Planta.ToShortTitle()}. Actualice o autogenere el siguiente folio disponible.");
+            }
         }
 
         string folioCodigo = string.IsNullOrWhiteSpace(pesaje.FolioCodigo)

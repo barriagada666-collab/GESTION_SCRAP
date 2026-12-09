@@ -670,7 +670,18 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
             return;
         }
 
-        using PesajeEditorDialog dlg = new(mode, tipos, vehs, mats, ents, ops, _auth.HasPermission(PermisoSistema.AutorizarAnularPesajesInventario), null, presetOpId);
+        using PesajeEditorDialog dlg = new(
+            mode,
+            tipos,
+            vehs,
+            mats,
+            ents,
+            ops,
+            _auth.HasPermission(PermisoSistema.AutorizarAnularPesajesInventario),
+            null,
+            presetOpId,
+            _scrap,
+            _enterprise);
         if (dlg.ShowDialog(this) != DialogResult.OK || dlg.ResultRequest is null)
         {
             return;
@@ -678,14 +689,15 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
 
         await UiHelpers.RunSafeAsync(this, async () =>
         {
-            Pesaje saved = mode == PesajeDialogMode.TwoStepStart
-                ? await _enterprise.IniciarPesajeDosMedicionesAsync(dlg.ResultRequest)
-                : await _enterprise.RegistrarPesajeCompletoAsync(dlg.ResultRequest);
+            PesajeDualSyncResultDto res = mode == PesajeDialogMode.TwoStepStart
+                ? await _enterprise.IniciarPesajeDosMedicionesWithSyncAsync(dlg.ResultRequest)
+                : await _enterprise.RegistrarPesajeCompletoWithSyncAsync(dlg.ResultRequest);
 
             MarkAllSubtabsDirtyAfterMutation();
             await ActivateAsync();
-            NotifyStatus($"Pesaje Folio {saved.FolioDisplay} registrado ({saved.EstadoDisplay}, Neto {saved.PesoNeto:N0} {saved.UnidadMedida}).");
-        }, NotifyStatus, "Guardando pesaje industrial...");
+            NotifyStatus(res.SummaryMessage);
+            MessageBox.Show(this, res.SummaryMessage, "Pesaje Registrado", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }, NotifyStatus, "Guardando pesaje en SQLite y Firebird...");
     }
 
     private async Task CompleteSecondMeasurementAsync()
@@ -708,7 +720,18 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         IReadOnlyList<Cliente> ents = await _enterprise.GetEntidadesComercialesAsync();
         IReadOnlyList<OperacionComercial> ops = await _enterprise.GetOperacionesAsync();
 
-        using PesajeEditorDialog dlg = new(PesajeDialogMode.TwoStepComplete, tipos, vehs, mats, ents, ops, _auth.HasPermission(PermisoSistema.AutorizarAnularPesajesInventario), p, null, _scrap);
+        using PesajeEditorDialog dlg = new(
+            PesajeDialogMode.TwoStepComplete,
+            tipos,
+            vehs,
+            mats,
+            ents,
+            ops,
+            _auth.HasPermission(PermisoSistema.AutorizarAnularPesajesInventario),
+            p,
+            null,
+            _scrap,
+            _enterprise);
         if (dlg.ShowDialog(this) != DialogResult.OK)
         {
             return;
@@ -716,12 +739,19 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
 
         await UiHelpers.RunSafeAsync(this, async () =>
         {
-            Pesaje saved = await _enterprise.CompletarSegundaMedicionAsync(
-                p.Id, dlg.SegundaMedicionKg, dlg.FechaSalida, dlg.HoraSalida, dlg.ObservacionTexto, dlg.AutorizacionExcepcion);
+            PesajeDualSyncResultDto res = await _enterprise.CompletarSegundaMedicionWithSyncAsync(
+                p.Id,
+                dlg.SegundaMedicionKg,
+                dlg.FechaSalida,
+                dlg.HoraSalida,
+                dlg.ObservacionTexto,
+                dlg.AutorizacionExcepcion,
+                dlg.SincronizarConFirebird);
             MarkAllSubtabsDirtyAfterMutation();
             await ActivateAsync();
-            NotifyStatus($"2ª medición completada para Folio {saved.FolioDisplay}: Neto {saved.PesoNeto:N0} {saved.UnidadMedida} ({saved.EstadoDisplay}).");
-        }, NotifyStatus, "Calculando peso neto y actualizando inventario...");
+            NotifyStatus(res.SummaryMessage);
+            MessageBox.Show(this, res.SummaryMessage, "2ª Medición Completada", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }, NotifyStatus, "Calculando peso neto y sincronizando en SQLite + Firebird...");
     }
 
     private async Task AuthorizePendingPesajeAsync()
@@ -760,7 +790,18 @@ public sealed class OperacionesPesajesErpControl : ScrapTabControlBase
         IReadOnlyList<Cliente> ents = await _enterprise.GetEntidadesComercialesAsync();
         IReadOnlyList<OperacionComercial> ops = await _enterprise.GetOperacionesAsync();
 
-        using PesajeEditorDialog dlg = new(PesajeDialogMode.AuthorizedCorrection, tipos, vehs, mats, ents, ops, _auth.HasPermission(PermisoSistema.AutorizarAnularPesajesInventario), p, null, _scrap);
+        using PesajeEditorDialog dlg = new(
+            PesajeDialogMode.AuthorizedCorrection,
+            tipos,
+            vehs,
+            mats,
+            ents,
+            ops,
+            _auth.HasPermission(PermisoSistema.AutorizarAnularPesajesInventario),
+            p,
+            null,
+            _scrap,
+            _enterprise);
         if (dlg.ShowDialog(this) != DialogResult.OK || dlg.ResultRequest is null)
         {
             return;

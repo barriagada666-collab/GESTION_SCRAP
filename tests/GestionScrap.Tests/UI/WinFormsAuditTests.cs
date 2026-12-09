@@ -401,8 +401,21 @@ public sealed class WinFormsAuditTests
                     new MaterialEditorDialog(["SCRAP PESQUERA", "GENERAL"]),
                     new VehiculoEditorDialog(ents),
                     new TipoPesajeConfigDialog(),
-                    new PesajeEditorDialog(PesajeDialogMode.SingleStepCreate, tiposCfg, vehs, prods, ents, ops, true),
-                    new PesajeEditorDialog(PesajeDialogMode.AuthorizedCorrection, tiposCfg, vehs, prods, ents, ops, true, sampleTicketPesaje, null, app),
+                    new PesajeEditorDialog(PesajeDialogMode.SingleStepCreate, tiposCfg, vehs, prods, ents, ops, true, null, null, app, enterprise),
+                    new PesajeEditorDialog(PesajeDialogMode.AuthorizedCorrection, tiposCfg, vehs, prods, ents, ops, true, sampleTicketPesaje, null, app, enterprise),
+                    new PesajePreCreatePreviewDialog(
+                        enterprise,
+                        new GestionScrap.Application.DTOs.PesajeRegistroRequestDto
+                        {
+                            Planta = Planta.Placilla,
+                            TipoPesaje = TipoPesaje.RecepcionCarga,
+                            Patente = vehs.FirstOrDefault()?.PatenteOriginal ?? "AA-BB-11",
+                            CodProducto = prods.FirstOrDefault()?.Codigo ?? "5300000009",
+                            PesoBruto = 25000,
+                            PesoTara = 10000
+                        },
+                        FirebirdWriteOperation.CreateCompleted,
+                        autoRunProbeOnShown: false),
                     new TicketPesajePreviewDialog(app, sampleTicketPesaje),
                     new OperacionComercialDialog(ents, prods, vehs),
                     new AjusteInventarioDialog(prods),

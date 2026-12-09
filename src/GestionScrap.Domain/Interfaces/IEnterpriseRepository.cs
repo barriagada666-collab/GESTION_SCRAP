@@ -54,8 +54,40 @@ public interface IEnterpriseRepository
     Task<IReadOnlyList<Pesaje>> GetPesajesByRutAsync(string rutNormalizedOrRaw, CancellationToken ct = default);
     Task<IReadOnlyList<string>> GetDistinctProductCodesByProveedorRutAsync(string rutNormalizedOrRaw, CancellationToken ct = default);
     Task<long> GetNextFolioAsync(Planta planta, CancellationToken ct = default);
-    Task<Pesaje> SavePesajeIndustrialAsync(Pesaje pesaje, string actor, string accionAuditoria, string? motivoCambio = null, CancellationToken ct = default);
+    Task<bool> IsFolioAvailableAsync(Planta planta, long folio, long? excludePesajeId = null, CancellationToken ct = default);
+    Task<Pesaje> SavePesajeIndustrialAsync(
+        Pesaje pesaje,
+        string actor,
+        string accionAuditoria,
+        string? motivoCambio = null,
+        CancellationToken ct = default);
+    Task<Pesaje> SavePesajeIndustrialAsync(
+        Pesaje pesaje,
+        string actor,
+        string accionAuditoria,
+        string? motivoCambio,
+        Func<Pesaje, CancellationToken, Task>? beforeCommitAsync,
+        CancellationToken ct = default);
     Task<(Pesaje Saved, InventarioMovimiento? Movement)> SavePesajeWithInventoryAtomicAsync(
+        Pesaje pesaje,
+        string actor,
+        string accionAuditoria,
+        string? motivoCambio,
+        bool reverseExistingInventory,
+        TipoMovimientoInventario? postTipo,
+        long postCantidadFirmadaKg,
+        CancellationToken ct = default);
+    Task<(Pesaje Saved, InventarioMovimiento? Movement)> SavePesajeWithInventoryAtomicAsync(
+        Pesaje pesaje,
+        string actor,
+        string accionAuditoria,
+        string? motivoCambio,
+        bool reverseExistingInventory,
+        TipoMovimientoInventario? postTipo,
+        long postCantidadFirmadaKg,
+        Func<Pesaje, CancellationToken, Task>? beforeCommitAsync,
+        CancellationToken ct = default);
+    Task<Pesaje> DryRunPesajeWithInventoryRollbackAsync(
         Pesaje pesaje,
         string actor,
         string accionAuditoria,

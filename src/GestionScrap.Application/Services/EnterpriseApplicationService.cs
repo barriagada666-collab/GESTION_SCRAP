@@ -11,22 +11,30 @@ namespace GestionScrap.Application.Services;
 /// Servicio de aplicación integral CRM + ERP + Pesajes Industriales (1 y 2 mediciones) + Flota +
 /// Inventario (Libro Mayor Inmutable) + Centro de Informes Empresariales con segmentadores multi-selección.
 /// </summary>
-public sealed class EnterpriseApplicationService(
+public sealed partial class EnterpriseApplicationService(
     IScrapRepository scrapRepository,
     IEnterpriseRepository enterpriseRepository,
     IAuthService authService,
     IExcelExportService excelExport,
-    IAppLogger? logger = null)
+    IAppLogger? logger = null,
+    IFirebirdSyncService? firebirdSync = null,
+    AppSettings? settings = null,
+    ScrapApplicationService? scrapApp = null)
 {
     private static readonly CultureInfo EsCl = CultureInfo.GetCultureInfo("es-CL");
+    private static readonly SemaphoreSlim DualSyncLock = new(1, 1);
 
     private readonly IScrapRepository _scrapRepo = scrapRepository;
     private readonly IEnterpriseRepository _repo = enterpriseRepository;
     private readonly IAuthService _auth = authService;
     private readonly IExcelExportService _excel = excelExport;
     private readonly IAppLogger _logger = logger ?? NullAppLogger.Instance;
+    private readonly IFirebirdSyncService? _firebirdSync = firebirdSync;
+    private readonly AppSettings? _settings = settings;
+    private readonly ScrapApplicationService? _scrapApp = scrapApp;
 
     private string Actor => _auth.CurrentUser?.NombreUsuario ?? "SISTEMA";
+    public bool HasFirebirdDualSync => _firebirdSync is not null && _settings is { FirebirdEndpoints.Count: > 0 };
 
     // =========================================================================
     // 1. CRM UNIFICADO (CLIENTES / PROVEEDORES POR RUT SIN DUPLICADOS)
@@ -328,135 +336,14 @@ public sealed class EnterpriseApplicationService(
 
     public async Task<Pesaje> RegistrarPesajeCompletoAsync(PesajeRegistroRequestDto req, CancellationToken ct = default)
     {
-        _auth.EnsurePermission(PermisoSistema.GestionarPesajesOperaciones);
-        if (req.Id > 0)
-        {
-            throw new ArgumentException("Para editar un pesaje ya registrado utilice ModificarPesajeAutorizadoAsync.");
-        }
-
-        if (req.AjusteManualAutorizado || req.AutorizacionExcepcionTolerancia)
-        {
-            _auth.EnsurePermission(PermisoSistema.AutorizarAnularPesajesInventario);
-        }
-
-        (Producto mat, Vehiculo veh, Cliente? ent, TipoPesajeConfig? cfg, string grupoMat) =
-            await ValidateAndResolveWeighingReferencesAsync(req, ct).ConfigureAwait(false);
-
-        WeighingCalculationResult calc = WeighingRules.ValidateAndCalculateSingleStep(
-            req.PesoBruto,
-            req.PesoTara,
-            req.PesoNetoManual,
-            req.AjusteManualAutorizado,
-            req.MotivoAjuste,
-            req.UnidadMedida,
-            mat.UnidadMedida);
-
-        int? pesoEsperado = req.PesoEsperadoKg;
-        if (!pesoEsperado.HasValue && req.OperacionId.HasValue)
-        {
-            OperacionComercial? op = await _repo.GetOperacionByIdAsync(req.OperacionId.Value, ct).ConfigureAwait(false);
-            if (op is not null && op.CantidadEsperadaKg > 0 && op.CantidadEsperadaKg <= int.MaxValue)
-            {
-                pesoEsperado = (int)op.CantidadEsperadaKg;
-            }
-        }
-
-        WeightDiscrepancyResult disc = WeighingRules.EvaluateWeightDiscrepancy(calc.PesoNeto, pesoEsperado, mat.ToleranciaDiferenciaPct);
-        EstadoPesaje estado = disc.RequiereAutorizacion && !req.AutorizacionExcepcionTolerancia
-            ? EstadoPesaje.PendienteAutorizacion
-            : EstadoPesaje.Confirmado;
-
-        TipoPesaje tipo = cfg?.TipoBase ?? req.TipoPesaje;
-        string motivoFinal = disc.RequiereAutorizacion && !req.AutorizacionExcepcionTolerancia
-            ? disc.Resumen
-            : req.MotivoAjuste.Trim();
-
-        Pesaje entity = BuildPesajeEntity(
-            req,
-            tipo,
-            mat,
-            veh,
-            ent,
-            cfg,
-            grupoMat,
-            calc.PesoBruto,
-            calc.PesoTara,
-            calc.PesoNeto,
-            calc.UnidadMedida,
-            estado,
-            primeraKg: calc.PesoBruto,
-            primeraUtc: DateTime.UtcNow,
-            segundaKg: calc.PesoTara,
-            segundaUtc: DateTime.UtcNow,
-            pesoEsperado: pesoEsperado,
-            ajusteManual: calc.UsoAjusteManualAutorizado,
-            motivo: motivoFinal);
-
-        InventoryImpactResult impact = estado == EstadoPesaje.Confirmado
-            ? WeighingRules.ResolveInventoryImpact(tipo, cfg, calc.PesoNeto)
-            : new InventoryImpactResult(false, TipoMovimientoInventario.Entrada, 0);
-
-        (Pesaje saved, _) = await _repo.SavePesajeWithInventoryAtomicAsync(
-            entity,
-            Actor,
-            "PESAJE_CREAR_COMPLETO",
-            motivoFinal,
-            reverseExistingInventory: false,
-            postTipo: impact.AfectaInventario ? impact.TipoMovimiento : null,
-            postCantidadFirmadaKg: impact.AfectaInventario ? impact.CantidadFirmadaKg : 0,
-            ct).ConfigureAwait(false);
-
-        return saved;
+        PesajeDualSyncResultDto result = await RegistrarPesajeCompletoWithSyncAsync(req, ct).ConfigureAwait(false);
+        return result.Pesaje;
     }
 
     public async Task<Pesaje> IniciarPesajeDosMedicionesAsync(PesajeRegistroRequestDto req, CancellationToken ct = default)
     {
-        _auth.EnsurePermission(PermisoSistema.GestionarPesajesOperaciones);
-        if (req.Id > 0)
-        {
-            throw new ArgumentException("Para modificar un pesaje existente utilice el flujo autorizado correspondiente.");
-        }
-
-        (Producto mat, Vehiculo veh, Cliente? ent, TipoPesajeConfig? cfg, string grupoMat) =
-            await ValidateAndResolveWeighingReferencesAsync(req, ct).ConfigureAwait(false);
-
-        int primeraMedicion = req.PrimeraMedicionKg ?? req.PesoBruto;
-        string unit = WeighingRules.ValidateFirstMeasurement(primeraMedicion, req.UnidadMedida, mat.UnidadMedida);
-        TipoPesaje tipo = cfg?.TipoBase ?? (req.TipoPesaje == TipoPesaje.RecepcionCarga ? TipoPesaje.EntradaSalida : req.TipoPesaje);
-
-        int? pesoEsperado = req.PesoEsperadoKg;
-        if (!pesoEsperado.HasValue && req.OperacionId.HasValue)
-        {
-            OperacionComercial? op = await _repo.GetOperacionByIdAsync(req.OperacionId.Value, ct).ConfigureAwait(false);
-            if (op is not null && op.CantidadEsperadaKg > 0 && op.CantidadEsperadaKg <= int.MaxValue)
-            {
-                pesoEsperado = (int)op.CantidadEsperadaKg;
-            }
-        }
-
-        // Regla estricta: NO calcula peso neto definitivo ni impacta inventario hasta la 2ª medición.
-        Pesaje pending = BuildPesajeEntity(
-            req,
-            tipo,
-            mat,
-            veh,
-            ent,
-            cfg,
-            grupoMat,
-            pesoBruto: primeraMedicion,
-            pesoTara: 0,
-            pesoNeto: 0,
-            unidad: unit,
-            estado: EstadoPesaje.PendienteSegundaMedicion,
-            primeraKg: primeraMedicion,
-            primeraUtc: DateTime.UtcNow,
-            segundaKg: null,
-            segundaUtc: null,
-            pesoEsperado: pesoEsperado,
-            ajusteManual: false,
-            motivo: "1ª medición registrada; pendiente de 2ª medición para calcular peso neto.");
-
-        return await _repo.SavePesajeIndustrialAsync(pending, Actor, "PESAJE_INICIAR_1RA_MEDICION", "Registro de primera medición.", ct).ConfigureAwait(false);
+        PesajeDualSyncResultDto result = await IniciarPesajeDosMedicionesWithSyncAsync(req, ct).ConfigureAwait(false);
+        return result.Pesaje;
     }
 
     public async Task<Pesaje> CompletarSegundaMedicionAsync(
@@ -468,109 +355,16 @@ public sealed class EnterpriseApplicationService(
         bool autorizacionExcepcionTolerancia = false,
         CancellationToken ct = default)
     {
-        _auth.EnsurePermission(PermisoSistema.GestionarPesajesOperaciones);
-        if (autorizacionExcepcionTolerancia)
-        {
-            _auth.EnsurePermission(PermisoSistema.AutorizarAnularPesajesInventario);
-        }
-
-        Pesaje existing = await _repo.GetPesajeByIdAsync(pesajeId, ct).ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"No se encontró el pesaje #{pesajeId}.");
-
-        if (existing.Estado == EstadoPesaje.Anulado)
-        {
-            throw new InvalidOperationException("No se puede completar la segunda medición de un pesaje anulado.");
-        }
-
-        if (existing.Estado != EstadoPesaje.PendienteSegundaMedicion)
-        {
-            throw new InvalidOperationException($"El pesaje Folio {existing.FolioDisplay} ya fue cerrado (estado actual: {existing.EstadoDisplay}). No se permiten mediciones duplicadas.");
-        }
-
-        int primeraKg = existing.PrimeraMedicionKg ?? existing.PesoBruto;
-        DateTime primeraUtc = existing.PrimeraMedicionUtc ?? DateTime.UtcNow;
-
-        Producto? mat = await _repo.GetMaterialByCodigoAsync(existing.CodProducto, ct).ConfigureAwait(false);
-        WeighingCalculationResult calc = WeighingRules.ResolveTwoStepMeasurements(
-            primeraKg,
+        PesajeDualSyncResultDto result = await CompletarSegundaMedicionWithSyncAsync(
+            pesajeId,
             segundaMedicionKg,
-            existing.UnidadMedida,
-            mat?.UnidadMedida);
-
-        double tol = mat?.ToleranciaDiferenciaPct ?? 5.0;
-        WeightDiscrepancyResult disc = WeighingRules.EvaluateWeightDiscrepancy(calc.PesoNeto, existing.PesoEsperadoKg, tol);
-        EstadoPesaje newState = disc.RequiereAutorizacion && !autorizacionExcepcionTolerancia
-            ? EstadoPesaje.PendienteAutorizacion
-            : EstadoPesaje.Confirmado;
-
-        TipoPesajeConfig? cfg = existing.TipoPesajeConfigId.HasValue
-            ? (await _repo.GetTiposPesajeConfigAsync(ct: ct).ConfigureAwait(false)).FirstOrDefault(t => t.Id == existing.TipoPesajeConfigId.Value)
-            : null;
-
-        string mergedObs = string.IsNullOrWhiteSpace(observacion)
-            ? existing.Observacion
-            : string.IsNullOrWhiteSpace(existing.Observacion) ? observacion.Trim() : $"{existing.Observacion} | {observacion.Trim()}";
-
-        Pesaje completed = new()
-        {
-            Id = existing.Id,
-            Folio = existing.Folio,
-            FolioCodigo = existing.FolioCodigo,
-            Planta = existing.Planta,
-            TipoPesaje = existing.TipoPesaje,
-            Patente = existing.Patente,
-            Acoplado = existing.Acoplado,
-            PesoBruto = calc.PesoBruto,
-            PesoTara = calc.PesoTara,
-            PesoNeto = calc.PesoNeto,
-            UnidadMedida = calc.UnidadMedida,
-            CodProducto = existing.CodProducto,
-            NomProducto = existing.NomProducto,
-            RutCliente = existing.RutCliente,
-            NomCliente = existing.NomCliente,
-            Origen = existing.Origen,
-            Destino = existing.Destino,
-            GuiaDespacho = existing.GuiaDespacho,
-            Chofer = existing.Chofer,
-            Transportista = existing.Transportista,
-            FechaIngreso = existing.FechaIngreso,
-            HoraIngreso = existing.HoraIngreso,
-            FechaSalida = fechaSalida,
-            HoraSalida = horaSalida,
-            Observacion = mergedObs,
-            GrupoMaterial = existing.GrupoMaterial,
-            EsTraslado = existing.EsTraslado,
-            CiudadCliente = existing.CiudadCliente,
-            Bascula = existing.Bascula,
-            Operador = existing.Operador,
-            Estado = newState,
-            TipoPesajeConfigId = existing.TipoPesajeConfigId,
-            OperacionId = existing.OperacionId,
-            VehiculoId = existing.VehiculoId,
-            PrimeraMedicionKg = primeraKg,
-            PrimeraMedicionUtc = primeraUtc,
-            SegundaMedicionKg = segundaMedicionKg,
-            SegundaMedicionUtc = DateTime.UtcNow,
-            PesoEsperadoKg = existing.PesoEsperadoKg,
-            AjusteManualAutorizado = existing.AjusteManualAutorizado,
-            MotivoAjusteOAnulacion = disc.RequiereAutorizacion && !autorizacionExcepcionTolerancia ? disc.Resumen : "2ª medición completada."
-        };
-
-        InventoryImpactResult impact = newState == EstadoPesaje.Confirmado
-            ? WeighingRules.ResolveInventoryImpact(completed.TipoPesaje, cfg, completed.PesoNeto)
-            : new InventoryImpactResult(false, TipoMovimientoInventario.Entrada, 0);
-
-        (Pesaje saved, _) = await _repo.SavePesajeWithInventoryAtomicAsync(
-            completed,
-            Actor,
-            "PESAJE_COMPLETAR_2DA_MEDICION",
-            completed.MotivoAjusteOAnulacion,
-            reverseExistingInventory: false,
-            postTipo: impact.AfectaInventario ? impact.TipoMovimiento : null,
-            postCantidadFirmadaKg: impact.AfectaInventario ? impact.CantidadFirmadaKg : 0,
+            fechaSalida,
+            horaSalida,
+            observacion,
+            autorizacionExcepcionTolerancia,
+            sincronizarConFirebird: true,
             ct).ConfigureAwait(false);
-
-        return saved;
+        return result.Pesaje;
     }
 
     public async Task<Pesaje> AutorizarPesajePendienteAsync(long pesajeId, string motivo, CancellationToken ct = default)
@@ -581,31 +375,50 @@ public sealed class EnterpriseApplicationService(
             throw new ArgumentException("Debe ingresar el motivo de autorización del pesaje.");
         }
 
-        Pesaje existing = await _repo.GetPesajeByIdAsync(pesajeId, ct).ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"No se encontró el pesaje #{pesajeId}.");
-
-        if (existing.Estado != EstadoPesaje.PendienteAutorizacion)
+        await DualSyncLock.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            throw new InvalidOperationException($"El pesaje Folio {existing.FolioDisplay} no está pendiente de autorización (estado: {existing.EstadoDisplay}).");
+            Pesaje existing = await _repo.GetPesajeByIdAsync(pesajeId, ct).ConfigureAwait(false)
+                ?? throw new InvalidOperationException($"No se encontró el pesaje #{pesajeId}.");
+
+            if (existing.Estado != EstadoPesaje.PendienteAutorizacion)
+            {
+                throw new InvalidOperationException($"El pesaje Folio {existing.FolioDisplay} no está pendiente de autorización (estado: {existing.EstadoDisplay}).");
+            }
+
+            TipoPesajeConfig? cfg = existing.TipoPesajeConfigId.HasValue
+                ? (await _repo.GetTiposPesajeConfigAsync(ct: ct).ConfigureAwait(false)).FirstOrDefault(t => t.Id == existing.TipoPesajeConfigId.Value)
+                : null;
+            Pesaje approved = CloneWithState(existing, EstadoPesaje.Confirmado, $"Autorizado: {motivo.Trim()}");
+            InventoryImpactResult impact = WeighingRules.ResolveInventoryImpact(approved.TipoPesaje, cfg, approved.PesoNeto);
+            Producto? mat = await _repo.GetMaterialByCodigoAsync(approved.CodProducto, ct).ConfigureAwait(false);
+            Cliente? ent = string.IsNullOrWhiteSpace(approved.RutCliente)
+                ? null
+                : await _repo.GetEntidadByRutAsync(approved.RutCliente, ct).ConfigureAwait(false);
+
+            FirebirdPesajeSyncResult? fbRes = null;
+            (Pesaje saved, _) = await _repo.SavePesajeWithInventoryAtomicAsync(
+                approved,
+                Actor,
+                "PESAJE_AUTORIZAR",
+                motivo.Trim(),
+                reverseExistingInventory: false,
+                postTipo: impact.AfectaInventario ? impact.TipoMovimiento : null,
+                postCantidadFirmadaKg: impact.AfectaInventario ? impact.CantidadFirmadaKg : 0,
+                beforeCommitAsync: async (savedSqlite, token) =>
+                {
+                    fbRes = await TrySyncToFirebirdBeforeCommitAsync(
+                        savedSqlite, ent, mat, FirebirdWriteOperation.UpdateExisting, requireSync: false, token).ConfigureAwait(false);
+                },
+                ct).ConfigureAwait(false);
+
+            await RecordPostCommitFirebirdAuditAsync(saved, fbRes, ct).ConfigureAwait(false);
+            return saved;
         }
-
-        TipoPesajeConfig? cfg = existing.TipoPesajeConfigId.HasValue
-            ? (await _repo.GetTiposPesajeConfigAsync(ct: ct).ConfigureAwait(false)).FirstOrDefault(t => t.Id == existing.TipoPesajeConfigId.Value)
-            : null;
-        Pesaje approved = CloneWithState(existing, EstadoPesaje.Confirmado, $"Autorizado: {motivo.Trim()}");
-        InventoryImpactResult impact = WeighingRules.ResolveInventoryImpact(approved.TipoPesaje, cfg, approved.PesoNeto);
-
-        (Pesaje saved, _) = await _repo.SavePesajeWithInventoryAtomicAsync(
-            approved,
-            Actor,
-            "PESAJE_AUTORIZAR",
-            motivo.Trim(),
-            reverseExistingInventory: false,
-            postTipo: impact.AfectaInventario ? impact.TipoMovimiento : null,
-            postCantidadFirmadaKg: impact.AfectaInventario ? impact.CantidadFirmadaKg : 0,
-            ct).ConfigureAwait(false);
-
-        return saved;
+        finally
+        {
+            DualSyncLock.Release();
+        }
     }
 
     public async Task<Pesaje> ModificarPesajeAutorizadoAsync(PesajeRegistroRequestDto req, string motivo, CancellationToken ct = default)
@@ -621,66 +434,81 @@ public sealed class EnterpriseApplicationService(
             throw new ArgumentException("Debe indicar un motivo auditable para modificar un pesaje registrado.");
         }
 
-        Pesaje existing = await _repo.GetPesajeByIdAsync(req.Id, ct).ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"No se encontró el pesaje #{req.Id}.");
-
-        if (existing.Estado == EstadoPesaje.Anulado)
+        await DualSyncLock.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            throw new InvalidOperationException("No se puede modificar un pesaje anulado. Registre un nuevo pesaje si corresponde.");
+            Pesaje existing = await _repo.GetPesajeByIdAsync(req.Id, ct).ConfigureAwait(false)
+                ?? throw new InvalidOperationException($"No se encontró el pesaje #{req.Id}.");
+
+            if (existing.Estado == EstadoPesaje.Anulado)
+            {
+                throw new InvalidOperationException("No se puede modificar un pesaje anulado. Registre un nuevo pesaje si corresponde.");
+            }
+
+            (Producto mat, Vehiculo veh, Cliente? ent, TipoPesajeConfig? cfg, string grupoMat) =
+                await ValidateAndResolveWeighingReferencesAsync(req, ct).ConfigureAwait(false);
+
+            WeighingCalculationResult calc = WeighingRules.ValidateAndCalculateSingleStep(
+                req.PesoBruto,
+                req.PesoTara,
+                req.PesoNetoManual,
+                req.AjusteManualAutorizado,
+                string.IsNullOrWhiteSpace(req.MotivoAjuste) ? motivo : req.MotivoAjuste,
+                req.UnidadMedida,
+                mat.UnidadMedida);
+
+            TipoPesaje tipo = cfg?.TipoBase ?? req.TipoPesaje;
+
+            Pesaje updated = BuildPesajeEntity(
+                req,
+                tipo,
+                mat,
+                veh,
+                ent,
+                cfg,
+                grupoMat,
+                calc.PesoBruto,
+                calc.PesoTara,
+                calc.PesoNeto,
+                calc.UnidadMedida,
+                EstadoPesaje.Confirmado,
+                primeraKg: existing.PrimeraMedicionKg ?? calc.PesoBruto,
+                primeraUtc: existing.PrimeraMedicionUtc ?? DateTime.UtcNow,
+                segundaKg: existing.SegundaMedicionKg ?? calc.PesoTara,
+                segundaUtc: existing.SegundaMedicionUtc ?? DateTime.UtcNow,
+                pesoEsperado: req.PesoEsperadoKg ?? existing.PesoEsperadoKg,
+                ajusteManual: calc.UsoAjusteManualAutorizado,
+                motivo: motivo.Trim(),
+                existingId: existing.Id,
+                existingFolio: existing.Folio,
+                existingFolioCodigo: string.IsNullOrWhiteSpace(req.FolioCodigo) ? existing.FolioDisplay : req.FolioCodigo);
+
+            InventoryImpactResult impact = WeighingRules.ResolveInventoryImpact(updated.TipoPesaje, cfg, updated.PesoNeto);
+            bool reverseOnly = !impact.AfectaInventario || impact.CantidadFirmadaKg == 0;
+
+            FirebirdPesajeSyncResult? fbRes = null;
+            (Pesaje saved, _) = await _repo.SavePesajeWithInventoryAtomicAsync(
+                updated,
+                Actor,
+                "PESAJE_CORRECCION_AUTORIZADA",
+                motivo.Trim(),
+                reverseExistingInventory: reverseOnly,
+                postTipo: !reverseOnly ? impact.TipoMovimiento : null,
+                postCantidadFirmadaKg: !reverseOnly ? impact.CantidadFirmadaKg : 0,
+                beforeCommitAsync: async (savedSqlite, token) =>
+                {
+                    fbRes = await TrySyncToFirebirdBeforeCommitAsync(
+                        savedSqlite, ent, mat, FirebirdWriteOperation.UpdateExisting, requireSync: req.SincronizarConFirebird, token).ConfigureAwait(false);
+                },
+                ct).ConfigureAwait(false);
+
+            await RecordPostCommitFirebirdAuditAsync(saved, fbRes, ct).ConfigureAwait(false);
+            return saved;
         }
-
-        (Producto mat, Vehiculo veh, Cliente? ent, TipoPesajeConfig? cfg, string grupoMat) =
-            await ValidateAndResolveWeighingReferencesAsync(req, ct).ConfigureAwait(false);
-
-        WeighingCalculationResult calc = WeighingRules.ValidateAndCalculateSingleStep(
-            req.PesoBruto,
-            req.PesoTara,
-            req.PesoNetoManual,
-            req.AjusteManualAutorizado,
-            string.IsNullOrWhiteSpace(req.MotivoAjuste) ? motivo : req.MotivoAjuste,
-            req.UnidadMedida,
-            mat.UnidadMedida);
-
-        TipoPesaje tipo = cfg?.TipoBase ?? req.TipoPesaje;
-
-        Pesaje updated = BuildPesajeEntity(
-            req,
-            tipo,
-            mat,
-            veh,
-            ent,
-            cfg,
-            grupoMat,
-            calc.PesoBruto,
-            calc.PesoTara,
-            calc.PesoNeto,
-            calc.UnidadMedida,
-            EstadoPesaje.Confirmado,
-            primeraKg: existing.PrimeraMedicionKg ?? calc.PesoBruto,
-            primeraUtc: existing.PrimeraMedicionUtc ?? DateTime.UtcNow,
-            segundaKg: existing.SegundaMedicionKg ?? calc.PesoTara,
-            segundaUtc: existing.SegundaMedicionUtc ?? DateTime.UtcNow,
-            pesoEsperado: req.PesoEsperadoKg ?? existing.PesoEsperadoKg,
-            ajusteManual: calc.UsoAjusteManualAutorizado,
-            motivo: motivo.Trim(),
-            existingId: existing.Id,
-            existingFolio: existing.Folio,
-            existingFolioCodigo: string.IsNullOrWhiteSpace(req.FolioCodigo) ? existing.FolioDisplay : req.FolioCodigo);
-
-        InventoryImpactResult impact = WeighingRules.ResolveInventoryImpact(updated.TipoPesaje, cfg, updated.PesoNeto);
-        bool reverseOnly = !impact.AfectaInventario || impact.CantidadFirmadaKg == 0;
-
-        (Pesaje saved, _) = await _repo.SavePesajeWithInventoryAtomicAsync(
-            updated,
-            Actor,
-            "PESAJE_CORRECCION_AUTORIZADA",
-            motivo.Trim(),
-            reverseExistingInventory: reverseOnly,
-            postTipo: !reverseOnly ? impact.TipoMovimiento : null,
-            postCantidadFirmadaKg: !reverseOnly ? impact.CantidadFirmadaKg : 0,
-            ct).ConfigureAwait(false);
-
-        return saved;
+        finally
+        {
+            DualSyncLock.Release();
+        }
     }
 
     public async Task<Pesaje> AnularPesajeAsync(long pesajeId, string motivo, CancellationToken ct = default)
@@ -691,29 +519,45 @@ public sealed class EnterpriseApplicationService(
             throw new ArgumentException("Debe indicar el motivo obligatorio para anular el pesaje.");
         }
 
-        Pesaje existing = await _repo.GetPesajeByIdAsync(pesajeId, ct).ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"No se encontró el pesaje #{pesajeId}.");
-
-        if (existing.Estado == EstadoPesaje.Anulado)
+        await DualSyncLock.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            return existing;
+            Pesaje existing = await _repo.GetPesajeByIdAsync(pesajeId, ct).ConfigureAwait(false)
+                ?? throw new InvalidOperationException($"No se encontró el pesaje #{pesajeId}.");
+
+            if (existing.Estado == EstadoPesaje.Anulado)
+            {
+                return existing;
+            }
+
+            Pesaje annulled = CloneWithState(existing, EstadoPesaje.Anulado, $"Anulado: {motivo.Trim()}");
+            FirebirdPesajeSyncResult? fbRes = null;
+            (Pesaje saved, _) = await _repo.SavePesajeWithInventoryAtomicAsync(
+                annulled,
+                Actor,
+                "PESAJE_ANULAR",
+                motivo.Trim(),
+                reverseExistingInventory: true,
+                postTipo: null,
+                postCantidadFirmadaKg: 0,
+                beforeCommitAsync: async (savedSqlite, token) =>
+                {
+                    fbRes = await TrySyncToFirebirdBeforeCommitAsync(
+                        savedSqlite, null, null, FirebirdWriteOperation.AnnulExisting, requireSync: false, token).ConfigureAwait(false);
+                },
+                ct).ConfigureAwait(false);
+
+            await RecordPostCommitFirebirdAuditAsync(saved, fbRes, ct).ConfigureAwait(false);
+
+            _logger.Log(DiagnosticLogLevel.Warning, nameof(EnterpriseApplicationService),
+                $"Pesaje Folio {saved.FolioDisplay} anulado por {Actor}. Motivo: {motivo.Trim()}");
+
+            return saved;
         }
-
-        Pesaje annulled = CloneWithState(existing, EstadoPesaje.Anulado, $"Anulado: {motivo.Trim()}");
-        (Pesaje saved, _) = await _repo.SavePesajeWithInventoryAtomicAsync(
-            annulled,
-            Actor,
-            "PESAJE_ANULAR",
-            motivo.Trim(),
-            reverseExistingInventory: true,
-            postTipo: null,
-            postCantidadFirmadaKg: 0,
-            ct).ConfigureAwait(false);
-
-        _logger.Log(DiagnosticLogLevel.Warning, nameof(EnterpriseApplicationService),
-            $"Pesaje Folio {saved.FolioDisplay} anulado por {Actor}. Motivo: {motivo.Trim()}");
-
-        return saved;
+        finally
+        {
+            DualSyncLock.Release();
+        }
     }
 
     public async Task<IReadOnlyList<PesajeHistorialCambio>> GetPesajeHistorialAsync(long pesajeId, CancellationToken ct = default)
@@ -1191,9 +1035,9 @@ public sealed class EnterpriseApplicationService(
             Chofer = req.Chofer.Trim(),
             Transportista = req.Transportista.Trim(),
             FechaIngreso = req.FechaIngreso,
-            HoraIngreso = req.HoraIngreso,
+            HoraIngreso = new TimeOnly(req.HoraIngreso.Hour, req.HoraIngreso.Minute),
             FechaSalida = req.FechaSalida,
-            HoraSalida = req.HoraSalida,
+            HoraSalida = new TimeOnly(req.HoraSalida.Hour, req.HoraSalida.Minute),
             Observacion = req.Observacion.Trim(),
             GrupoMaterial = grupoMat,
             EsTraslado = tipo == TipoPesaje.MovimientoInterno,

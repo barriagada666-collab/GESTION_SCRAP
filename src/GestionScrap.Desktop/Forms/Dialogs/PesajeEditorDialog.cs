@@ -26,6 +26,7 @@ public sealed class PesajeEditorDialog : Form
     private readonly PesajeDialogMode _mode;
     private readonly Pesaje? _existing;
     private readonly ScrapApplicationService? _scrapApp;
+    private readonly EnterpriseApplicationService? _enterpriseApp;
 
     private readonly ComboBox _cmbPlanta = new() { Dock = DockStyle.Fill };
     private readonly ComboBox _cmbTipoPesaje = new() { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
@@ -48,6 +49,7 @@ public sealed class PesajeEditorDialog : Form
     private readonly TextBox _txtObservacion = new() { Dock = DockStyle.Fill, Multiline = true, Height = 52, ScrollBars = ScrollBars.Vertical };
     private readonly TextBox _txtMotivo = new() { Dock = DockStyle.Fill };
     private readonly CheckBox _chkExcepcionTol = new() { Text = "Autorizar diferencia sobre tolerancia", AutoSize = true, Font = AppTheme.FontSmallBold };
+    private readonly CheckBox _chkSyncFirebird = new() { Text = "Sincronizar en BD Firebird + SQLite", AutoSize = true, Checked = true, Font = AppTheme.FontSmallBold };
 
     private sealed record TipoCfgOpt(TipoPesajeConfig Cfg) { public override string ToString() => $"{Cfg.Nombre} ({Cfg.ModoMedicion})"; }
     private sealed record VehOpt(Vehiculo Veh) { public override string ToString() => $"{Veh.PatenteOriginal} · {Veh.TipoVehiculo} ({Veh.NombreEntidadAsociada})"; }
@@ -61,6 +63,7 @@ public sealed class PesajeEditorDialog : Form
     public TimeOnly HoraSalida { get; private set; } = TimeOnly.FromDateTime(DateTime.Now);
     public string MotivoCambio { get; private set; } = string.Empty;
     public bool AutorizacionExcepcion => _chkExcepcionTol.Checked;
+    public bool SincronizarConFirebird => _chkSyncFirebird.Checked;
     public string ObservacionTexto => _txtObservacion.Text.Trim();
 
     public PesajeEditorDialog(
@@ -73,11 +76,13 @@ public sealed class PesajeEditorDialog : Form
         bool canAuthorize,
         Pesaje? existing = null,
         long? presetOperacionId = null,
-        ScrapApplicationService? scrapApp = null)
+        ScrapApplicationService? scrapApp = null,
+        EnterpriseApplicationService? enterpriseApp = null)
     {
         _mode = mode;
         _existing = existing;
         _scrapApp = scrapApp;
+        _enterpriseApp = enterpriseApp;
 
         Text = mode switch
         {
@@ -100,7 +105,7 @@ public sealed class PesajeEditorDialog : Form
             AppTheme.ApplyInputStyle(tb);
         }
 
-        _txtFolioCodigo.PlaceholderText = "Autogenerado si se deja vacío";
+        _txtFolioCodigo.PlaceholderText = "Sincronizado (SQLite + Firebird) si vacío";
         _txtMotivo.PlaceholderText = "Motivo auditable obligatorio para correcciones o excepciones";
         UiHelpers.PopulatePlantaCombo(_cmbPlanta);
 
@@ -282,6 +287,18 @@ public sealed class PesajeEditorDialog : Form
         extra.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 122));
         extra.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
+        FlowLayoutPanel checksRow = new()
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+        _chkExcepcionTol.Margin = new Padding(0, 2, 16, 0);
+        _chkSyncFirebird.Margin = new Padding(0, 2, 0, 0);
+        checksRow.Controls.AddRange([_chkExcepcionTol, _chkSyncFirebird]);
+
         if (mode == PesajeDialogMode.AuthorizedCorrection)
         {
             extra.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
@@ -294,8 +311,8 @@ public sealed class PesajeEditorDialog : Form
             _txtObservacion.Margin = new Padding(0, 3, 0, 3);
             extra.Controls.Add(_txtObservacion, 1, 1);
 
-            extra.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
-            extra.Controls.Add(_chkExcepcionTol, 1, 2);
+            extra.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+            extra.Controls.Add(checksRow, 1, 2);
         }
         else
         {
@@ -304,28 +321,40 @@ public sealed class PesajeEditorDialog : Form
             _txtObservacion.Margin = new Padding(0, 3, 0, 3);
             extra.Controls.Add(_txtObservacion, 1, 0);
 
-            extra.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
-            extra.Controls.Add(_chkExcepcionTol, 1, 1);
+            extra.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+            extra.Controls.Add(checksRow, 1, 1);
         }
 
-        string okText = mode switch
-        {
-            PesajeDialogMode.TwoStepStart => "Registrar 1ª Medición",
-            PesajeDialogMode.TwoStepComplete => "Completar y Confirmar",
-            PesajeDialogMode.AuthorizedCorrection => "Guardar Corrección",
-            _ => "Confirmar Pesaje"
-        };
+        string okText = _enterpriseApp is not null && mode is PesajeDialogMode.SingleStepCreate or PesajeDialogMode.TwoStepStart or PesajeDialogMode.TwoStepComplete
+            ? "Previsualizar y Probar"
+            : mode switch
+            {
+                PesajeDialogMode.TwoStepStart => "Registrar 1ª Medición",
+                PesajeDialogMode.TwoStepComplete => "Completar y Confirmar",
+                PesajeDialogMode.AuthorizedCorrection => "Guardar Corrección",
+                _ => "Confirmar Pesaje"
+            };
 
         Button btnCancel = AppTheme.CreateButton("Cancelar", IconKind.Close, ButtonVariant.Secondary, null, null, null, 0, 34);
         btnCancel.DialogResult = DialogResult.Cancel;
-        Button btnOk = AppTheme.CreateButton(okText, IconKind.Check, ButtonVariant.Success, (_, _) => OnSave(), null, null, 0, 34);
-        Panel footer = existing is not null && _scrapApp is not null
-            ? AppTheme.CreateDialogFooter(
-                AppTheme.CreateButton("Ver Ticket PDF", IconKind.TicketPdf, ButtonVariant.Gold,
-                    (_, _) => UiHelpers.OpenTicketPdfPreview(this, _scrapApp!, existing), "Previsualizar o guardar el Ticket de Pesaje en PDF", null, 0, 34),
-                btnCancel,
-                btnOk)
-            : AppTheme.CreateDialogFooter(btnCancel, btnOk);
+        Button btnOk = AppTheme.CreateButton(okText, _enterpriseApp is not null && mode is not PesajeDialogMode.AuthorizedCorrection ? IconKind.Search : IconKind.Check,
+            ButtonVariant.Success, (_, _) => OnSave(), null, null, 0, 34);
+        List<Button> footerBtns = [];
+        if (existing is not null && _scrapApp is not null)
+        {
+            footerBtns.Add(AppTheme.CreateButton("Ver Ticket PDF", IconKind.TicketPdf, ButtonVariant.Gold,
+                (_, _) => UiHelpers.OpenTicketPdfPreview(this, _scrapApp!, existing), "Previsualizar o guardar el Ticket de Pesaje en PDF", null, 0, 34));
+        }
+
+        if (_enterpriseApp is not null && mode == PesajeDialogMode.AuthorizedCorrection)
+        {
+            footerBtns.Add(AppTheme.CreateButton("Probar Corrección", IconKind.Search, ButtonVariant.Primary,
+                (_, _) => RunCorrectionDryRunPreview(), "Ejecutar previsualización y prueba Dry-Run antes de corregir en SQLite y Firebird", null, 0, 34));
+        }
+
+        footerBtns.Add(btnCancel);
+        footerBtns.Add(btnOk);
+        Panel footer = AppTheme.CreateDialogFooter([.. footerBtns]);
 
         AcceptButton = btnOk;
         CancelButton = btnCancel;
@@ -440,22 +469,96 @@ public sealed class PesajeEditorDialog : Form
 
             SegundaMedicionKg = (int)_numTara.Value;
             FechaSalida = DateOnly.FromDateTime(_dtpFecha.Value);
-            HoraSalida = TimeOnly.FromDateTime(_dtpHora.Value);
+            DateTime dtOut = _dtpHora.Value;
+            HoraSalida = new TimeOnly(dtOut.Hour, dtOut.Minute);
+
+            if (_enterpriseApp is not null && _existing is not null)
+            {
+                PesajeRegistroRequestDto twoStepReq = BuildTwoStepCompleteRequest(_existing, _chkSyncFirebird.Checked, _chkExcepcionTol.Checked);
+                using PesajePreCreatePreviewDialog preview = new(
+                    _enterpriseApp,
+                    twoStepReq,
+                    FirebirdWriteOperation.CompletePendingTwoStep,
+                    _existing.Id,
+                    SegundaMedicionKg,
+                    FechaSalida,
+                    HoraSalida,
+                    _txtObservacion.Text.Trim());
+                if (preview.ShowDialog(this) != DialogResult.OK)
+                {
+                    return;
+                }
+
+                _chkSyncFirebird.Checked = preview.SincronizarConFirebirdFinal;
+            }
+
             DialogResult = DialogResult.OK;
             Close();
             return;
         }
 
+        if (!TryBuildRequest(out PesajeRegistroRequestDto? req) || req is null)
+        {
+            return;
+        }
+
+        if (_enterpriseApp is not null && _mode is PesajeDialogMode.SingleStepCreate or PesajeDialogMode.TwoStepStart)
+        {
+            FirebirdWriteOperation fbOp = _mode == PesajeDialogMode.TwoStepStart
+                ? FirebirdWriteOperation.CreatePendingTwoStep
+                : FirebirdWriteOperation.CreateCompleted;
+
+            using PesajePreCreatePreviewDialog preview = new(_enterpriseApp, req, fbOp);
+            if (preview.ShowDialog(this) != DialogResult.OK)
+            {
+                return;
+            }
+
+            req = CloneRequestWithSyncFlag(req, preview.SincronizarConFirebirdFinal);
+            _chkSyncFirebird.Checked = preview.SincronizarConFirebirdFinal;
+        }
+
+        ResultRequest = req;
+        MotivoCambio = _txtMotivo.Text.Trim();
+        DialogResult = DialogResult.OK;
+        Close();
+    }
+
+    private void RunCorrectionDryRunPreview()
+    {
+        if (_enterpriseApp is null || !TryBuildRequest(out PesajeRegistroRequestDto? req) || req is null)
+        {
+            return;
+        }
+
+        using PesajePreCreatePreviewDialog preview = new(
+            _enterpriseApp,
+            req,
+            FirebirdWriteOperation.UpdateExisting,
+            _existing?.Id);
+        if (preview.ShowDialog(this) == DialogResult.OK)
+        {
+            ResultRequest = CloneRequestWithSyncFlag(req, preview.SincronizarConFirebirdFinal);
+            _chkSyncFirebird.Checked = preview.SincronizarConFirebirdFinal;
+            MotivoCambio = _txtMotivo.Text.Trim();
+            DialogResult = DialogResult.OK;
+            Close();
+        }
+    }
+
+    private bool TryBuildRequest(out PesajeRegistroRequestDto? request)
+    {
+        request = null;
         if (_cmbVehiculo.SelectedItem is not VehOpt vehOpt)
         {
             MessageBox.Show(this, "Debe seleccionar un vehículo/patente registrado.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return;
+            return false;
         }
 
         if (_cmbMaterial.SelectedItem is not MatOpt matOpt)
         {
             MessageBox.Show(this, "Debe seleccionar un material activo.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return;
+            return false;
         }
 
         if (_mode == PesajeDialogMode.TwoStepStart)
@@ -463,7 +566,7 @@ public sealed class PesajeEditorDialog : Form
             if (_numBruto.Value <= 0)
             {
                 MessageBox.Show(this, "La primera medición debe ser mayor que cero.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
+                return false;
             }
         }
         else
@@ -471,7 +574,7 @@ public sealed class PesajeEditorDialog : Form
             if (_numBruto.Value <= 0 || _numBruto.Value < _numTara.Value)
             {
                 MessageBox.Show(this, "El peso Bruto debe ser mayor a 0 y mayor o igual que la Tara.", "Validación de Peso", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
+                return false;
             }
         }
 
@@ -479,7 +582,7 @@ public sealed class PesajeEditorDialog : Form
         {
             MessageBox.Show(this, "Debe registrar el motivo auditable de la corrección.", "Motivo Obligatorio", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             _txtMotivo.Focus();
-            return;
+            return false;
         }
 
         TipoCfgOpt? tipoOpt = _cmbTipoPesaje.SelectedItem as TipoCfgOpt;
@@ -492,7 +595,11 @@ public sealed class PesajeEditorDialog : Form
             parsedFolio = fVal;
         }
 
-        ResultRequest = new PesajeRegistroRequestDto
+        DateOnly fecha = DateOnly.FromDateTime(_dtpFecha.Value);
+        DateTime rawHora = _dtpHora.Value;
+        TimeOnly horaMin = new(rawHora.Hour, rawHora.Minute);
+
+        request = new PesajeRegistroRequestDto
         {
             Id = _existing?.Id ?? 0,
             Folio = parsedFolio,
@@ -515,17 +622,70 @@ public sealed class PesajeEditorDialog : Form
             Chofer = _txtChofer.Text.Trim(),
             Origen = _txtOrigen.Text.Trim(),
             Destino = _txtDestino.Text.Trim(),
-            FechaIngreso = DateOnly.FromDateTime(_dtpFecha.Value),
-            HoraIngreso = TimeOnly.FromDateTime(_dtpHora.Value),
-            FechaSalida = DateOnly.FromDateTime(_dtpFecha.Value),
-            HoraSalida = TimeOnly.FromDateTime(_dtpHora.Value),
+            FechaIngreso = fecha,
+            HoraIngreso = horaMin,
+            FechaSalida = fecha,
+            HoraSalida = horaMin,
             Observacion = _txtObservacion.Text.Trim(),
             AutorizacionExcepcionTolerancia = _chkExcepcionTol.Checked,
-            MotivoAjuste = _txtMotivo.Text.Trim()
+            MotivoAjuste = _txtMotivo.Text.Trim(),
+            SincronizarConFirebird = _chkSyncFirebird.Checked
         };
-
-        MotivoCambio = _txtMotivo.Text.Trim();
-        DialogResult = DialogResult.OK;
-        Close();
+        return true;
     }
+
+    private static PesajeRegistroRequestDto BuildTwoStepCompleteRequest(Pesaje existing, bool syncFb, bool authTol) => new()
+    {
+        Id = existing.Id,
+        Folio = existing.Folio,
+        FolioCodigo = existing.FolioCodigo,
+        Planta = existing.Planta,
+        TipoPesaje = existing.TipoPesaje,
+        TipoPesajeConfigId = existing.TipoPesajeConfigId,
+        Patente = existing.Patente,
+        Acoplado = existing.Acoplado,
+        CodProducto = existing.CodProducto,
+        RutEntidad = existing.RutCliente,
+        NombreEntidad = existing.NomCliente,
+        AutorizacionExcepcionTolerancia = authTol,
+        SincronizarConFirebird = syncFb
+    };
+
+    private static PesajeRegistroRequestDto CloneRequestWithSyncFlag(PesajeRegistroRequestDto req, bool syncFb) => new()
+    {
+        Id = req.Id,
+        Folio = req.Folio,
+        FolioCodigo = req.FolioCodigo,
+        Planta = req.Planta,
+        TipoPesaje = req.TipoPesaje,
+        TipoPesajeConfigId = req.TipoPesajeConfigId,
+        Patente = req.Patente,
+        Acoplado = req.Acoplado,
+        PesoBruto = req.PesoBruto,
+        PesoTara = req.PesoTara,
+        PesoNetoManual = req.PesoNetoManual,
+        PrimeraMedicionKg = req.PrimeraMedicionKg,
+        PesoEsperadoKg = req.PesoEsperadoKg,
+        UnidadMedida = req.UnidadMedida,
+        CodProducto = req.CodProducto,
+        RutEntidad = req.RutEntidad,
+        NombreEntidad = req.NombreEntidad,
+        Origen = req.Origen,
+        Destino = req.Destino,
+        GuiaDespacho = req.GuiaDespacho,
+        Chofer = req.Chofer,
+        Transportista = req.Transportista,
+        Bascula = req.Bascula,
+        Operador = req.Operador,
+        FechaIngreso = req.FechaIngreso,
+        HoraIngreso = req.HoraIngreso,
+        FechaSalida = req.FechaSalida,
+        HoraSalida = req.HoraSalida,
+        OperacionId = req.OperacionId,
+        Observacion = req.Observacion,
+        AjusteManualAutorizado = req.AjusteManualAutorizado,
+        AutorizacionExcepcionTolerancia = req.AutorizacionExcepcionTolerancia,
+        MotivoAjuste = req.MotivoAjuste,
+        SincronizarConFirebird = syncFb
+    };
 }

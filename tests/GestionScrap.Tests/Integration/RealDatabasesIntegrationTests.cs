@@ -2,6 +2,7 @@ using GestionScrap.Application.DTOs;
 using GestionScrap.Application.Services;
 using GestionScrap.Domain.Entities;
 using GestionScrap.Domain.Enums;
+using GestionScrap.Domain.ValueObjects;
 using GestionScrap.Infrastructure.Configuration;
 using GestionScrap.Infrastructure.Export;
 using GestionScrap.Infrastructure.Firebird;
@@ -156,5 +157,105 @@ public sealed class RealDatabasesIntegrationTests : IDisposable
         Assert.True(res.PesajesImported > 0);
         Assert.True(res.ClientesImported > 0);
         Assert.True(res.ProductosImported > 0);
+    }
+
+    [Fact]
+    public async Task FirebirdRealServers_DryRunRollbackAndFolioSyncPreview_AllThreePlantsWhenReachable()
+    {
+        await _auth.LoginAsync("barriagada", "Cambias0");
+        FirebirdSyncService fbSvc = new();
+        AppSettings settings = new()
+        {
+            SqliteDatabasePath = _repo.DatabasePath,
+            FirebirdEndpoints = AppSettingsStore.CreateDefaultEndpoints()
+        };
+
+        EnterpriseApplicationService enterprise = new(
+            _repo,
+            _repo,
+            _auth,
+            new ClosedXmlExcelExportService(),
+            null,
+            fbSvc,
+            settings,
+            _app);
+
+        string dv = RutChileno.ComputeDv("76218764");
+        string validRut = $"76218764-{dv}";
+        await enterprise.SaveEntidadComercialAsync(new Cliente
+        {
+            Rut = validRut,
+            RazonSocial = "SOCIEDAD RECICLAJE G Y G Ltda.",
+            Ciudad = "LIMACHE",
+            EsProveedor = true,
+            EsCliente = true
+        });
+        await enterprise.SaveVehiculoAsync(new Vehiculo { PatenteOriginal = "HK-WK-38" });
+
+        foreach (FirebirdPlantaEndpoint ep in settings.FirebirdEndpoints)
+        {
+            FirebirdFolioSnapshot snap = await fbSvc.GetRemoteFolioSnapshotAsync(ep);
+            if (!snap.Reachable)
+            {
+                // Entorno sin intranet corporativa: no fallar por red externa
+                continue;
+            }
+
+            Assert.True(snap.NextRecommendedFolio > snap.MaxPesajeFolio);
+
+            PesajePreCreatePreviewDto preview = await enterprise.PreviewPesajeWithDualProbeAsync(
+                new PesajeRegistroRequestDto
+                {
+                    Planta = ep.Planta,
+                    TipoPesaje = TipoPesaje.RecepcionCarga,
+                    Patente = "HK-WK-38",
+                    CodProducto = "5301001000",
+                    RutEntidad = validRut,
+                    PesoBruto = 25000,
+                    PesoTara = 10000,
+                    FechaIngreso = new DateOnly(2026, 12, 9),
+                    HoraIngreso = new TimeOnly(10, 15),
+                    FechaSalida = new DateOnly(2026, 12, 9),
+                    HoraSalida = new TimeOnly(10, 30),
+                    Observacion = "PRUEBA DRY-RUN ROLLBACK SIN ESCRITURA",
+                    SincronizarConFirebird = true
+                },
+                FirebirdWriteOperation.CreateCompleted);
+
+            string diag = $"{ep.Planta} -> {preview.SummaryMessage} || " +
+                string.Join(" | ", preview.Checks.Select(c => $"{c.Etapa}[{c.EstadoTexto}]: {c.Detalle}"));
+            Assert.True(preview.SqliteDryRunPassed, diag);
+            Assert.True(preview.FirebirdConnected, diag);
+            Assert.True(preview.FirebirdDryRunPassed, diag);
+            Assert.True(preview.ReadyToCommitDualSync, diag);
+            Assert.Equal(snap.NextRecommendedFolio, preview.SynchronizedAssignedFolio);
+            Assert.Equal(snap.NextRecommendedFolio + 1, preview.SynchronizedPostFolio);
+
+            // Probar también Dry-Run de 1ª Medición (DBTRANSITO en WMDBSPC / PESAJES ESTADO=0 en Talcahuano)
+            PesajePreCreatePreviewDto preview2Step = await enterprise.PreviewPesajeWithDualProbeAsync(
+                new PesajeRegistroRequestDto
+                {
+                    Planta = ep.Planta,
+                    TipoPesaje = TipoPesaje.EntradaSalida,
+                    Patente = "HK-WK-38",
+                    CodProducto = "5301001000",
+                    RutEntidad = validRut,
+                    PrimeraMedicionKg = 30000,
+                    FechaIngreso = new DateOnly(2026, 12, 9),
+                    HoraIngreso = new TimeOnly(10, 20),
+                    SincronizarConFirebird = true
+                },
+                FirebirdWriteOperation.CreatePendingTwoStep);
+
+            Assert.True(preview2Step.SqliteDryRunPassed, preview2Step.SummaryMessage);
+            Assert.True(preview2Step.FirebirdDryRunPassed, preview2Step.SummaryMessage);
+            Assert.True(preview2Step.ReadyToCommitDualSync, preview2Step.SummaryMessage);
+
+            // Confirmar 0 filas persistidas ni incremento real de contador tras ROLLBACK
+            FirebirdFolioSnapshot snapAfter = await fbSvc.GetRemoteFolioSnapshotAsync(ep);
+            Assert.Equal(snap.MaxPesajeFolio, snapAfter.MaxPesajeFolio);
+            Assert.Equal(snap.CounterNextFolio, snapAfter.CounterNextFolio);
+            Assert.Empty(await _repo.GetPesajesAsync(ep.Planta));
+        }
     }
 }

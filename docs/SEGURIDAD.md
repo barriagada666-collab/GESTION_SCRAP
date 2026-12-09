@@ -1,4 +1,4 @@
-# Seguridad, Perfiles RBAC y Auditoría · Gestión de Scrap v6.3.0
+# Seguridad, Perfiles RBAC y Auditoría · Gestión de Scrap v6.4.0
 
 ## 1. Modelo de Seguridad Implementado
 
@@ -33,7 +33,7 @@ Cada permiso se valida en **tres niveles**:
 | 12 | `GestionarPesajesOperaciones` | ✓ | ✓ | — | ✓ | — |
 | 13 | `AutorizarAnularPesajesInventario` | ✓ | ✓ | — | — | — |
 
-Al migrar bases existentes al esquema `v6`, el sistema sincroniza automáticamente los permisos `10..13` en los perfiles sembrados (`Administrador`, `Supervisor`, `Operador`) sin alterar perfiles personalizados, conserva la flota histórica en `vehiculos`, habilita trazabilidad de exportación de tickets PDF (`TICKET_PDF_EXPORTADO`) e incorpora índices dedicados de búsqueda por Folio.
+Al migrar bases existentes al esquema `v6`, el sistema sincroniza automáticamente los permisos `10..13` en los perfiles sembrados (`Administrador`, `Supervisor`, `Operador`) sin alterar perfiles personalizados, conserva la flota histórica en `vehiculos`, habilita trazabilidad de exportación de tickets PDF (`TICKET_PDF_EXPORTADO`) y sincronización dual SQLite + Firebird (`FIREBIRD_SYNC_PESAJE`), e incorpora índices dedicados de búsqueda por Folio.
 
 ## 3. Cuenta Inicial de Administrador y Trazabilidad Forense
 

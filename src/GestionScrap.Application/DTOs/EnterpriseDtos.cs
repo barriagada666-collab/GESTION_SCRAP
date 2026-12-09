@@ -90,6 +90,7 @@ public sealed class PesajeRegistroRequestDto
     public bool AjusteManualAutorizado { get; init; }
     public bool AutorizacionExcepcionTolerancia { get; init; }
     public string MotivoAjuste { get; init; } = string.Empty;
+    public bool SincronizarConFirebird { get; init; } = true;
 }
 
 /// <summary>
@@ -237,3 +238,39 @@ public sealed record EnterpriseReportResultDto(
     EnterpriseSlicerFacetsDto Facets,
     IReadOnlyList<BarChartItemDto> TopChartItems,
     EnterpriseKpiSummaryDto? KpisAvanzados = null);
+
+/// <summary>
+/// Previsualización completa con resultado de prueba previa (Dry-Run en SQLite y Firebird)
+/// antes de crear o completar un pesaje industrial en ambas bases de datos.
+/// </summary>
+public sealed record PesajePreCreatePreviewDto(
+    Pesaje ProposedPesaje,
+    TicketPesajePdfModel? TicketPreview,
+    long SqliteCurrentMaxFolio,
+    long SqliteNextFolio,
+    long FirebirdCurrentMaxFolio,
+    long FirebirdNextFolio,
+    long SynchronizedAssignedFolio,
+    long SynchronizedPostFolio,
+    bool FolioCollisionDetected,
+    bool SqliteDryRunPassed,
+    bool FirebirdConfigured,
+    bool FirebirdConnected,
+    bool FirebirdDryRunPassed,
+    bool ReadyToCommitDualSync,
+    string FirebirdEndpointResumen,
+    string FirebirdTargetTable,
+    string InventoryImpactResumen,
+    string ToleranceResumen,
+    IReadOnlyList<FirebirdPreflightCheckItem> Checks,
+    string SummaryMessage);
+
+/// <summary>
+/// Resultado del guardado coordinado de un pesaje en SQLite y Firebird, incluyendo nuevos contadores de folio.
+/// </summary>
+public sealed record PesajeDualSyncResultDto(
+    Pesaje Pesaje,
+    FirebirdPesajeSyncResult? FirebirdSync,
+    long NextFolioSqliteAfter,
+    long NextFolioFirebirdAfter,
+    string SummaryMessage);

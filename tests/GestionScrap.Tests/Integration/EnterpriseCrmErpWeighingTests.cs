@@ -885,10 +885,151 @@ public sealed class EnterpriseCrmErpWeighingTests : IDisposable
         Assert.NotEmpty(await repo.GetMaterialNodesAsync());
     }
 
+    [Fact]
+    public async Task DualSync_FolioAdvancesOnBothSqliteAndFirebird_DryRunRollsBack_AndFailuresRollBackSqlite()
+    {
+        string dbPath = Path.Combine(_tempDir, "dualsync.db");
+        using SqliteScrapRepository repo = new(dbPath);
+        await repo.InitializeAsync();
+        SecuritySessionService auth = new(repo);
+        Assert.True((await auth.LoginAsync("barriagada", "Cambias0")).Success);
+
+        FakeFirebirdSyncService fakeFb = new(new FirebirdExtractPackage([], [], [], false, "OK"))
+        {
+            SimulatedRemoteMaxFolio = 2774,
+            SimulatedRemoteNextCounter = 2775
+        };
+
+        GestionScrap.Domain.Entities.AppSettings settings = new()
+        {
+            SqliteDatabasePath = dbPath,
+            FirebirdEndpoints =
+            [
+                new FirebirdPlantaEndpoint
+                {
+                    Planta = Planta.Santiago,
+                    Nombre = "Santiago QA",
+                    ServidorIp = "192.168.2.56",
+                    Puerto = 3050,
+                    RutaArchivo = @"C:\bdwm\placilla2\WMDBSPC.GDB"
+                }
+            ]
+        };
+
+        ClosedXmlExcelExportService excel = new();
+        ScrapApplicationService scrap = new(repo, auth, fakeFb, excel, new MdbMigrationService(repo), null, new PdfTicketExportService());
+        EnterpriseApplicationService ent = new(repo, repo, auth, excel, null, fakeFb, settings, scrap);
+
+        string dv = RutChileno.ComputeDv("76218764");
+        string rutValid = $"76218764-{dv}";
+        await ent.SaveEntidadComercialAsync(new Cliente { Rut = rutValid, RazonSocial = "SOCIEDAD RECICLAJE G Y G Ltda.", EsProveedor = true, EsCliente = true });
+        await ent.SaveVehiculoAsync(new Vehiculo { PatenteOriginal = "HK-WK-38" });
+
+        // 1. Previsualización con prueba Dry-Run antes de crear: debe proponer Folio 2775 sin persistir en SQLite ni Firebird
+        PesajeRegistroRequestDto req1 = new()
+        {
+            Planta = Planta.Santiago,
+            TipoPesaje = TipoPesaje.RecepcionCarga,
+            Patente = "HK-WK-38",
+            CodProducto = "5301001000",
+            RutEntidad = rutValid,
+            PesoBruto = 20880,
+            PesoTara = 7700,
+            FechaIngreso = new DateOnly(2026, 12, 9),
+            HoraIngreso = new TimeOnly(8, 35, 42),
+            FechaSalida = new DateOnly(2026, 12, 9),
+            HoraSalida = new TimeOnly(8, 44, 59),
+            Observacion = "30 FARDOS GUIA 9981",
+            SincronizarConFirebird = true
+        };
+
+        PesajePreCreatePreviewDto preview1 = await ent.PreviewPesajeWithDualProbeAsync(req1, FirebirdWriteOperation.CreateCompleted);
+        Assert.Equal(2775, preview1.SynchronizedAssignedFolio);
+        Assert.Equal(2776, preview1.SynchronizedPostFolio);
+        Assert.True(preview1.SqliteDryRunPassed);
+        Assert.True(preview1.FirebirdConnected);
+        Assert.True(preview1.FirebirdDryRunPassed);
+        Assert.True(preview1.ReadyToCommitDualSync);
+        Assert.NotNull(preview1.TicketPreview);
+        Assert.Equal("2775", preview1.TicketPreview!.FolioTexto);
+
+        // El Dry-Run hizo ROLLBACK completo: 0 filas grabadas en SQLite ni Firebird
+        Assert.Empty(await repo.GetPesajesAsync(Planta.Santiago));
+        Assert.Equal(2774, fakeFb.SimulatedRemoteMaxFolio);
+        Assert.Equal(2775, fakeFb.SimulatedRemoteNextCounter);
+        Assert.Equal(1, fakeFb.DryRunCalls);
+        Assert.Equal(0, fakeFb.SyncCalls);
+
+        // 2. Confirmar creación -> debe grabar Folio 2775 en SQLite Y Firebird y avanzar contadores a 2776
+        PesajeDualSyncResultDto save1 = await ent.RegistrarPesajeCompletoWithSyncAsync(req1);
+        Assert.Equal(2775, save1.Pesaje.Folio);
+        Assert.Equal(2776, save1.NextFolioSqliteAfter);
+        Assert.Equal(2776, save1.NextFolioFirebirdAfter);
+        Assert.Equal(2775, fakeFb.SimulatedRemoteMaxFolio);
+        Assert.Equal(2776, fakeFb.SimulatedRemoteNextCounter);
+        Assert.Equal(1, fakeFb.SyncCalls);
+        Assert.Contains(save1.Pesaje.Folio, fakeFb.SyncedFolios);
+        Assert.Equal(0, save1.Pesaje.HoraIngreso.Second);
+
+        // 3. Simular que WeightMate en báscula física grabó el 2776 -> al crear otro en la app, debe detectar 2777 en Firebird y avanzar ambos a 2777 -> 2778
+        fakeFb.SimulatedRemoteMaxFolio = 2776;
+        fakeFb.SimulatedRemoteNextCounter = 2777;
+        PesajePreCreatePreviewDto preview2 = await ent.PreviewPesajeWithDualProbeAsync(req1, FirebirdWriteOperation.CreateCompleted);
+        Assert.Equal(2777, preview2.SynchronizedAssignedFolio);
+        Assert.Equal(2778, preview2.SynchronizedPostFolio);
+
+        PesajeDualSyncResultDto save2 = await ent.RegistrarPesajeCompletoWithSyncAsync(req1);
+        Assert.Equal(2777, save2.Pesaje.Folio);
+        Assert.Equal(2778, save2.NextFolioSqliteAfter);
+        Assert.Equal(2778, save2.NextFolioFirebirdAfter);
+        Assert.Equal(2777, fakeFb.SimulatedRemoteMaxFolio);
+        Assert.Equal(2778, fakeFb.SimulatedRemoteNextCounter);
+
+        // 4. Si Firebird falla durante el guardado real cuando SincronizarConFirebird=true, SQLite debe revertir (ROLLBACK) sin dejar desincronización
+        fakeFb.ShouldThrow = true;
+        await Assert.ThrowsAsync<IOException>(() => ent.RegistrarPesajeCompletoWithSyncAsync(req1));
+        Assert.Equal(2, (await repo.GetPesajesAsync(Planta.Santiago)).Count);
+        Assert.Equal(2778, await repo.GetNextFolioAsync(Planta.Santiago));
+        fakeFb.ShouldThrow = false;
+
+        // 5. Flujo 2 mediciones (1ª medición -> DBTRANSITO folio 2778 -> post 2779, luego Completar 2ª -> DBPESAJES manteniendo folio 2778)
+        PesajeDualSyncResultDto start2Step = await ent.IniciarPesajeDosMedicionesWithSyncAsync(new PesajeRegistroRequestDto
+        {
+            Planta = Planta.Santiago,
+            TipoPesaje = TipoPesaje.EntradaSalida,
+            Patente = "HK-WK-38",
+            CodProducto = "5301001000",
+            RutEntidad = rutValid,
+            PrimeraMedicionKg = 31500,
+            SincronizarConFirebird = true
+        });
+        Assert.Equal(2778, start2Step.Pesaje.Folio);
+        Assert.Equal(2779, start2Step.NextFolioSqliteAfter);
+        Assert.Equal(2779, start2Step.NextFolioFirebirdAfter);
+        Assert.Equal(FirebirdWriteOperation.CreatePendingTwoStep, fakeFb.LastOperation);
+
+        PesajeDualSyncResultDto finish2Step = await ent.CompletarSegundaMedicionWithSyncAsync(
+            start2Step.Pesaje.Id,
+            11500,
+            new DateOnly(2026, 12, 9),
+            new TimeOnly(11, 20),
+            "Cerrado sincronizado");
+        Assert.Equal(2778, finish2Step.Pesaje.Folio);
+        Assert.Equal(20000, finish2Step.Pesaje.PesoNeto);
+        Assert.Equal(FirebirdWriteOperation.CompletePendingTwoStep, fakeFb.LastOperation);
+        Assert.NotEmpty(await scrap.GetAuditLogsAsync(accion: "FIREBIRD_SYNC_PESAJE"));
+    }
+
     private sealed class FakeFirebirdSyncService(FirebirdExtractPackage package) : IFirebirdSyncService
     {
         public FirebirdExtractPackage Package { get; set; } = package;
         public bool ShouldThrow { get; set; }
+        public long SimulatedRemoteMaxFolio { get; set; }
+        public long SimulatedRemoteNextCounter { get; set; } = 1;
+        public int DryRunCalls { get; private set; }
+        public int SyncCalls { get; private set; }
+        public FirebirdWriteOperation? LastOperation { get; private set; }
+        public HashSet<long> SyncedFolios { get; } = [];
 
         public Task<(bool Success, int PingMs, int TablesCount, long PesajesCount, string DateBounds, string Message)> TestConnectionAsync(
             FirebirdPlantaEndpoint endpoint, CancellationToken ct = default) =>
@@ -903,6 +1044,80 @@ public sealed class EnterpriseCrmErpWeighingTests : IDisposable
             }
 
             return Task.FromResult(Package);
+        }
+
+        public Task<FirebirdFolioSnapshot> GetRemoteFolioSnapshotAsync(FirebirdPlantaEndpoint endpoint, CancellationToken ct = default)
+        {
+            if (ShouldThrow)
+            {
+                return Task.FromResult(new FirebirdFolioSnapshot(false, "FakeFB", "WMDBSPC.GDB", 0, 0, 0, 1, "Falla simulada TCP"));
+            }
+
+            long next = Math.Max(SimulatedRemoteNextCounter, SimulatedRemoteMaxFolio + 1);
+            return Task.FromResult(new FirebirdFolioSnapshot(true, "FakeFB", "WMDBSPC.GDB", SimulatedRemoteMaxFolio, 0, SimulatedRemoteNextCounter, next, "OK"));
+        }
+
+        public Task<FirebirdDryRunResult> DryRunPesajeSyncAsync(
+            FirebirdPlantaEndpoint endpoint,
+            Pesaje pesaje,
+            Cliente? cliente,
+            Producto? producto,
+            FirebirdWriteOperation operation,
+            string actor,
+            CancellationToken ct = default)
+        {
+            DryRunCalls++;
+            if (ShouldThrow)
+            {
+                return Task.FromResult(new FirebirdDryRunResult(
+                    false, false, "WMDBSPC.GDB", 0, 1, false, false, false, false,
+                    [new FirebirdPreflightCheckItem("Conexión Firebird", "FakeFB", false, false, "Falla simulada")],
+                    "Falla simulada"));
+            }
+
+            bool isCreate = operation is FirebirdWriteOperation.CreateCompleted or FirebirdWriteOperation.CreatePendingTwoStep;
+            bool collision = isCreate && SyncedFolios.Contains(pesaje.Folio);
+            long next = Math.Max(SimulatedRemoteNextCounter, SimulatedRemoteMaxFolio + 1);
+            return Task.FromResult(new FirebirdDryRunResult(
+                !collision,
+                true,
+                "WMDBSPC.GDB",
+                SimulatedRemoteMaxFolio,
+                next,
+                collision,
+                true,
+                true,
+                true,
+                [new FirebirdPreflightCheckItem("Prueba Firebird (ROLLBACK)", "DBPESAJES", !collision, false, "OK simulado sin escritura")],
+                "Dry-Run Firebird OK"));
+        }
+
+        public Task<FirebirdPesajeSyncResult> SyncPesajeAsync(
+            FirebirdPlantaEndpoint endpoint,
+            Pesaje pesaje,
+            Cliente? cliente,
+            Producto? producto,
+            FirebirdWriteOperation operation,
+            string actor,
+            CancellationToken ct = default)
+        {
+            if (ShouldThrow)
+            {
+                throw new IOException("Falla simulada al grabar en Firebird");
+            }
+
+            SyncCalls++;
+            LastOperation = operation;
+            SyncedFolios.Add(pesaje.Folio);
+            if (pesaje.Folio > SimulatedRemoteMaxFolio)
+            {
+                SimulatedRemoteMaxFolio = pesaje.Folio;
+            }
+
+            long nextAfter = Math.Max(SimulatedRemoteNextCounter, pesaje.Folio + 1);
+            SimulatedRemoteNextCounter = nextAfter;
+            string tbl = operation == FirebirdWriteOperation.CreatePendingTwoStep ? "DBTRANSITO" : "DBPESAJES";
+            return Task.FromResult(new FirebirdPesajeSyncResult(true, true, false, pesaje.Folio, nextAfter, tbl, $"Fake Sync {tbl} Folio {pesaje.Folio}"));
         }
     }
 
