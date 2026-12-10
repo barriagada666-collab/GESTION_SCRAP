@@ -133,7 +133,13 @@ jobs:
             "## Gestión de Scrap $tagName (.NET 10)`n`nInstalador corporativo autocontenido y paquete portable validados para Windows x64." | Set-Content -Path $notesPath -Encoding UTF8
           }
 
-          $files = @($scSetup, $portable, $checksum, $subSetup, $subPortable, $subChecksum)
+          $mergedChecksum = "$env:RUNNER_TEMP\checksums_sha256.txt"
+          @(
+            Get-Content $checksum -Encoding UTF8
+            Get-Content $subChecksum -Encoding UTF8
+          ) | Set-Content -Path $mergedChecksum -Encoding UTF8
+
+          $files = @($scSetup, $portable, $mergedChecksum, $subSetup, $subPortable)
           if (Test-Path $releaseReadme) { $files += $releaseReadme }
 
           $prevEap = $ErrorActionPreference
