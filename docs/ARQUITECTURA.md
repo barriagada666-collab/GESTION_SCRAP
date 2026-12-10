@@ -1,8 +1,8 @@
-# Arquitectura Técnica · Gestión de Scrap v6.8.0 (.NET 10)
+# Arquitectura Técnica · Gestión de Scrap v6.9.0 (.NET 10)
 
 ## 1. Visión General
 
-**Gestión de Scrap v6.8.0** implementa una arquitectura limpia de cuatro capas sobre **.NET 10 (`net10.0` / `net10.0-windows`)**, consolidando junto al subproyecto paralelo [FirebirdTicketsDirecto v1.4.0](../subprojects/GESTION_TICKETS_FIREBIRD/README.md) la operación integral de scrap, pesajes, CRM sincronizado y reportes corporativos.
+**Gestión de Scrap v6.9.0** implementa una arquitectura limpia de cuatro capas sobre **.NET 10 (`net10.0` / `net10.0-windows`)**, consolidando junto al subproyecto paralelo [FirebirdTicketsDirecto v1.5.0](../subprojects/GESTION_TICKETS_FIREBIRD/README.md) la operación integral de scrap, pesajes, CRM sincronizado y reportes corporativos.
 
 ```text
 +-----------------------------------------------------------------------------+

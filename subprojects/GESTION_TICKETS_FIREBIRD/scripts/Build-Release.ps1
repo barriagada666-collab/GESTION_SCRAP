@@ -39,17 +39,37 @@ Write-Host "=== 4. Ejecutando pruebas automatizadas (Release) ==="
 dotnet test FirebirdTicketsDirecto.sln -c Release --no-build --disable-build-servers --verbosity normal
 Assert-LastExitCode "dotnet test Release"
 
-Write-Host "=== 5. Publicando binarios win-x64 SelfContained Single-File ==="
+Write-Host "=== 5. Publicando binarios win-x64 SelfContained Single-File (Compresión Máxima Ultra) ==="
 $pubRoot = Join-Path $root "publish"
 if (Test-Path $pubRoot) { Remove-Item $pubRoot -Recurse -Force }
 $pubMsi = Join-Path $pubRoot "win-x64-msi"
 $pubPort = Join-Path $pubRoot "win-x64-portable"
 
-dotnet publish src\FirebirdTickets.Desktop\FirebirdTickets.Desktop.csproj -c Release -r win-x64 --self-contained true --no-restore -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=false -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -p:SatelliteResourceLanguages=es -p:DebuggerSupport=false -p:EventSourceSupport=false -p:UseSystemResourceKeys=true -p:EnableUnsafeUTF7Encoding=false -p:HttpActivityPropagationSupport=false -p:MetadataUpdaterSupport=false -p:MetricsSupport=false -p:DebugType=none -p:DebugSymbols=false -o $pubMsi
+$commonPublishProps = @(
+    "-p:PublishSingleFile=true",
+    "-p:PublishReadyToRun=false",
+    "-p:IncludeNativeLibrariesForSelfExtract=true",
+    "-p:IncludeAllContentForSelfExtract=true",
+    "-p:SatelliteResourceLanguages=es",
+    "-p:DebuggerSupport=false",
+    "-p:EventSourceSupport=false",
+    "-p:UseSystemResourceKeys=true",
+    "-p:EnableUnsafeUTF7Encoding=false",
+    "-p:EnableUnsafeBinaryFormatterSerialization=false",
+    "-p:HttpActivityPropagationSupport=false",
+    "-p:MetadataUpdaterSupport=false",
+    "-p:MetricsSupport=false",
+    "-p:StartupHookSupport=false",
+    "-p:XmlResolverIsNetworkingEnabledByDefault=false",
+    "-p:DebugType=none",
+    "-p:DebugSymbols=false"
+)
+
+dotnet publish src\FirebirdTickets.Desktop\FirebirdTickets.Desktop.csproj -c Release -r win-x64 --self-contained true --no-restore @commonPublishProps -p:EnableCompressionInSingleFile=false -o $pubMsi
 Assert-LastExitCode "dotnet publish SelfContained MSI"
 if (-not (Test-Path (Join-Path $pubMsi "FirebirdTicketsDirecto.exe"))) { throw "Falta FirebirdTicketsDirecto.exe en $pubMsi" }
 
-dotnet publish src\FirebirdTickets.Desktop\FirebirdTickets.Desktop.csproj -c Release -r win-x64 --self-contained true --no-restore -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -p:SatelliteResourceLanguages=es -p:DebuggerSupport=false -p:EventSourceSupport=false -p:UseSystemResourceKeys=true -p:EnableUnsafeUTF7Encoding=false -p:HttpActivityPropagationSupport=false -p:MetadataUpdaterSupport=false -p:MetricsSupport=false -p:DebugType=none -p:DebugSymbols=false -o $pubPort
+dotnet publish src\FirebirdTickets.Desktop\FirebirdTickets.Desktop.csproj -c Release -r win-x64 --self-contained true --no-restore @commonPublishProps -p:EnableCompressionInSingleFile=true -o $pubPort
 Assert-LastExitCode "dotnet publish SelfContained Portable"
 if (-not (Test-Path (Join-Path $pubPort "FirebirdTicketsDirecto.exe"))) { throw "Falta FirebirdTicketsDirecto.exe en $pubPort" }
 
@@ -61,21 +81,34 @@ New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
 $portableName = "FirebirdTicketsDirecto_Portable_v${appVersion}_win-x64.zip"
 $portablePath = Join-Path $outDir $portableName
-Write-Host "=== 6. Empaquetando versión Portable $portableName ==="
-Compress-Archive -Path (Join-Path $pubPort "FirebirdTicketsDirecto.exe") -DestinationPath $portablePath -CompressionLevel Optimal -Force
+Write-Host "=== 6. Empaquetando versión Portable Ultra Compacta $portableName ==="
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+if (Test-Path $portablePath) { Remove-Item $portablePath -Force }
+$zipLevel = [System.IO.Compression.CompressionLevel]::Optimal
+[System.IO.Compression.CompressionLevel]$smallestLevel = [System.IO.Compression.CompressionLevel]::Optimal
+if ([Enum]::TryParse([System.IO.Compression.CompressionLevel], "SmallestSize", [ref]$smallestLevel)) {
+    $zipLevel = $smallestLevel
+}
+$zipArchive = [System.IO.Compression.ZipFile]::Open($portablePath, [System.IO.Compression.ZipArchiveMode]::Create)
+try {
+    [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zipArchive, (Join-Path $pubPort "FirebirdTicketsDirecto.exe"), "FirebirdTicketsDirecto.exe", $zipLevel)
+}
+finally {
+    $zipArchive.Dispose()
+}
 
 $artifacts = New-Object System.Collections.Generic.List[string]
 $artifacts.Add($portablePath)
 
 if (-not $SkipInstaller) {
-    Write-Host "=== 7. Compilando instalador WiX Toolset v5 MSI (Zero Dependencias + CompressionLevel high) ==="
+    Write-Host "=== 7. Compilando instalador WiX Toolset v7.0.1 MSI (Zero Dependencias + Compresión Ultra LZX High) ==="
     $wixProj = Join-Path $root "installer\FirebirdTickets.Installer\FirebirdTickets.Installer.wixproj"
     $wixOut = Join-Path $root "publish\wix-out"
     if (Test-Path $wixOut) { Remove-Item $wixOut -Recurse -Force }
 
     dotnet restore $wixProj
     Assert-LastExitCode "dotnet restore WiX"
-    dotnet build $wixProj -c Release -p:AppVersion=$appVersion -p:SourcePublishDir=$pubMsi -o $wixOut --no-restore --disable-build-servers
+    dotnet build $wixProj -c Release -p:AppVersion=$appVersion -p:SourcePublishDir=$pubMsi -p:AcceptEula=wix7 -o $wixOut --no-restore --disable-build-servers
     Assert-LastExitCode "dotnet build WiX MSI"
 
     $builtMsi = Join-Path $wixOut "FirebirdTicketsDirecto_Setup_v${appVersion}_x64_SelfContained.msi"

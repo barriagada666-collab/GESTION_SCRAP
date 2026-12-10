@@ -6,6 +6,7 @@ using System.Text;
 using FirebirdSql.Data.FirebirdClient;
 using FirebirdTickets.Core.Interfaces;
 using FirebirdTickets.Core.Models;
+using FirebirdTickets.Core.Services;
 
 namespace FirebirdTickets.Data.Repositories;
 
@@ -15,6 +16,8 @@ namespace FirebirdTickets.Data.Repositories;
 /// </summary>
 public sealed partial class FirebirdTicketRepository : IFirebirdTicketRepository
 {
+    private const int DefaultCommandTimeoutSec = 15;
+
     static FirebirdTicketRepository()
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -23,6 +26,7 @@ public sealed partial class FirebirdTicketRepository : IFirebirdTicketRepository
     public static string BuildConnectionString(FirebirdEndpointConfig endpoint, int timeoutSec = 8, bool pooling = true)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
+        bool isWmdbspc = endpoint.SchemaKind == FirebirdSchemaKind.Wmdbspc;
         FbConnectionStringBuilder csb = new()
         {
             DataSource = endpoint.ServidorIp.Trim(),
@@ -30,9 +34,10 @@ public sealed partial class FirebirdTicketRepository : IFirebirdTicketRepository
             Database = NormalizeDatabasePath(endpoint.RutaArchivo),
             UserID = string.IsNullOrWhiteSpace(endpoint.Usuario) ? "SYSDBA" : endpoint.Usuario.Trim(),
             Password = endpoint.Password,
-            Dialect = 3,
-            Charset = "NONE",
+            Dialect = isWmdbspc ? (byte)1 : (byte)3,
+            Charset = isWmdbspc ? "WIN1252" : "NONE",
             ConnectionTimeout = timeoutSec,
+            ConnectionLifeTime = 120,
             Pooling = pooling
         };
         return csb.ToString();
@@ -269,16 +274,49 @@ public sealed partial class FirebirdTicketRepository : IFirebirdTicketRepository
         return (value.ToString() ?? string.Empty).Trim();
     }
 
+    private static FbCommand CreateCommand(FbConnection conn, FbTransaction? tx, string sql, int timeoutSec = DefaultCommandTimeoutSec)
+    {
+        return new FbCommand(sql, conn, tx)
+        {
+            CommandTimeout = timeoutSec
+        };
+    }
+
+    private static void AddIntParam(FbCommand cmd, string name, int value)
+    {
+        FbParameter p = cmd.Parameters.Add(name, FbDbType.Integer);
+        p.Value = value;
+    }
+
+    private static void AddSmallIntParam(FbCommand cmd, string name, short value)
+    {
+        FbParameter p = cmd.Parameters.Add(name, FbDbType.SmallInt);
+        p.Value = value;
+    }
+
+    private static void AddTimestampParam(FbCommand cmd, string name, DateTime? value)
+    {
+        FbParameter p = cmd.Parameters.Add(name, FbDbType.TimeStamp);
+        p.Value = value.HasValue ? value.Value : DBNull.Value;
+    }
+
+    private static void AddVarCharParam(FbCommand cmd, string name, int maxBytes, string? value, bool nullIfEmpty = false)
+    {
+        string truncated = ChileanIdentifiers.TruncateByWin1252Bytes(value, maxBytes);
+        FbParameter p = cmd.Parameters.Add(name, FbDbType.VarChar, maxBytes);
+        p.Value = nullIfEmpty && string.IsNullOrEmpty(truncated) ? DBNull.Value : truncated;
+    }
+
     private static async Task<long> ExecuteLongScalarAsync(FbConnection conn, FbTransaction tx, string sql, CancellationToken ct)
     {
-        await using FbCommand cmd = new(sql, conn, tx);
+        await using FbCommand cmd = CreateCommand(conn, tx, sql);
         object? val = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
         return val is null or DBNull ? 0L : Convert.ToInt64(val, CultureInfo.InvariantCulture);
     }
 
     private static async Task<long> ExecuteNullableFirstLongAsync(FbConnection conn, FbTransaction tx, string sql, CancellationToken ct)
     {
-        await using FbCommand cmd = new(sql, conn, tx);
+        await using FbCommand cmd = CreateCommand(conn, tx, sql);
         await using FbDataReader rd = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
         if (await rd.ReadAsync(ct).ConfigureAwait(false) && !rd.IsDBNull(0))
         {
@@ -286,6 +324,25 @@ public sealed partial class FirebirdTicketRepository : IFirebirdTicketRepository
         }
 
         return 0L;
+    }
+
+    private static async Task<short?> ExecuteNullableSmallIntWithParamAsync(
+        FbConnection conn,
+        FbTransaction tx,
+        string sql,
+        string paramName,
+        int paramValue,
+        CancellationToken ct)
+    {
+        await using FbCommand cmd = CreateCommand(conn, tx, sql);
+        AddIntParam(cmd, paramName, paramValue);
+        await using FbDataReader rd = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        if (await rd.ReadAsync(ct).ConfigureAwait(false) && !rd.IsDBNull(0))
+        {
+            return Convert.ToInt16(rd.GetValue(0), CultureInfo.InvariantCulture);
+        }
+
+        return null;
     }
 
     private static async Task<long> ExecuteLongScalarWithParamAsync(
@@ -296,7 +353,7 @@ public sealed partial class FirebirdTicketRepository : IFirebirdTicketRepository
         object paramValue,
         CancellationToken ct)
     {
-        await using FbCommand cmd = new(sql, conn, tx);
+        await using FbCommand cmd = CreateCommand(conn, tx, sql);
         cmd.Parameters.AddWithValue(paramName, paramValue);
         object? val = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
         return val is null or DBNull ? 0L : Convert.ToInt64(val, CultureInfo.InvariantCulture);

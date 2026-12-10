@@ -272,16 +272,7 @@ public sealed class ClientesCrudDialog : Form
         Controls.Add(header);
         Controls.Add(footer);
 
-        Load += (_, _) =>
-        {
-            PerformLayout();
-            if (split.Width > 860)
-            {
-                split.Panel1MinSize = 410;
-                split.Panel2MinSize = 440;
-                split.SplitterDistance = (int)(split.Width * 0.45);
-            }
-        };
+        AppTheme.AttachSafeSplitter(this, split, 410, 440, 0.45);
         Shown += (_, _) => _ = ExecuteUiSafeAsync(LoadClientesAsync);
     }
 

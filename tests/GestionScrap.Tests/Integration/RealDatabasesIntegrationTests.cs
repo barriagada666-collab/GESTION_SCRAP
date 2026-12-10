@@ -1,3 +1,7 @@
+using System.Globalization;
+using System.Net.Sockets;
+using System.Text;
+using FirebirdSql.Data.FirebirdClient;
 using GestionScrap.Application.DTOs;
 using GestionScrap.Application.Services;
 using GestionScrap.Domain.Entities;
@@ -256,6 +260,157 @@ public sealed class RealDatabasesIntegrationTests : IDisposable
             Assert.Equal(snap.MaxPesajeFolio, snapAfter.MaxPesajeFolio);
             Assert.Equal(snap.CounterNextFolio, snapAfter.CounterNextFolio);
             Assert.Empty(await _repo.GetPesajesAsync(ep.Planta));
+        }
+    }
+
+    [Fact]
+    public async Task FirebirdSyncService_DualSyncWmdbspc_CompatibleWithPlacilla2AndWmGestion()
+    {
+        try
+        {
+            using TcpClient tcp = new();
+            await tcp.ConnectAsync("127.0.0.1", 3050).WaitAsync(TimeSpan.FromMilliseconds(800));
+            if (!tcp.Connected)
+            {
+                return;
+            }
+        }
+        catch
+        {
+            return;
+        }
+
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        string dbPath = Path.Combine(_tempDir, $"gs_wmdbspc_{Guid.NewGuid():N}.fdb");
+        FirebirdPlantaEndpoint ep = new()
+        {
+            Planta = Planta.Santiago,
+            ServidorIp = "127.0.0.1",
+            Puerto = 3050,
+            RutaArchivo = dbPath,
+            Usuario = "SYSDBA",
+            Password = "masterkey"
+        };
+
+        try
+        {
+            string cs = FirebirdSyncService.BuildConnectionString(ep);
+            FbConnection.CreateDatabase(cs, overwrite: true);
+            await using (FbConnection conn = new(cs))
+            {
+                await conn.OpenAsync();
+                string[] ddl =
+                [
+                    "CREATE TABLE DBCLIENTES (RUT VARCHAR(10), DIGITO VARCHAR(1), NOMBRE VARCHAR(40), DIRECCION VARCHAR(40), GIRO VARCHAR(30), COMUNA VARCHAR(40), CIUDAD VARCHAR(20), TELEFONO VARCHAR(20), FAX VARCHAR(20), CASILLA VARCHAR(20), USUAING SMALLINT, USUAMOD SMALLINT)",
+                    "CREATE TABLE DBPRODUCTOS (PRODUCTO VARCHAR(10), DESCRIP VARCHAR(40), USUAING SMALLINT, USUAMOD SMALLINT)",
+                    "CREATE TABLE DBTRANSP (TRANSP VARCHAR(10), DIGITO VARCHAR(1), NOMBRE VARCHAR(35), DIRECCION VARCHAR(35), CIUDAD VARCHAR(20), TELEFONO VARCHAR(20), USUAING SMALLINT, USUAMOD SMALLINT)",
+                    "CREATE TABLE DBORIGEN (ORIGEN VARCHAR(10), DESCRIP VARCHAR(30))",
+                    "CREATE TABLE DBDESTINOS (DESTINO VARCHAR(10), DESCRIP VARCHAR(30))",
+                    "CREATE TABLE DBUSUARIOS (USUARIO SMALLINT, NOMBRE VARCHAR(20), CARGO VARCHAR(20), ACTIVO VARCHAR(1))",
+                    "CREATE TABLE DBFOLIOS (FLPESAJE INTEGER, FLPESAJEMOP INTEGER, FLUSUARIO INTEGER)",
+                    "CREATE TABLE DBESTPESAJEMOP (ESTADO SMALLINT, DESCRIP VARCHAR(20))",
+                    "CREATE TABLE DBPESAJES (FLPESAJE INTEGER, PATENTE VARCHAR(8), ACOPLADO VARCHAR(8), FLPESAJEMOP INTEGER, PRODUCTO VARCHAR(10), CLIENTE VARCHAR(10), ORIGEN VARCHAR(10), DESTINO VARCHAR(10), GDESPACHO VARCHAR(50), NETOINF INTEGER, FECHAING TIMESTAMP, HORAING VARCHAR(5), FECHASAL TIMESTAMP, HORASAL VARCHAR(5), FECHAMOD TIMESTAMP, HORAMOD VARCHAR(5), BRUTO INTEGER, TARA INTEGER, NETO INTEGER, TMOP INTEGER, LARGO INTEGER, MAXBRUTO INTEGER, ESTADOMOP VARCHAR(1), CHOFER VARCHAR(12), TRASPASO VARCHAR(1), OBSERVA1 VARCHAR(50), OBSERVA2 VARCHAR(50), TRANSP VARCHAR(10), TARAREG VARCHAR(1), TPESAJE SMALLINT, SAVEDTOSERVER VARCHAR(1), USUAING SMALLINT, USUASAL SMALLINT, USUAMOD SMALLINT, USUADEL SMALLINT, ANULADO VARCHAR(1))",
+                    "CREATE TABLE DBTRANSITO (FLPESAJE INTEGER, PATENTE VARCHAR(8), ACOPLADO VARCHAR(8), PRODUCTO VARCHAR(10), CLIENTE VARCHAR(10), ORIGEN VARCHAR(10), DESTINO VARCHAR(10), GDESPACHO VARCHAR(50), NETOINF INTEGER, FECHAING TIMESTAMP, HORAING VARCHAR(5), BRUTO INTEGER, TARA INTEGER, TMOP INTEGER, LARGO INTEGER, MAXBRUTO INTEGER, CHOFER VARCHAR(12), OBSERVA1 VARCHAR(50), TRANSP VARCHAR(10), TPESAJE SMALLINT, SAVEDTOSERVER VARCHAR(1), USUAING SMALLINT, TRASPASO VARCHAR(1))",
+                    "INSERT INTO DBORIGEN VALUES ('1', 'BOD. VICKY')",
+                    "INSERT INTO DBDESTINOS VALUES ('11', 'BOD. VICKY')",
+                    "INSERT INTO DBUSUARIOS VALUES (5, 'OPERADOR 5', 'OP', '1')",
+                    "INSERT INTO DBFOLIOS VALUES (2780, 1, 17)",
+                    "INSERT INTO DBESTPESAJEMOP VALUES (1, 'Dentro de Norma')",
+                    "INSERT INTO DBESTPESAJEMOP VALUES (2, 'Fuera de Norma')"
+                ];
+                foreach (string s in ddl)
+                {
+                    await using FbCommand c = new(s, conn);
+                    await c.ExecuteNonQueryAsync();
+                }
+            }
+
+            FirebirdSyncService svc = new();
+            Pesaje pesaje = new()
+            {
+                Planta = Planta.Santiago,
+                Folio = 2780,
+                Patente = "GS9988",
+                RutCliente = "77774598-5",
+                NomCliente = "TRANSPORTES CAÑERÍA LTDA",
+                CodProducto = "5301002001",
+                NomProducto = "CARTÓN CORRUGADO",
+                TipoPesaje = TipoPesaje.RecepcionCarga,
+                Origen = "1",
+                Destino = "11",
+                PesoBruto = 25000,
+                PesoTara = 10000,
+                PesoNeto = 15000,
+                FechaIngreso = new DateOnly(2026, 12, 10),
+                HoraIngreso = new TimeOnly(9, 0),
+                FechaSalida = new DateOnly(2026, 12, 10),
+                HoraSalida = new TimeOnly(9, 15),
+                Observacion = "INGRESO PEÑALOLÉN",
+                Operador = "5",
+                Estado = EstadoPesaje.Confirmado
+            };
+
+            FirebirdPesajeSyncResult wr = await svc.SyncPesajeAsync(
+                ep,
+                pesaje,
+                new Cliente { Rut = "77774598", Digito = "5", Nombre = "TRANSPORTES CAÑERÍA LTDA" },
+                new Producto { Codigo = "5301002001", Nombre = "CARTÓN CORRUGADO", Descripcion = "CARTÓN CORRUGADO", Grupo = "CARTON" },
+                FirebirdWriteOperation.CreateCompleted,
+                actor: "5");
+            Assert.True(wr.Success, wr.Message);
+            Assert.Equal(2781, wr.FirebirdNextFolioAfter);
+
+            await using FbConnection chk = new(cs);
+            await chk.OpenAsync();
+            const string wmSql = "SELECT (SELECT DESCRIP FROM DBESTPESAJEMOP PM WHERE PM.ESTADO = PJ.ESTADOMOP), PJ.FLPESAJE, PJ.ESTADOMOP, PJ.TRASPASO, PJ.TARAREG, PJ.SAVEDTOSERVER, PJ.FECHAMOD, PJ.USUAMOD, PJ.NETO, PJ.OBSERVA1 FROM DBPESAJES PJ WHERE PJ.FLPESAJE = 2780";
+            await using FbCommand wmCmd = new(wmSql, chk);
+            await using FbDataReader rd = await wmCmd.ExecuteReaderAsync();
+            Assert.True(await rd.ReadAsync());
+            Assert.Equal("0", rd["ESTADOMOP"].ToString());
+            Assert.True(rd.IsDBNull(rd.GetOrdinal("TRASPASO")));
+            Assert.True(rd.IsDBNull(rd.GetOrdinal("TARAREG")));
+            Assert.True(rd.IsDBNull(rd.GetOrdinal("SAVEDTOSERVER")));
+            Assert.True(rd.IsDBNull(rd.GetOrdinal("FECHAMOD")));
+            Assert.Equal(0, Convert.ToInt32(rd["USUAMOD"], CultureInfo.InvariantCulture));
+            Assert.Contains("PEÑALOLÉN", rd["OBSERVA1"].ToString(), StringComparison.Ordinal);
+
+            // Anular y confirmar NETO = 0 sin corromper ESTADOMOP
+            Pesaje pesajeAnul = new()
+            {
+                Planta = Planta.Santiago,
+                Folio = 2780,
+                Patente = "GS9988",
+                RutCliente = "77774598-5",
+                NomCliente = "TRANSPORTES CAÑERÍA LTDA",
+                CodProducto = "5301002001",
+                NomProducto = "CARTÓN CORRUGADO",
+                TipoPesaje = TipoPesaje.RecepcionCarga,
+                Origen = "1",
+                Destino = "11",
+                PesoBruto = 25000,
+                PesoTara = 10000,
+                PesoNeto = 0,
+                FechaIngreso = new DateOnly(2026, 12, 10),
+                HoraIngreso = new TimeOnly(9, 0),
+                FechaSalida = new DateOnly(2026, 12, 10),
+                HoraSalida = new TimeOnly(9, 15),
+                Observacion = "INGRESO PEÑALOLÉN",
+                Operador = "5",
+                Estado = EstadoPesaje.Anulado,
+                MotivoAjusteOAnulacion = "ANULADO PRUEBA COMPAT"
+            };
+            FirebirdPesajeSyncResult annulRes = await svc.SyncPesajeAsync(ep, pesajeAnul, null, null, FirebirdWriteOperation.AnnulExisting, actor: "5");
+            Assert.True(annulRes.Success, annulRes.Message);
+
+            await using FbCommand wmCmdAnul = new(wmSql, chk);
+            await using FbDataReader rdAnul = await wmCmdAnul.ExecuteReaderAsync();
+            Assert.True(await rdAnul.ReadAsync());
+            Assert.Equal("0", rdAnul["ESTADOMOP"].ToString());
+            Assert.Equal(0, Convert.ToInt32(rdAnul["NETO"], CultureInfo.InvariantCulture));
+        }
+        finally
+        {
+            FbConnection.ClearAllPools();
         }
     }
 }

@@ -98,7 +98,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          dotnet publish src/GestionScrap.Desktop/GestionScrap.Desktop.csproj -c Release -r win-x64 --self-contained true --no-restore -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -p:SatelliteResourceLanguages=es -p:DebuggerSupport=false -p:EventSourceSupport=false -p:UseSystemResourceKeys=true -p:EnableUnsafeUTF7Encoding=false -p:HttpActivityPropagationSupport=false -p:MetadataUpdaterSupport=false -p:MetricsSupport=false -p:DebugType=none -p:DebugSymbols=false -o publish/win-x64
+          dotnet publish src/GestionScrap.Desktop/GestionScrap.Desktop.csproj -c Release -r win-x64 --self-contained true --no-restore -p:PublishSingleFile=true -p:PublishReadyToRun=false -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -p:SatelliteResourceLanguages=es -p:DebuggerSupport=false -p:EventSourceSupport=false -p:UseSystemResourceKeys=true -p:EnableUnsafeUTF7Encoding=false -p:EnableUnsafeBinaryFormatterSerialization=false -p:HttpActivityPropagationSupport=false -p:MetadataUpdaterSupport=false -p:MetricsSupport=false -p:StartupHookSupport=false -p:XmlResolverIsNetworkingEnabledByDefault=false -p:DebugType=none -p:DebugSymbols=false -o publish/win-x64
           if (-not (Test-Path "publish/win-x64/GestionScrap.exe")) { throw "No se generó GestionScrap.exe" }
 
       - name: Upload CI Diagnostic Logs

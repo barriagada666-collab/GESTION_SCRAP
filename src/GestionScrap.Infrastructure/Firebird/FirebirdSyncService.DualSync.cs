@@ -504,17 +504,17 @@ public sealed partial class FirebirdSyncService
             }, updateIfExists: false, actor, ct).ConfigureAwait(false);
         }
 
-        string codProd = TruncateByUtf8Bytes((producto?.Codigo ?? pesaje.CodProducto).Trim().ToUpperInvariant(), 10);
+        string codProd = TruncateByWin1252Bytes((producto?.Codigo ?? pesaje.CodProducto).Trim().ToUpperInvariant(), 10);
         if (!string.IsNullOrWhiteSpace(codProd))
         {
-            long hasProd = await ExecuteLongScalarWithParamAsync(conn, tx, "SELECT COUNT(*) FROM DBPRODUCTOS WHERE TRIM(PRODUCTO) = @c", "@c", codProd, ct).ConfigureAwait(false);
+            long hasProd = await ExecuteLongScalarWithParamAsync(conn, tx, "SELECT COUNT(*) FROM DBPRODUCTOS WHERE PRODUCTO = @c", "@c", codProd, ct).ConfigureAwait(false);
             if (hasProd == 0)
             {
                 string desc = string.IsNullOrWhiteSpace(producto?.NombreVisible) ? pesaje.NomProducto : producto.NombreVisible;
-                await using FbCommand insP = new("INSERT INTO DBPRODUCTOS(PRODUCTO, DESCRIP, USUAING, USUAMOD) VALUES (@c, @d, @us, 0)", conn, tx);
-                insP.Parameters.AddWithValue("@c", codProd);
-                insP.Parameters.AddWithValue("@d", TruncateByUtf8Bytes(desc, 40));
-                insP.Parameters.AddWithValue("@us", fbUser);
+                await using FbCommand insP = CreateCommand(conn, tx, "INSERT INTO DBPRODUCTOS(PRODUCTO, DESCRIP, USUAING, USUAMOD) VALUES (@c, @d, @us, 0)");
+                AddVarCharParam(insP, "@c", 10, codProd);
+                AddVarCharParam(insP, "@d", 40, desc);
+                AddSmallIntParam(insP, "@us", fbUser);
                 await insP.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             }
         }
@@ -594,15 +594,15 @@ public sealed partial class FirebirdSyncService
                     return;
                 }
 
-                long rP = await ExecuteLongScalarWithParamAsync(conn, tx, "SELECT COUNT(*) FROM DBPESAJES WHERE TRIM(CLIENTE) = @r", "@r", rutBody, ct).ConfigureAwait(false);
-                long rT = await ExecuteLongScalarWithParamAsync(conn, tx, "SELECT COUNT(*) FROM DBTRANSITO WHERE TRIM(CLIENTE) = @r", "@r", rutBody, ct).ConfigureAwait(false);
+                long rP = await ExecuteLongScalarWithParamAsync(conn, tx, "SELECT COUNT(*) FROM DBPESAJES WHERE CLIENTE = @r", "@r", rutBody, ct).ConfigureAwait(false);
+                long rT = await ExecuteLongScalarWithParamAsync(conn, tx, "SELECT COUNT(*) FROM DBTRANSITO WHERE CLIENTE = @r", "@r", rutBody, ct).ConfigureAwait(false);
                 if (rP + rT > 0)
                 {
                     throw new InvalidOperationException($"El cliente RUT {rutBody} posee {rP + rT} pesaje(s)/tránsito(s) en Firebird y no puede eliminarse.");
                 }
 
-                await using FbCommand del = new("DELETE FROM DBCLIENTES WHERE TRIM(RUT) = @r", conn, tx);
-                del.Parameters.AddWithValue("@r", rutBody);
+                await using FbCommand del = CreateCommand(conn, tx, "DELETE FROM DBCLIENTES WHERE RUT = @r");
+                AddVarCharParam(del, "@r", 10, rutBody);
                 await del.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             }
 
@@ -656,7 +656,7 @@ public sealed partial class FirebirdSyncService
             ? cliente.Digito.Trim()[..1]
             : RutChileno.ComputeDv(rutBody);
         string nomCli = (string.IsNullOrWhiteSpace(cliente.RazonSocial) ? cliente.Nombre : cliente.RazonSocial).ToUpperInvariant();
-        long hasW = await ExecuteLongScalarWithParamAsync(conn, tx, "SELECT COUNT(*) FROM DBCLIENTES WHERE TRIM(RUT) = @r", "@r", rutBody, ct).ConfigureAwait(false);
+        long hasW = await ExecuteLongScalarWithParamAsync(conn, tx, "SELECT COUNT(*) FROM DBCLIENTES WHERE RUT = @r", "@r", rutBody, ct).ConfigureAwait(false);
         if (hasW == 0 || updateIfExists)
         {
             string sql = hasW == 0
@@ -668,20 +668,20 @@ public sealed partial class FirebirdSyncService
                   UPDATE DBCLIENTES
                      SET DIGITO = @d, NOMBRE = @n, DIRECCION = @dir, GIRO = @gir,
                          COMUNA = @com, CIUDAD = @ciu, TELEFONO = @tel, FAX = @fax, CASILLA = @cas, USUAMOD = @us
-                   WHERE TRIM(RUT) = @r
+                   WHERE RUT = @r
                   """;
-            await using FbCommand cmd = new(sql, conn, tx);
-            cmd.Parameters.AddWithValue("@r", rutBody);
-            cmd.Parameters.AddWithValue("@d", TruncateByUtf8Bytes(dv, 1));
-            cmd.Parameters.AddWithValue("@n", TruncateByUtf8Bytes(nomCli, 40));
-            cmd.Parameters.AddWithValue("@dir", TruncateByUtf8Bytes(cliente.Direccion.ToUpperInvariant(), 40));
-            cmd.Parameters.AddWithValue("@gir", TruncateByUtf8Bytes(cliente.Giro.ToUpperInvariant(), 30));
-            cmd.Parameters.AddWithValue("@com", TruncateByUtf8Bytes(cliente.Comuna.ToUpperInvariant(), 40));
-            cmd.Parameters.AddWithValue("@ciu", TruncateByUtf8Bytes(cliente.Ciudad.ToUpperInvariant(), 20));
-            cmd.Parameters.AddWithValue("@tel", TruncateByUtf8Bytes(cliente.Telefono, 20));
-            cmd.Parameters.AddWithValue("@fax", TruncateByUtf8Bytes(cliente.Fax, 20));
-            cmd.Parameters.AddWithValue("@cas", TruncateByUtf8Bytes(cliente.Casilla, 20));
-            cmd.Parameters.AddWithValue("@us", fbUser);
+            await using FbCommand cmd = CreateCommand(conn, tx, sql);
+            AddVarCharParam(cmd, "@r", 10, rutBody);
+            AddVarCharParam(cmd, "@d", 1, dv);
+            AddVarCharParam(cmd, "@n", 40, nomCli);
+            AddVarCharParam(cmd, "@dir", 40, cliente.Direccion.ToUpperInvariant());
+            AddVarCharParam(cmd, "@gir", 30, cliente.Giro.ToUpperInvariant());
+            AddVarCharParam(cmd, "@com", 40, cliente.Comuna.ToUpperInvariant());
+            AddVarCharParam(cmd, "@ciu", 20, cliente.Ciudad.ToUpperInvariant());
+            AddVarCharParam(cmd, "@tel", 20, cliente.Telefono);
+            AddVarCharParam(cmd, "@fax", 20, cliente.Fax);
+            AddVarCharParam(cmd, "@cas", 20, cliente.Casilla);
+            AddSmallIntParam(cmd, "@us", fbUser);
             await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
     }
@@ -713,15 +713,15 @@ public sealed partial class FirebirdSyncService
     {
         int folioInt = checked((int)pesaje.Folio);
         short fbUser = await ResolveWmdbspcUserIdTxAsync(conn, tx, actor, ct).ConfigureAwait(false);
-        string pat = TruncateByUtf8Bytes(PatenteChilena.Normalize(pesaje.Patente), 8);
-        string aco = TruncateByUtf8Bytes(PatenteChilena.Normalize(pesaje.Acoplado), 8);
-        string codProd = TruncateByUtf8Bytes(pesaje.CodProducto.Trim().ToUpperInvariant(), 10);
+        string pat = TruncateByWin1252Bytes(PatenteChilena.Normalize(pesaje.Patente), 8);
+        string aco = TruncateByWin1252Bytes(PatenteChilena.Normalize(pesaje.Acoplado), 8);
+        string codProd = TruncateByWin1252Bytes(pesaje.CodProducto.Trim().ToUpperInvariant(), 10);
         string cliRut = ResolveWmdbspcRutBody(pesaje.RutCliente);
         string origen = await ResolveLookupCodeTxAsync(conn, tx, "DBORIGEN", "ORIGEN", "DESCRIP", pesaje.Origen, 10, ct).ConfigureAwait(false);
         string destino = await ResolveLookupCodeTxAsync(conn, tx, "DBDESTINOS", "DESTINO", "DESCRIP", pesaje.Destino, 10, ct).ConfigureAwait(false);
         string transp = await ResolveLookupCodeTxAsync(conn, tx, "DBTRANSP", "TRANSP", "NOMBRE", pesaje.Transportista, 10, ct).ConfigureAwait(false);
-        string guia = TruncateByUtf8Bytes(pesaje.GuiaDespacho.Trim(), 50);
-        string chofer = TruncateByUtf8Bytes(pesaje.Chofer.Trim(), 12);
+        string guia = TruncateByWin1252Bytes(pesaje.GuiaDespacho.Trim(), 50);
+        string chofer = TruncateByWin1252Bytes(pesaje.Chofer.Trim(), 12);
         (string obs1, string obs2) = SplitObservations(pesaje.Observacion);
         short tpesaje = MapWmdbspcTipoPesaje(pesaje.TipoPesaje);
         DateTime fIng = pesaje.FechaIngreso.ToDateTime(TimeOnly.MinValue);
@@ -730,31 +730,35 @@ public sealed partial class FirebirdSyncService
         string hSal = pesaje.HoraSalida.ToString("HH:mm", CultureInfo.InvariantCulture);
         DateTime fMod = DateTime.Today;
         string hMod = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture);
-        string anulado = pesaje.Estado == EstadoPesaje.Anulado ? "1" : "0";
+        bool isAnnulled = pesaje.Estado == EstadoPesaje.Anulado;
+        string anulado = isAnnulled ? "1" : "0";
+        int netoinf = 0;
 
         if (operation == FirebirdWriteOperation.AnnulExisting)
         {
-            await using (FbCommand delTr = new("DELETE FROM DBTRANSITO WHERE FLPESAJE = @fl", conn, tx))
+            await using (FbCommand delTr = CreateCommand(conn, tx, "DELETE FROM DBTRANSITO WHERE FLPESAJE = @fl"))
             {
-                delTr.Parameters.AddWithValue("@fl", folioInt);
+                AddIntParam(delTr, "@fl", folioInt);
                 await delTr.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             }
 
-            await using FbCommand updAnul = new("""
+            await using FbCommand updAnul = CreateCommand(conn, tx, """
                 UPDATE DBPESAJES
                    SET ANULADO = '1',
+                       NETO = 0,
+                       ESTADOMOP = COALESCE(NULLIF(TRIM(ESTADOMOP), ''), '0'),
                        FECHAMOD = @fmod,
                        HORAMOD = @hmod,
                        USUADEL = @us,
                        USUAMOD = @us,
                        OBSERVA2 = @obs2
                  WHERE FLPESAJE = @fl
-                """, conn, tx);
-            updAnul.Parameters.AddWithValue("@fl", folioInt);
-            updAnul.Parameters.AddWithValue("@fmod", fMod);
-            updAnul.Parameters.AddWithValue("@hmod", hMod);
-            updAnul.Parameters.AddWithValue("@us", fbUser);
-            updAnul.Parameters.AddWithValue("@obs2", TruncateByUtf8Bytes(pesaje.MotivoAjusteOAnulacion, 50));
+                """);
+            AddIntParam(updAnul, "@fl", folioInt);
+            AddTimestampParam(updAnul, "@fmod", fMod);
+            AddVarCharParam(updAnul, "@hmod", 5, hMod);
+            AddSmallIntParam(updAnul, "@us", fbUser);
+            AddVarCharParam(updAnul, "@obs2", 50, pesaje.MotivoAjusteOAnulacion);
             await updAnul.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             return "DBPESAJES";
         }
@@ -771,7 +775,7 @@ public sealed partial class FirebirdSyncService
                   VALUES(
                       @fl, @pat, @aco, @prod, @cli, @ori, @des, @guia,
                       @netoinf, @fing, @hing, @bruto, @tara, 0, 0, 0,
-                      @chofer, @obs1, @transp, @tp, '1', @us, '0')
+                      @chofer, @obs1, @transp, @tp, NULL, @us, NULL)
                   """
                 : """
                   UPDATE DBTRANSITO
@@ -782,91 +786,141 @@ public sealed partial class FirebirdSyncService
                    WHERE FLPESAJE = @fl
                   """;
 
-            await using FbCommand cmdT = new(sqlTrans, conn, tx);
-            cmdT.Parameters.AddWithValue("@fl", folioInt);
-            cmdT.Parameters.AddWithValue("@pat", pat);
-            cmdT.Parameters.AddWithValue("@aco", aco);
-            cmdT.Parameters.AddWithValue("@prod", codProd);
-            cmdT.Parameters.AddWithValue("@cli", cliRut);
-            cmdT.Parameters.AddWithValue("@ori", origen);
-            cmdT.Parameters.AddWithValue("@des", destino);
-            cmdT.Parameters.AddWithValue("@guia", guia);
-            cmdT.Parameters.AddWithValue("@netoinf", pesaje.PesoEsperadoKg ?? 0);
-            cmdT.Parameters.AddWithValue("@fing", fIng);
-            cmdT.Parameters.AddWithValue("@hing", hIng);
-            cmdT.Parameters.AddWithValue("@bruto", pesaje.PesoBruto);
-            cmdT.Parameters.AddWithValue("@tara", pesaje.PesoTara);
-            cmdT.Parameters.AddWithValue("@chofer", chofer);
-            cmdT.Parameters.AddWithValue("@obs1", obs1);
-            cmdT.Parameters.AddWithValue("@transp", transp);
-            cmdT.Parameters.AddWithValue("@tp", tpesaje);
-            cmdT.Parameters.AddWithValue("@us", fbUser);
+            await using FbCommand cmdT = CreateCommand(conn, tx, sqlTrans);
+            AddIntParam(cmdT, "@fl", folioInt);
+            AddVarCharParam(cmdT, "@pat", 8, pat);
+            AddVarCharParam(cmdT, "@aco", 8, aco);
+            AddVarCharParam(cmdT, "@prod", 10, codProd);
+            AddVarCharParam(cmdT, "@cli", 10, cliRut);
+            AddVarCharParam(cmdT, "@ori", 10, origen);
+            AddVarCharParam(cmdT, "@des", 10, destino);
+            AddVarCharParam(cmdT, "@guia", 50, guia);
+            AddIntParam(cmdT, "@netoinf", netoinf);
+            AddTimestampParam(cmdT, "@fing", fIng);
+            AddVarCharParam(cmdT, "@hing", 5, hIng);
+            AddIntParam(cmdT, "@bruto", pesaje.PesoBruto);
+            AddIntParam(cmdT, "@tara", pesaje.PesoTara);
+            AddVarCharParam(cmdT, "@chofer", 12, chofer);
+            AddVarCharParam(cmdT, "@obs1", 50, obs1);
+            AddVarCharParam(cmdT, "@transp", 10, transp);
+            AddSmallIntParam(cmdT, "@tp", tpesaje);
+            AddSmallIntParam(cmdT, "@us", fbUser);
             await cmdT.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             return "DBTRANSITO";
         }
 
+        short usuaIng = fbUser;
         if (operation == FirebirdWriteOperation.CompletePendingTwoStep)
         {
-            await using FbCommand delTr = new("DELETE FROM DBTRANSITO WHERE FLPESAJE = @fl", conn, tx);
-            delTr.Parameters.AddWithValue("@fl", folioInt);
+            short? existingTrUser = await ExecuteNullableSmallIntWithParamAsync(conn, tx, "SELECT FIRST 1 USUAING FROM DBTRANSITO WHERE FLPESAJE = @fl", "@fl", folioInt, ct).ConfigureAwait(false);
+            if (existingTrUser is > 0)
+            {
+                usuaIng = existingTrUser.Value;
+            }
+
+            await using FbCommand delTr = CreateCommand(conn, tx, "DELETE FROM DBTRANSITO WHERE FLPESAJE = @fl");
+            AddIntParam(delTr, "@fl", folioInt);
             await delTr.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
 
+        int finalNeto = isAnnulled ? 0 : pesaje.PesoNeto;
+        short usuaDel = isAnnulled ? fbUser : (short)0;
         long existsPes = await ExecuteLongScalarWithParamAsync(conn, tx, "SELECT COUNT(*) FROM DBPESAJES WHERE FLPESAJE = @fl", "@fl", folioInt, ct).ConfigureAwait(false);
-        string sqlPes = existsPes == 0
-            ? """
-              INSERT INTO DBPESAJES(
-                  FLPESAJE, PATENTE, ACOPLADO, FLPESAJEMOP, PRODUCTO, CLIENTE, ORIGEN, DESTINO, GDESPACHO, NETOINF,
-                  FECHAING, HORAING, FECHASAL, HORASAL, FECHAMOD, HORAMOD,
-                  BRUTO, TARA, NETO, TMOP, LARGO, MAXBRUTO, ESTADOMOP,
-                  CHOFER, TRASPASO, OBSERVA1, OBSERVA2, TRANSP, TARAREG, TPESAJE, SAVEDTOSERVER,
-                  USUAING, USUASAL, USUAMOD, USUADEL, ANULADO)
-              VALUES(
-                  @fl, @pat, @aco, 0, @prod, @cli, @ori, @des, @guia, @netoinf,
-                  @fing, @hing, @fsal, @hsal, @fmod, @hmod,
-                  @bruto, @tara, @neto, 0, 0, 0, '',
-                  @chofer, '0', @obs1, @obs2, @transp, '0', @tp, '1',
-                  @us, @us, @us, 0, @anul)
-              """
-            : """
-              UPDATE DBPESAJES
-                 SET PATENTE = @pat, ACOPLADO = @aco, PRODUCTO = @prod, CLIENTE = @cli,
-                     ORIGEN = @ori, DESTINO = @des, GDESPACHO = @guia, NETOINF = @netoinf,
-                     FECHAING = @fing, HORAING = @hing, FECHASAL = @fsal, HORASAL = @hsal,
-                     FECHAMOD = @fmod, HORAMOD = @hmod,
-                     BRUTO = @bruto, TARA = @tara, NETO = @neto,
-                     CHOFER = @chofer, OBSERVA1 = @obs1, OBSERVA2 = @obs2, TRANSP = @transp,
-                     TPESAJE = @tp, USUAMOD = @us, ANULADO = @anul
-               WHERE FLPESAJE = @fl
-              """;
+        if (existsPes == 0)
+        {
+            const string sqlInsPes = """
+                INSERT INTO DBPESAJES(
+                    FLPESAJE, PATENTE, ACOPLADO, FLPESAJEMOP, PRODUCTO, CLIENTE, ORIGEN, DESTINO, GDESPACHO, NETOINF,
+                    FECHAING, HORAING, FECHASAL, HORASAL, FECHAMOD, HORAMOD,
+                    BRUTO, TARA, NETO, TMOP, LARGO, MAXBRUTO, ESTADOMOP,
+                    CHOFER, TRASPASO, OBSERVA1, OBSERVA2, TRANSP, TARAREG, TPESAJE, SAVEDTOSERVER,
+                    USUAING, USUASAL, USUAMOD, USUADEL, ANULADO)
+                VALUES(
+                    @fl, @pat, @aco, 0, @prod, @cli, @ori, @des, @guia, @netoinf,
+                    @fing, @hing, @fsal, @hsal, NULL, NULL,
+                    @bruto, @tara, @neto, 0, 0, 0, '0',
+                    @chofer, NULL, @obs1, @obs2, @transp, NULL, @tp, NULL,
+                    @uing, @usal, 0, @udel, @anul)
+                """;
 
-        await using FbCommand cmdP = new(sqlPes, conn, tx);
-        cmdP.Parameters.AddWithValue("@fl", folioInt);
-        cmdP.Parameters.AddWithValue("@pat", pat);
-        cmdP.Parameters.AddWithValue("@aco", aco);
-        cmdP.Parameters.AddWithValue("@prod", codProd);
-        cmdP.Parameters.AddWithValue("@cli", cliRut);
-        cmdP.Parameters.AddWithValue("@ori", origen);
-        cmdP.Parameters.AddWithValue("@des", destino);
-        cmdP.Parameters.AddWithValue("@guia", guia);
-        cmdP.Parameters.AddWithValue("@netoinf", pesaje.PesoEsperadoKg ?? 0);
-        cmdP.Parameters.AddWithValue("@fing", fIng);
-        cmdP.Parameters.AddWithValue("@hing", hIng);
-        cmdP.Parameters.AddWithValue("@fsal", fSal);
-        cmdP.Parameters.AddWithValue("@hsal", hSal);
-        cmdP.Parameters.AddWithValue("@fmod", fMod);
-        cmdP.Parameters.AddWithValue("@hmod", hMod);
-        cmdP.Parameters.AddWithValue("@bruto", pesaje.PesoBruto);
-        cmdP.Parameters.AddWithValue("@tara", pesaje.PesoTara);
-        cmdP.Parameters.AddWithValue("@neto", pesaje.PesoNeto);
-        cmdP.Parameters.AddWithValue("@chofer", chofer);
-        cmdP.Parameters.AddWithValue("@obs1", obs1);
-        cmdP.Parameters.AddWithValue("@obs2", obs2);
-        cmdP.Parameters.AddWithValue("@transp", transp);
-        cmdP.Parameters.AddWithValue("@tp", tpesaje);
-        cmdP.Parameters.AddWithValue("@us", fbUser);
-        cmdP.Parameters.AddWithValue("@anul", anulado);
-        await cmdP.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            await using FbCommand cmdIns = CreateCommand(conn, tx, sqlInsPes);
+            AddIntParam(cmdIns, "@fl", folioInt);
+            AddVarCharParam(cmdIns, "@pat", 8, pat);
+            AddVarCharParam(cmdIns, "@aco", 8, aco);
+            AddVarCharParam(cmdIns, "@prod", 10, codProd);
+            AddVarCharParam(cmdIns, "@cli", 10, cliRut);
+            AddVarCharParam(cmdIns, "@ori", 10, origen);
+            AddVarCharParam(cmdIns, "@des", 10, destino);
+            AddVarCharParam(cmdIns, "@guia", 50, guia);
+            AddIntParam(cmdIns, "@netoinf", netoinf);
+            AddTimestampParam(cmdIns, "@fing", fIng);
+            AddVarCharParam(cmdIns, "@hing", 5, hIng);
+            AddTimestampParam(cmdIns, "@fsal", fSal);
+            AddVarCharParam(cmdIns, "@hsal", 5, hSal);
+            AddIntParam(cmdIns, "@bruto", pesaje.PesoBruto);
+            AddIntParam(cmdIns, "@tara", pesaje.PesoTara);
+            AddIntParam(cmdIns, "@neto", finalNeto);
+            AddVarCharParam(cmdIns, "@chofer", 12, chofer);
+            AddVarCharParam(cmdIns, "@obs1", 50, obs1);
+            AddVarCharParam(cmdIns, "@obs2", 50, obs2);
+            AddVarCharParam(cmdIns, "@transp", 10, transp);
+            AddSmallIntParam(cmdIns, "@tp", tpesaje);
+            AddSmallIntParam(cmdIns, "@uing", usuaIng);
+            AddSmallIntParam(cmdIns, "@usal", fbUser);
+            AddSmallIntParam(cmdIns, "@udel", usuaDel);
+            AddVarCharParam(cmdIns, "@anul", 1, anulado);
+            await cmdIns.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+        else
+        {
+            const string sqlUpdPes = """
+                UPDATE DBPESAJES
+                   SET PATENTE = @pat, ACOPLADO = @aco, PRODUCTO = @prod, CLIENTE = @cli,
+                       ORIGEN = @ori, DESTINO = @des, GDESPACHO = @guia, NETOINF = @netoinf,
+                       FECHAING = @fing, HORAING = @hing, FECHASAL = @fsal, HORASAL = @hsal,
+                       FECHAMOD = @fmod, HORAMOD = @hmod,
+                       BRUTO = @bruto, TARA = @tara, NETO = @neto,
+                       ESTADOMOP = COALESCE(NULLIF(TRIM(ESTADOMOP), ''), '0'),
+                       CHOFER = @chofer, OBSERVA1 = @obs1, OBSERVA2 = @obs2, TRANSP = @transp,
+                       TPESAJE = @tp,
+                       USUASAL = CASE WHEN COALESCE(USUASAL, 0) > 0 THEN USUASAL ELSE @usal END,
+                       USUAMOD = @umod,
+                       USUADEL = @udel,
+                       ANULADO = @anul
+                 WHERE FLPESAJE = @fl
+                """;
+
+            await using FbCommand cmdUpd = CreateCommand(conn, tx, sqlUpdPes);
+            AddVarCharParam(cmdUpd, "@pat", 8, pat);
+            AddVarCharParam(cmdUpd, "@aco", 8, aco);
+            AddVarCharParam(cmdUpd, "@prod", 10, codProd);
+            AddVarCharParam(cmdUpd, "@cli", 10, cliRut);
+            AddVarCharParam(cmdUpd, "@ori", 10, origen);
+            AddVarCharParam(cmdUpd, "@des", 10, destino);
+            AddVarCharParam(cmdUpd, "@guia", 50, guia);
+            AddIntParam(cmdUpd, "@netoinf", netoinf);
+            AddTimestampParam(cmdUpd, "@fing", fIng);
+            AddVarCharParam(cmdUpd, "@hing", 5, hIng);
+            AddTimestampParam(cmdUpd, "@fsal", fSal);
+            AddVarCharParam(cmdUpd, "@hsal", 5, hSal);
+            AddTimestampParam(cmdUpd, "@fmod", fMod);
+            AddVarCharParam(cmdUpd, "@hmod", 5, hMod);
+            AddIntParam(cmdUpd, "@bruto", pesaje.PesoBruto);
+            AddIntParam(cmdUpd, "@tara", pesaje.PesoTara);
+            AddIntParam(cmdUpd, "@neto", finalNeto);
+            AddVarCharParam(cmdUpd, "@chofer", 12, chofer);
+            AddVarCharParam(cmdUpd, "@obs1", 50, obs1);
+            AddVarCharParam(cmdUpd, "@obs2", 50, obs2);
+            AddVarCharParam(cmdUpd, "@transp", 10, transp);
+            AddSmallIntParam(cmdUpd, "@tp", tpesaje);
+            AddSmallIntParam(cmdUpd, "@usal", fbUser);
+            AddSmallIntParam(cmdUpd, "@umod", fbUser);
+            AddSmallIntParam(cmdUpd, "@udel", usuaDel);
+            AddVarCharParam(cmdUpd, "@anul", 1, anulado);
+            AddIntParam(cmdUpd, "@fl", folioInt);
+            await cmdUpd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
         return "DBPESAJES";
     }
 
@@ -1043,19 +1097,19 @@ public sealed partial class FirebirdSyncService
         }
 
         string sql = $"SELECT FIRST 1 TRIM({keyCol}) FROM {tableName} WHERE UPPER(TRIM({keyCol})) = @v OR UPPER(TRIM({descCol})) = @v";
-        await using FbCommand cmd = new(sql, conn, tx);
-        cmd.Parameters.AddWithValue("@v", trimmed.ToUpperInvariant());
+        await using FbCommand cmd = CreateCommand(conn, tx, sql);
+        AddVarCharParam(cmd, "@v", 60, trimmed.ToUpperInvariant());
         object? res = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
         if (res is not null and not DBNull)
         {
             string found = res.ToString()?.Trim() ?? string.Empty;
             if (!string.IsNullOrEmpty(found))
             {
-                return TruncateByUtf8Bytes(found, maxBytes);
+                return TruncateByWin1252Bytes(found, maxBytes);
             }
         }
 
-        return TruncateByUtf8Bytes(trimmed, maxBytes);
+        return TruncateByWin1252Bytes(trimmed, maxBytes);
     }
 
     private static string ResolveWmdbspcRutBody(string raw)
@@ -1063,10 +1117,10 @@ public sealed partial class FirebirdSyncService
         string body = RutChileno.NormalizeBody(raw);
         if (!string.IsNullOrEmpty(body))
         {
-            return TruncateByUtf8Bytes(body, 10);
+            return TruncateByWin1252Bytes(body, 10);
         }
 
-        return TruncateByUtf8Bytes(RutChileno.Clean(raw), 10);
+        return TruncateByWin1252Bytes(RutChileno.Clean(raw), 10);
     }
 
     private static string ResolveTalcahuanoRut(string raw)
@@ -1105,15 +1159,47 @@ public sealed partial class FirebirdSyncService
             return (string.Empty, string.Empty);
         }
 
-        string o1 = TruncateByUtf8Bytes(clean, 50);
+        string o1 = TruncateByWin1252Bytes(clean, 50);
         if (o1.Length >= clean.Length)
         {
             return (o1, string.Empty);
         }
 
         string rest = clean[o1.Length..].TrimStart();
-        string o2 = TruncateByUtf8Bytes(rest, 50);
+        string o2 = TruncateByWin1252Bytes(rest, 50);
         return (o1, o2);
+    }
+
+    private static string TruncateByWin1252Bytes(string? value, int maxBytes)
+    {
+        if (string.IsNullOrWhiteSpace(value) || maxBytes <= 0)
+        {
+            return string.Empty;
+        }
+
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        string normalized = value.Trim()
+            .Replace('\r', ' ')
+            .Replace('\n', ' ')
+            .Replace('\u2013', '-')
+            .Replace('\u2014', '-')
+            .Replace('\u2018', '\'')
+            .Replace('\u2019', '\'')
+            .Replace('\u201C', '"')
+            .Replace('\u201D', '"')
+            .Replace('\u00A0', ' ');
+
+        Encoding cp1252 = Encoding.GetEncoding(
+            1252,
+            new EncoderReplacementFallback(" "),
+            new DecoderReplacementFallback(" "));
+        byte[] encoded = cp1252.GetBytes(normalized);
+        if (encoded.Length > maxBytes)
+        {
+            Array.Resize(ref encoded, maxBytes);
+        }
+
+        return cp1252.GetString(encoded).Trim();
     }
 
     private static string TruncateByUtf8Bytes(string? value, int maxBytes)
@@ -1148,14 +1234,14 @@ public sealed partial class FirebirdSyncService
 
     private static async Task<long> ExecuteLongScalarAsync(FbConnection conn, FbTransaction tx, string sql, CancellationToken ct)
     {
-        await using FbCommand cmd = new(sql, conn, tx);
+        await using FbCommand cmd = CreateCommand(conn, tx, sql);
         object? val = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
         return val is null or DBNull ? 0L : Convert.ToInt64(val, CultureInfo.InvariantCulture);
     }
 
     private static async Task<long> ExecuteNullableFirstLongAsync(FbConnection conn, FbTransaction tx, string sql, CancellationToken ct)
     {
-        await using FbCommand cmd = new(sql, conn, tx);
+        await using FbCommand cmd = CreateCommand(conn, tx, sql);
         await using FbDataReader rd = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
         if (await rd.ReadAsync(ct).ConfigureAwait(false) && !rd.IsDBNull(0))
         {
@@ -1173,7 +1259,7 @@ public sealed partial class FirebirdSyncService
         object paramValue,
         CancellationToken ct)
     {
-        await using FbCommand cmd = new(sql, conn, tx);
+        await using FbCommand cmd = CreateCommand(conn, tx, sql);
         cmd.Parameters.AddWithValue(paramName, paramValue);
         object? val = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
         return val is null or DBNull ? 0L : Convert.ToInt64(val, CultureInfo.InvariantCulture);

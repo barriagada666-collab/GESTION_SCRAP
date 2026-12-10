@@ -275,6 +275,43 @@ public static partial class ChileanIdentifiers
 
         return sb.ToString().TrimEnd();
     }
+
+    /// <summary>
+    /// Normaliza texto a codificación Windows-1252 (usada por columnas heredadas CHARACTER SET NONE de WMDBSPC/BDE)
+    /// reemplazando glifos fuera de CP1252 y truncando estrictamente a <paramref name="maxBytes"/> bytes (1 byte por carácter).
+    /// </summary>
+    public static string TruncateByWin1252Bytes(string? value, int maxBytes)
+    {
+        if (string.IsNullOrWhiteSpace(value) || maxBytes <= 0)
+        {
+            return string.Empty;
+        }
+
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        string normalized = value.Trim()
+            .Replace('\r', ' ')
+            .Replace('\n', ' ')
+            .Replace('\u2013', '-')
+            .Replace('\u2014', '-')
+            .Replace('\u2018', '\'')
+            .Replace('\u2019', '\'')
+            .Replace('\u201C', '"')
+            .Replace('\u201D', '"')
+            .Replace('\u00A0', ' ');
+
+        Encoding cp1252 = Encoding.GetEncoding(
+            1252,
+            new EncoderReplacementFallback(" "),
+            new DecoderReplacementFallback(" "));
+
+        byte[] encoded = cp1252.GetBytes(normalized);
+        if (encoded.Length > maxBytes)
+        {
+            Array.Resize(ref encoded, maxBytes);
+        }
+
+        return cp1252.GetString(encoded).Trim();
+    }
 }
 
 /// <summary>Construcción de borradores desde modelo, edición o blanco y validación previa a escritura en Firebird.</summary>

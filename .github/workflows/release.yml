@@ -1,4 +1,4 @@
-name: Release — Build WiX Toolset v5 MSI, Validate & Publish GitHub Release
+name: Release — Build WiX Toolset v7.0.1 MSI, Validate & Publish GitHub Release
 
 on:
   push:
@@ -51,9 +51,13 @@ jobs:
           $vuln | Write-Host
           if ($vuln -match ">\s+\S+\s+\d") { throw "Paquetes NuGet vulnerables detectados; publicación detenida." }
 
-      - name: Build Debug, Release, Tests, Portable ZIP, WiX MSI & SHA-256
+      - name: Build Debug, Release, Tests, Portable ZIP, WiX MSI & SHA-256 (Principal + Subproyecto)
         shell: pwsh
-        run: .\scripts\Build-Release.ps1 -SkipAssetRebuild
+        run: |
+          .\scripts\Build-Release.ps1 -SkipAssetRebuild
+          Push-Location subprojects\GESTION_TICKETS_FIREBIRD
+          .\scripts\Build-Release.ps1 -SkipAssetRebuild
+          Pop-Location
 
       - name: Silent WiX MSI QA Validation (Install, Version Check & Clean Uninstall)
         shell: pwsh
@@ -85,6 +89,9 @@ jobs:
             Instalador/GestionScrap_Setup_v*_x64_SelfContained.msi
             Instalador/GestionScrap_Portable_v*_win-x64.zip
             Instalador/checksums_sha256.txt
+            subprojects/GESTION_TICKETS_FIREBIRD/Instalador/FirebirdTicketsDirecto_Setup_v*_x64_SelfContained.msi
+            subprojects/GESTION_TICKETS_FIREBIRD/Instalador/FirebirdTicketsDirecto_Portable_v*_win-x64.zip
+            subprojects/GESTION_TICKETS_FIREBIRD/Instalador/checksums_sha256.txt
           retention-days: 30
 
       - name: Publish or Verify GitHub Release
@@ -97,6 +104,8 @@ jobs:
           $ErrorActionPreference = "Stop"
           [xml]$props = Get-Content Directory.Build.props
           $appVer = $props.Project.PropertyGroup.Version.Trim()
+          [xml]$subProps = Get-Content subprojects\GESTION_TICKETS_FIREBIRD\Directory.Build.props
+          $subVer = $subProps.Project.PropertyGroup.Version.Trim()
           $tagName = if ($env:GITHUB_REF_TYPE -eq 'tag') {
             $env:GITHUB_REF_NAME
           } elseif (-not [string]::IsNullOrWhiteSpace($env:INPUT_TAG)) {
@@ -108,9 +117,12 @@ jobs:
           $scSetup = "Instalador/GestionScrap_Setup_v${appVer}_x64_SelfContained.msi"
           $portable = "Instalador/GestionScrap_Portable_v${appVer}_win-x64.zip"
           $checksum = "Instalador/checksums_sha256.txt"
+          $subSetup = "subprojects/GESTION_TICKETS_FIREBIRD/Instalador/FirebirdTicketsDirecto_Setup_v${subVer}_x64_SelfContained.msi"
+          $subPortable = "subprojects/GESTION_TICKETS_FIREBIRD/Instalador/FirebirdTicketsDirecto_Portable_v${subVer}_win-x64.zip"
+          $subChecksum = "subprojects/GESTION_TICKETS_FIREBIRD/Instalador/checksums_sha256.txt"
           $releaseReadme = "docs/releases/README-${tagName}.md"
 
-          foreach ($f in @($scSetup, $portable, $checksum)) {
+          foreach ($f in @($scSetup, $portable, $checksum, $subSetup, $subPortable, $subChecksum)) {
             if (-not (Test-Path $f)) { throw "Falta artefacto requerido: $f" }
           }
 
@@ -121,7 +133,7 @@ jobs:
             "## Gestión de Scrap $tagName (.NET 10)`n`nInstalador corporativo autocontenido y paquete portable validados para Windows x64." | Set-Content -Path $notesPath -Encoding UTF8
           }
 
-          $files = @($scSetup, $portable, $checksum)
+          $files = @($scSetup, $portable, $checksum, $subSetup, $subPortable, $subChecksum)
           if (Test-Path $releaseReadme) { $files += $releaseReadme }
 
           $prevEap = $ErrorActionPreference
@@ -139,9 +151,9 @@ jobs:
             if ($hasAllCore -and $env:FORCE_REPUBLISH -ne 'true') {
               Write-Host "Release $tagName ya existe con todos los activos publicados y verificados; se preservan los hashes sellados."
             } else {
-              gh release edit $tagName --title "Gestión de Scrap $tagName (.NET 10 · WiX MSI)" --notes-file $notesPath
+              gh release edit $tagName --title "Gestión de Scrap $tagName (.NET 10 · WiX v7.0.1 MSI)" --notes-file $notesPath
               gh release upload $tagName @files --clobber
             }
           } else {
-            gh release create $tagName @files --title "Gestión de Scrap $tagName (.NET 10 · WiX MSI)" --notes-file $notesPath --target $env:GITHUB_SHA
+            gh release create $tagName @files --title "Gestión de Scrap $tagName (.NET 10 · WiX v7.0.1 MSI)" --notes-file $notesPath --target $env:GITHUB_SHA
           }

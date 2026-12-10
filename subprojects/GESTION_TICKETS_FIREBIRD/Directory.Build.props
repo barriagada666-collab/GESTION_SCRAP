@@ -9,15 +9,15 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Deterministic>true</Deterministic>
-    <Version>1.4.0</Version>
-    <AssemblyVersion>1.4.0.0</AssemblyVersion>
-    <FileVersion>1.4.0.0</FileVersion>
+    <Version>1.5.0</Version>
+    <AssemblyVersion>1.5.0.0</AssemblyVersion>
+    <FileVersion>1.5.0.0</FileVersion>
     <Product>Tickets de Pesaje Firebird (Directo)</Product>
     <Company>Cambiaso Hnos. S.A.C.</Company>
     <Description>Aplicación paralela de operación CRUD directa sobre bases de datos Firebird remotas para Tickets de Pesaje y clonación por Folio modelo (.NET 10).</Description>
     <Copyright>Copyright © 2026 Cambiaso Hnos. S.A.C.</Copyright>
   </PropertyGroup>
   <ItemGroup>
-    <AssemblyMetadata Include="ReleaseDate" Value="09-12-2026" />
+    <AssemblyMetadata Include="ReleaseDate" Value="10-12-2026" />
   </ItemGroup>
 </Project>

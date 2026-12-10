@@ -15,6 +15,8 @@ namespace GestionScrap.Infrastructure.Firebird;
 /// </summary>
 public sealed partial class FirebirdSyncService : IFirebirdSyncService
 {
+    private const int DefaultCommandTimeoutSec = 15;
+
     static FirebirdSyncService()
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -22,6 +24,7 @@ public sealed partial class FirebirdSyncService : IFirebirdSyncService
 
     public static string BuildConnectionString(FirebirdPlantaEndpoint endpoint)
     {
+        bool isWmdbspc = endpoint.Planta != Planta.Talcahuano;
         FbConnectionStringBuilder csb = new()
         {
             DataSource = endpoint.ServidorIp.Trim(),
@@ -29,9 +32,10 @@ public sealed partial class FirebirdSyncService : IFirebirdSyncService
             Database = NormalizeDatabasePath(endpoint.RutaArchivo),
             UserID = string.IsNullOrWhiteSpace(endpoint.Usuario) ? "SYSDBA" : endpoint.Usuario.Trim(),
             Password = endpoint.Password,
-            Dialect = 3,
-            Charset = "NONE",
+            Dialect = isWmdbspc ? (byte)1 : (byte)3,
+            Charset = isWmdbspc ? "WIN1252" : "NONE",
             ConnectionTimeout = 8,
+            ConnectionLifeTime = 120,
             Pooling = true
         };
         return csb.ToString();
@@ -250,14 +254,14 @@ public sealed partial class FirebirdSyncService : IFirebirdSyncService
             ORDER BY p.flpesaje
             """;
 
-        await using FbCommand pesCmd = new(sqlPes, conn);
+        await using FbCommand pesCmd = CreateCommand(conn, null, sqlPes);
         if (desde.HasValue)
         {
-            pesCmd.Parameters.AddWithValue("@desde", desde.Value.ToDateTime(TimeOnly.MinValue));
+            AddTimestampParam(pesCmd, "@desde", desde.Value.ToDateTime(TimeOnly.MinValue));
         }
         if (hasta.HasValue)
         {
-            pesCmd.Parameters.AddWithValue("@hastaExcl", hasta.Value.AddDays(1).ToDateTime(TimeOnly.MinValue));
+            AddTimestampParam(pesCmd, "@hastaExcl", hasta.Value.AddDays(1).ToDateTime(TimeOnly.MinValue));
         }
 
         List<FirebirdRemotePesaje> pesajes = [];
@@ -481,5 +485,57 @@ public sealed partial class FirebirdSyncService : IFirebirdSyncService
             [],
             true,
             $"Servidor {ep.ServidorIp}:{ep.Puerto} no accesible; cargado 1 registro de demostración.");
+    }
+
+    private static FbCommand CreateCommand(FbConnection conn, FbTransaction? tx, string sql, int timeoutSec = DefaultCommandTimeoutSec)
+    {
+        return new FbCommand(sql, conn, tx)
+        {
+            CommandTimeout = timeoutSec
+        };
+    }
+
+    private static void AddIntParam(FbCommand cmd, string name, int value)
+    {
+        FbParameter p = cmd.Parameters.Add(name, FbDbType.Integer);
+        p.Value = value;
+    }
+
+    private static void AddSmallIntParam(FbCommand cmd, string name, short value)
+    {
+        FbParameter p = cmd.Parameters.Add(name, FbDbType.SmallInt);
+        p.Value = value;
+    }
+
+    private static void AddTimestampParam(FbCommand cmd, string name, DateTime? value)
+    {
+        FbParameter p = cmd.Parameters.Add(name, FbDbType.TimeStamp);
+        p.Value = value.HasValue ? value.Value : DBNull.Value;
+    }
+
+    private static void AddVarCharParam(FbCommand cmd, string name, int maxBytes, string? value)
+    {
+        string truncated = TruncateByWin1252Bytes(value, maxBytes);
+        FbParameter p = cmd.Parameters.Add(name, FbDbType.VarChar, maxBytes);
+        p.Value = truncated;
+    }
+
+    private static async Task<short?> ExecuteNullableSmallIntWithParamAsync(
+        FbConnection conn,
+        FbTransaction tx,
+        string sql,
+        string paramName,
+        int paramValue,
+        CancellationToken ct)
+    {
+        await using FbCommand cmd = CreateCommand(conn, tx, sql);
+        AddIntParam(cmd, paramName, paramValue);
+        await using FbDataReader rd = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        if (await rd.ReadAsync(ct).ConfigureAwait(false) && !rd.IsDBNull(0))
+        {
+            return Convert.ToInt16(rd.GetValue(0), CultureInfo.InvariantCulture);
+        }
+
+        return null;
     }
 }

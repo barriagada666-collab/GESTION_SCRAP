@@ -1,10 +1,10 @@
-# Tickets de Pesaje Firebird (Directo) — v1.4.0
+# Tickets de Pesaje Firebird (Directo) — v1.5.0
 
 Aplicación de escritorio paralela e independiente (**Zero Dependencias · `.NET 10 win-x64`**) diseñada para operar **CRUD completo directo de Tickets y Clientes sobre bases de datos Firebird remotas** (`WMDBSPC.GDB` y `PWAREHOUSE.FDB`), sin intervenir ni modificar la aplicación principal `Gestión de Scrap` ni depender de SQLite local.
 
 ---
 
-## Capacidades Principales (v1.4.0)
+## Capacidades Principales (v1.5.0)
 
 1. **Interfaz Corporativa Responsiva HiDPI, Bordes Institucionales e Iconografía Vectorial:**
    - Encabezado reorganizado en dos niveles sin recortes ni colapsos en resolución mínima (`1120x680`), barras auto-adaptables (`BuildAutoWrapToolbar`) en filtros, previsualizador PDF (`Alejar`, `Ajustar`, `Acercar`) y editor (`Entrada`/`Salida`/`Folio`).
@@ -34,13 +34,13 @@ Aplicación de escritorio paralela e independiente (**Zero Dependencias · `.NET
 - `src/FirebirdTickets.Data/` — `EndpointConfigStore` (DPAPI) y `FirebirdTicketRepository` (TCP/IP directo Firebird).
 - `src/FirebirdTickets.Desktop/` — Interfaz WinForms High-DPI (`MainForm`, `ClientesCrudDialog`, `DryRunConfirmDialog`, `TicketPdfModalDialog`, `TicketDisplayOptionsPanel`, `ConfirmDeleteTicketDialog`, `EndpointsConfigDialog`, `QuickCatalogDialog`).
 - `tests/FirebirdTickets.Tests/` — Pruebas unitarias, ciclo CRUD completo en Firebird aislado (`WMDBSPC` + `PWAREHOUSE`), prueba remota *Dry-Run (`ROLLBACK`)* y auditoría WinForms STA.
-- `installer/FirebirdTickets.Installer/` — Empaquetador **WiX Toolset v5 (`5.0.2`, compresión `high`)**.
+- `installer/FirebirdTickets.Installer/` — Empaquetador **WiX Toolset v7 (`7.0.1`, compresión máxima `high` / LZX)**.
 
 ---
 
 ## Compilación y Empaquetado
 
 ```powershell
-# Compilación Debug y Release + pruebas xUnit + Portable ZIP + MSI WiX v5
+# Compilación Debug y Release + pruebas xUnit + Portable ZIP Ultra + MSI WiX v7.0.1
 .\scripts\Build-Release.ps1
 ```

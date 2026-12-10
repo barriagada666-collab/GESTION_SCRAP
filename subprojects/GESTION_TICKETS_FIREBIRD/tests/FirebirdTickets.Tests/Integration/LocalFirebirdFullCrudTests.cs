@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Net.Sockets;
+using System.Text;
 using FirebirdSql.Data.FirebirdClient;
 using FirebirdTickets.Core.Models;
 using FirebirdTickets.Core.Services;
@@ -205,6 +207,159 @@ public sealed class LocalFirebirdFullCrudTests
         }
     }
 
+    [Fact]
+    public async Task WmdbspcSchema_HistoricalCompatibilityAndWmGestionQuery_NoStringErrorAndExactColumnParity()
+    {
+        if (!await CanCreateLocalDatabaseAsync())
+        {
+            return;
+        }
+
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        string dbPath = Path.Combine(Path.GetTempPath(), $"ftd_compat_{Guid.NewGuid():N}.fdb");
+        FirebirdEndpointConfig ep = CreateLocalEndpoint(dbPath, PlantKind.Santiago, FirebirdSchemaKind.Wmdbspc);
+
+        try
+        {
+            await CreateAndSeedWmdbspcAsync(ep);
+
+            PlantCatalogBundle catalogs = await _repo.LoadCatalogBundleAsync(ep);
+            Assert.NotEmpty(catalogs.Clientes);
+
+            // 1. Crear ticket completo con caracteres CP1252 (Ñ, tildes, Nº) y fardos (sin ensuciar NETOINF)
+            TicketDraftInput createdDraft = TicketTemplateCloner.BuildBlankDraft(2741, catalogs, inTransit: false);
+            createdDraft.Patente = "TEST88";
+            createdDraft.RutCliente = "89201400";
+            createdDraft.NombreCliente = "ENV. IMPRESOS CORDILLERA SPA";
+            createdDraft.CodigoProducto = "5300000009";
+            createdDraft.NombreProducto = "SCRAP MIX SUPERMERCADO";
+            createdDraft.CodigoOrigen = "1";
+            createdDraft.CodigoDestino = "11";
+            createdDraft.PesoBrutoKg = 14300;
+            createdDraft.PesoTaraKg = 34830; // Caso real Despacho con Tara > Bruto
+            createdDraft.PesoNetoKg = 20530;
+            createdDraft.CantidadFardos = 42;
+            createdDraft.NetoInformadoKg = 0;
+            createdDraft.GuiaDespacho = "991122";
+            createdDraft.Observacion1 = "CAMIÓN SEÑAL Nº12";
+            createdDraft.UsuarioOperadorId = 14;
+
+            TicketOperationResult resCompleted = await _repo.SaveTicketAsync(ep, createdDraft);
+            Assert.True(resCompleted.Success);
+            Assert.Equal("DBPESAJES", resCompleted.TargetTable);
+            Assert.Equal(20530, resCompleted.SavedTicket!.PesoNetoKg);
+            Assert.Equal(0, resCompleted.SavedTicket.NetoInformadoKg);
+            Assert.Equal(42, resCompleted.SavedTicket.CantidadFardos);
+            Assert.Contains("SEÑAL", resCompleted.SavedTicket.Observacion1, StringComparison.Ordinal);
+
+            // 2. Crear en tránsito con usuario 14 y completar tránsito -> DBPESAJES preservando USUAING
+            TicketDraftInput trDraft = TicketTemplateCloner.BuildBlankDraft(2742, catalogs, inTransit: true);
+            trDraft.Patente = "TRNS77";
+            trDraft.RutCliente = "89201400";
+            trDraft.CodigoProducto = "5300000009";
+            trDraft.PesoBrutoKg = 22000;
+            trDraft.UsuarioOperadorId = 14;
+            TicketOperationResult resTr = await _repo.SaveTicketAsync(ep, trDraft);
+            Assert.Equal("DBTRANSITO", resTr.TargetTable);
+
+            TicketDraftInput compDraft = TicketTemplateCloner.BuildDraftForEdit(resTr.SavedTicket!, completeTransit: true);
+            compDraft.PesoTaraKg = 9000;
+            compDraft.PesoNetoKg = 13000;
+            compDraft.UsuarioOperadorId = 5;
+            TicketOperationResult resComp = await _repo.SaveTicketAsync(ep, compDraft);
+            Assert.Equal("DBPESAJES", resComp.TargetTable);
+
+            // 3. Inspeccionar columnas crudas exactas en DBPESAJES (paridad 100% con placilla2 histórico)
+            string cs = FirebirdTicketRepository.BuildConnectionString(ep, pooling: false);
+            await using (FbConnection rawConn = new(cs))
+            {
+                await rawConn.OpenAsync();
+                await using (FbCommand inspect = new("""
+                    SELECT FLPESAJE, ESTADOMOP, TRASPASO, TARAREG, SAVEDTOSERVER, FECHAMOD, HORAMOD, USUAMOD, NETOINF, USUAING, USUASAL, OBSERVA1
+                      FROM DBPESAJES
+                     WHERE FLPESAJE IN (2741, 2742)
+                     ORDER BY FLPESAJE
+                    """, rawConn))
+                await using (FbDataReader r = await inspect.ExecuteReaderAsync())
+                {
+                    Assert.True(await r.ReadAsync());
+                    Assert.Equal(2741, Convert.ToInt32(r["FLPESAJE"], CultureInfo.InvariantCulture));
+                    Assert.Equal("0", r["ESTADOMOP"].ToString());
+                    Assert.True(r.IsDBNull(r.GetOrdinal("TRASPASO")));
+                    Assert.True(r.IsDBNull(r.GetOrdinal("TARAREG")));
+                    Assert.True(r.IsDBNull(r.GetOrdinal("SAVEDTOSERVER")));
+                    Assert.True(r.IsDBNull(r.GetOrdinal("FECHAMOD")));
+                    Assert.True(r.IsDBNull(r.GetOrdinal("HORAMOD")));
+                    Assert.Equal(0, Convert.ToInt32(r["USUAMOD"], CultureInfo.InvariantCulture));
+                    Assert.Equal(0, Convert.ToInt32(r["NETOINF"], CultureInfo.InvariantCulture));
+                    Assert.Contains("CAMIÓN SEÑAL", r["OBSERVA1"].ToString(), StringComparison.Ordinal);
+
+                    Assert.True(await r.ReadAsync());
+                    Assert.Equal(2742, Convert.ToInt32(r["FLPESAJE"], CultureInfo.InvariantCulture));
+                    Assert.Equal("0", r["ESTADOMOP"].ToString());
+                    Assert.Equal(14, Convert.ToInt32(r["USUAING"], CultureInfo.InvariantCulture));
+                    Assert.Equal(5, Convert.ToInt32(r["USUASAL"], CultureInfo.InvariantCulture));
+                    Assert.True(r.IsDBNull(r.GetOrdinal("FECHAMOD")));
+                    Assert.Equal(0, Convert.ToInt32(r["USUAMOD"], CultureInfo.InvariantCulture));
+                }
+
+                // 4. Anular ticket y validar NETO = 0 + ESTADOMOP intacto
+                await _repo.SetAnnulledAsync(ep, 2742, TicketStorageLocation.DbPesajes, true, "Anulado compat", 5);
+
+                // 5. Ejecutar consulta REAL exacta de WMGestion (TdmQueries.QryPesajes con DBESTPESAJEMOP.ESTADO = PJ.ESTADOMOP)
+                // Si ESTADOMOP fuera '', Firebird lanzaría FbException: conversion error from string "".
+                const string wmGestionQryPesajes = """
+                    SELECT
+                      (SELECT DESCRIP FROM DBESTPESAJEMOP PM WHERE PM.ESTADO = PJ.ESTADOMOP) AS NMESTADOMOP,
+                      PJ.FLPESAJE, PJ.PATENTE, PJ.BRUTO, PJ.TARA, PJ.NETO, PJ.ESTADOMOP, PJ.ANULADO
+                    FROM DBPESAJES PJ
+                    ORDER BY PJ.FLPESAJE DESC
+                    """;
+                List<int> foliosWm = [];
+                await using (FbCommand wmCmd = new(wmGestionQryPesajes, rawConn))
+                await using (FbDataReader wmRd = await wmCmd.ExecuteReaderAsync())
+                {
+                    while (await wmRd.ReadAsync())
+                    {
+                        int fl = Convert.ToInt32(wmRd["FLPESAJE"], CultureInfo.InvariantCulture);
+                        foliosWm.Add(fl);
+                        if (fl == 2742)
+                        {
+                            Assert.Equal(0, Convert.ToInt32(wmRd["NETO"], CultureInfo.InvariantCulture));
+                            Assert.Equal("1", wmRd["ANULADO"].ToString());
+                        }
+                    }
+                }
+                Assert.Contains(2740, foliosWm);
+                Assert.Contains(2741, foliosWm);
+                Assert.Contains(2742, foliosWm);
+            }
+
+            // 6. Probar creación de índices no destructivos sobre el esquema WMDBSPC + búsqueda indexada
+            await using (FbConnection idxConn = new(cs))
+            {
+                await idxConn.OpenAsync();
+                foreach (string ddl in new[]
+                {
+                    "CREATE DESCENDING INDEX IDX_DBPESAJES_FL_DESC ON DBPESAJES (FLPESAJE)",
+                    "CREATE INDEX IDX_DBPESAJES_FECHAING ON DBPESAJES (FECHAING)",
+                    "CREATE INDEX IDX_DBESTPESAJEMOP_EST ON DBESTPESAJEMOP (ESTADO)"
+                })
+                {
+                    await using FbCommand c = new(ddl, idxConn);
+                    await c.ExecuteNonQueryAsync();
+                }
+            }
+
+            IReadOnlyList<TicketPesajeRecord> searchAll = await _repo.SearchTicketsAsync(ep, new TicketFilterCriteria { MaxRows = 50 });
+            Assert.True(searchAll.Count >= 3);
+        }
+        finally
+        {
+            CleanupDatabase(ep);
+        }
+    }
+
     private static FirebirdEndpointConfig CreateLocalEndpoint(string dbPath, PlantKind plant, FirebirdSchemaKind schema) => new()
     {
         Id = Guid.NewGuid().ToString("N"),
@@ -250,6 +405,7 @@ public sealed class LocalFirebirdFullCrudTests
             "CREATE TABLE DBORIGEN (ORIGEN VARCHAR(10), DESCRIP VARCHAR(30))",
             "CREATE TABLE DBDESTINOS (DESTINO VARCHAR(10), DESCRIP VARCHAR(30))",
             "CREATE TABLE DBTPESAJE (TPESAJE SMALLINT, DESCRIP VARCHAR(20))",
+            "CREATE TABLE DBESTPESAJEMOP (ESTADO SMALLINT, DESCRIP VARCHAR(20))",
             "CREATE TABLE DBUSUARIOS (USUARIO SMALLINT, NOMBRE VARCHAR(20), CARGO VARCHAR(20), ACTIVO VARCHAR(1))",
             "CREATE TABLE DBFOLIOS (FLPESAJE INTEGER, FLPESAJEMOP INTEGER, FLUSUARIO INTEGER)",
             """
@@ -281,9 +437,11 @@ public sealed class LocalFirebirdFullCrudTests
             "INSERT INTO DBDESTINOS VALUES ('11', 'BOD. VICKY')",
             "INSERT INTO DBTPESAJE VALUES (1, 'Recepcion de carga')",
             "INSERT INTO DBTPESAJE VALUES (2, 'Despacho de Carga')",
+            "INSERT INTO DBESTPESAJEMOP VALUES (1, 'Dentro de Norma')",
+            "INSERT INTO DBESTPESAJEMOP VALUES (2, 'Fuera de Norma')",
             "INSERT INTO DBUSUARIOS VALUES (14, 'CARLOS VALDIVIA', 'SUPERVISOR', '1')",
             "INSERT INTO DBFOLIOS VALUES (2741, 1, 17)",
-            "INSERT INTO DBPESAJES VALUES (2740, 'CHHW80', '', 0, '5300000009', '89201400', '1', '11', '', 0, '2026-11-27', '08:41', '2026-11-27', '09:38', NULL, '', 30440, 14990, 15450, 0, 0, 0, '', '', '0', 'GUIA  1333023 / P. ALTO / 51 FARDOS', '', '17050099', '0', 1, '1', 14, 14, 0, 0, '0')"
+            "INSERT INTO DBPESAJES VALUES (2740, 'CHHW80', '', 0, '5300000009', '89201400', '1', '11', '', 0, '2026-11-27', '08:41', '2026-11-27', '09:38', NULL, NULL, 30440, 14990, 15450, 0, 0, 0, '0', '', NULL, 'GUIA  1333023 / P. ALTO / 51 FARDOS', '', '17050099', NULL, 1, NULL, 14, 14, 0, 0, '0')"
         ];
 
         foreach (string stmt in ddl)

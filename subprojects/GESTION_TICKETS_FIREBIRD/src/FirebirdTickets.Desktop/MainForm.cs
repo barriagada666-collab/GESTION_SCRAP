@@ -113,6 +113,8 @@ public sealed class MainForm : Form
     private readonly TicketCanvasPanel _previewCanvas = new() { Dock = DockStyle.Fill };
     private readonly TicketDisplayOptionsPanel _displayOptionsPanel = new();
     private readonly Label _lblPreviewSource = new() { Font = AppTheme.FontSmallBold, ForeColor = AppTheme.HeaderDark, AutoSize = true, Margin = new Padding(8, 8, 8, 4) };
+    private readonly CancellationTokenSource _formCts = new();
+    private bool _isUiBusy;
 
     public MainForm(IFirebirdTicketRepository repo, EndpointConfigStore configStore)
     {
@@ -124,7 +126,7 @@ public sealed class MainForm : Form
         _workspace.Endpoints = _endpoints;
         _activeEndpoint = ResolveDefaultEndpoint(_workspace, _endpoints);
 
-        string ver = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.4.0";
+        string ver = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.5.0";
         Text = $"Tickets de Pesaje Firebird (Directo) · v{ver} — Conexión Remota CRUD";
         Icon = AppTheme.LoadAppIcon();
         Width = 1440;
@@ -161,16 +163,7 @@ public sealed class MainForm : Form
         ConfigureGridAndContextMenu();
         WireEditorEvents();
 
-        Load += (_, _) =>
-        {
-            PerformLayout();
-            if (mainSplit.Width > 940)
-            {
-                mainSplit.Panel1MinSize = 460;
-                mainSplit.Panel2MinSize = 510;
-                mainSplit.SplitterDistance = (int)(mainSplit.Width * 0.52);
-            }
-        };
+        AppTheme.AttachSafeSplitter(this, mainSplit, 460, 510, 0.52);
 
         Shown += (_, _) => _ = ExecuteUiSafeAsync(LoadPlantDataAndTicketsAsync);
         KeyDown += HandleFormKeyDown;
@@ -776,11 +769,24 @@ public sealed class MainForm : Form
 
     private async Task ExecuteUiSafeAsync(Func<Task> action)
     {
-        if (IsDisposed) return;
+        if (IsDisposed || _isUiBusy || _formCts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _isUiBusy = true;
+        _btnSaveTicket.Enabled = false;
         UseWaitCursor = true;
         try
         {
             await action().ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            if (!IsDisposed)
+            {
+                _lblStatusBottom.Text = "Operación cancelada o tiempo de espera agotado.";
+            }
         }
         catch (Exception ex)
         {
@@ -792,14 +798,27 @@ public sealed class MainForm : Form
         }
         finally
         {
-            if (!IsDisposed) UseWaitCursor = false;
+            _isUiBusy = false;
+            if (!IsDisposed)
+            {
+                _btnSaveTicket.Enabled = true;
+                UseWaitCursor = false;
+            }
         }
+    }
+
+    private CancellationTokenSource CreateOperationCts(int timeoutSeconds = 25)
+    {
+        CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(_formCts.Token);
+        linked.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+        return linked;
     }
 
     private async Task LoadPlantDataAndTicketsAsync()
     {
+        using CancellationTokenSource opCts = CreateOperationCts();
         _lblStatusBottom.Text = $"Conectando directamente a {_activeEndpoint.Nombre} ({_activeEndpoint.ServidorIp}:{_activeEndpoint.Puerto})...";
-        _lastFolioSnapshot = await _repo.GetFolioSnapshotAsync(_activeEndpoint).ConfigureAwait(true);
+        _lastFolioSnapshot = await _repo.GetFolioSnapshotAsync(_activeEndpoint, opCts.Token).ConfigureAwait(true);
 
         if (!_lastFolioSnapshot.Reachable)
         {
@@ -821,15 +840,24 @@ public sealed class MainForm : Form
         _lblKpiEstado.ForeColor = AppTheme.AccentEmerald;
         _lblKpiNextFolio.Text = _lastFolioSnapshot.NextAvailableFolio.ToString("D6", CultureInfo.InvariantCulture);
 
-        _catalogs = await _repo.LoadCatalogBundleAsync(_activeEndpoint).ConfigureAwait(true);
+        _catalogs = await _repo.LoadCatalogBundleAsync(_activeEndpoint, opCts.Token).ConfigureAwait(true);
         BindCatalogCombos();
 
-        await RefreshTicketsGridAsync().ConfigureAwait(true);
+        await RefreshTicketsGridCoreAsync(refreshSnapshot: false, opCts.Token).ConfigureAwait(true);
         StartNewBlankTicket();
     }
 
-    private async Task RefreshTicketsGridAsync()
+    private Task RefreshTicketsGridAsync()
     {
+        return RefreshTicketsGridCoreAsync(refreshSnapshot: true, CancellationToken.None);
+    }
+
+    private async Task RefreshTicketsGridCoreAsync(bool refreshSnapshot, CancellationToken externalCt)
+    {
+        using CancellationTokenSource opCts = externalCt.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(_formCts.Token, externalCt)
+            : CreateOperationCts();
+
         TicketFilterCriteria criteria = new()
         {
             SearchText = _txtFilterSearch.Text.Trim(),
@@ -840,9 +868,13 @@ public sealed class MainForm : Form
             MaxRows = _cmbFilterLimit.SelectedItem is int lim ? lim : 150
         };
 
-        _lastFolioSnapshot = await _repo.GetFolioSnapshotAsync(_activeEndpoint).ConfigureAwait(true);
-        DailyTicketKpiSummary daily = await _repo.GetDailyKpiSummaryAsync(_activeEndpoint, DateOnly.FromDateTime(DateTime.Today)).ConfigureAwait(true);
-        IReadOnlyList<TicketPesajeRecord> list = await _repo.SearchTicketsAsync(_activeEndpoint, criteria).ConfigureAwait(true);
+        if (refreshSnapshot)
+        {
+            _lastFolioSnapshot = await _repo.GetFolioSnapshotAsync(_activeEndpoint, opCts.Token).ConfigureAwait(true);
+        }
+
+        DailyTicketKpiSummary daily = await _repo.GetDailyKpiSummaryAsync(_activeEndpoint, DateOnly.FromDateTime(DateTime.Today), opCts.Token).ConfigureAwait(true);
+        IReadOnlyList<TicketPesajeRecord> list = await _repo.SearchTicketsAsync(_activeEndpoint, criteria, opCts.Token).ConfigureAwait(true);
         _currentRows = [.. list];
 
         _dgvTickets.DataSource = null;
@@ -1099,7 +1131,7 @@ public sealed class MainForm : Form
             DescripcionDestino = desDesc,
             GuiaDespacho = _txtGuia.Text.Trim(),
             CantidadFardos = (int)_numFardos.Value,
-            NetoInformadoKg = (int)_numFardos.Value,
+            NetoInformadoKg = 0,
             PesoBrutoKg = (int)_numBruto.Value,
             PesoTaraKg = (int)_numTara.Value,
             PesoNetoKg = (int)_numNeto.Value,
@@ -1231,12 +1263,13 @@ public sealed class MainForm : Form
             return;
         }
 
-        TicketOperationResult opRes = await _repo.SaveTicketAsync(_activeEndpoint, draft).ConfigureAwait(true);
+        using CancellationTokenSource opCts = CreateOperationCts();
+        TicketOperationResult opRes = await _repo.SaveTicketAsync(_activeEndpoint, draft, opCts.Token).ConfigureAwait(true);
         _lblStatusBottom.Text = opRes.SummaryMessage;
 
-        _catalogs = await _repo.LoadCatalogBundleAsync(_activeEndpoint).ConfigureAwait(true);
+        _catalogs = await _repo.LoadCatalogBundleAsync(_activeEndpoint, opCts.Token).ConfigureAwait(true);
         BindCatalogCombos();
-        await RefreshTicketsGridAsync().ConfigureAwait(true);
+        await RefreshTicketsGridCoreAsync(refreshSnapshot: true, opCts.Token).ConfigureAwait(true);
 
         SelectRowByFolio(opRes.FolioAfectado);
         if (opRes.SavedTicket is not null)
@@ -1602,6 +1635,8 @@ public sealed class MainForm : Form
     {
         if (disposing)
         {
+            try { _formCts.Cancel(); } catch { /* Best effort */ }
+            _formCts.Dispose();
             _tip.Dispose();
             _gridMenu.Dispose();
         }

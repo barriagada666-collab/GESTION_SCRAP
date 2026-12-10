@@ -441,6 +441,68 @@ public static class AppTheme
         string diskPath = Path.Combine(AppContext.BaseDirectory, "app_icon.ico");
         return File.Exists(diskPath) ? new Icon(diskPath) : null;
     }
+
+    /// <summary>Configura un SplitContainer una vez que el formulario es visible para evitar fallos GDI+ durante Load.</summary>
+    public static void AttachSafeSplitter(Form owner, SplitContainer split, int panel1Min, int panel2Min, double ratio, int? fixedDistance = null)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(split);
+
+        bool initialized = false;
+        void Apply(bool forceTarget)
+        {
+            if (owner.IsDisposed || split.IsDisposed || !split.IsHandleCreated || !owner.Visible)
+            {
+                return;
+            }
+
+            int p1 = Math.Max(0, panel1Min);
+            int p2 = Math.Max(0, panel2Min);
+            int maxBound = split.Width - p2 - split.SplitterWidth;
+            if (maxBound < p1)
+            {
+                return;
+            }
+
+            if (split.Panel1MinSize != p1)
+            {
+                split.Panel1MinSize = p1;
+            }
+
+            if (split.Panel2MinSize != p2)
+            {
+                split.Panel2MinSize = p2;
+            }
+
+            if (forceTarget || split.SplitterDistance < p1 || split.SplitterDistance > maxBound)
+            {
+                int rawTarget = fixedDistance ?? (int)(split.Width * ratio);
+                int clamped = Math.Clamp(rawTarget, p1, maxBound);
+                if (split.SplitterDistance != clamped)
+                {
+                    split.SplitterDistance = clamped;
+                }
+            }
+        }
+
+        owner.Shown += (_, _) =>
+        {
+            if (initialized)
+            {
+                return;
+            }
+
+            initialized = true;
+            Apply(forceTarget: true);
+        };
+        owner.SizeChanged += (_, _) =>
+        {
+            if (initialized)
+            {
+                Apply(forceTarget: false);
+            }
+        };
+    }
 }
 
 /// <summary>Panel DataGridView con doble búfer habilitado para eliminar parpadeos al filtrar.</summary>

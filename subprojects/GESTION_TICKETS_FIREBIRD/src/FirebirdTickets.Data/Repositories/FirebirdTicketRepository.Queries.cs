@@ -94,10 +94,10 @@ public sealed partial class FirebirdTicketRepository
         }
         else
         {
-            await using (FbCommand cmd = new("SELECT COALESCE(TPESAJE, 1), COALESCE(ANULADO, '0'), COUNT(*) FROM DBPESAJES WHERE FECHAING >= @d1 AND FECHAING < @d2 GROUP BY 1, 2", conn, tx))
+            await using (FbCommand cmd = CreateCommand(conn, tx, "SELECT COALESCE(TPESAJE, 1), COALESCE(ANULADO, '0'), COUNT(*) FROM DBPESAJES WHERE FECHAING >= @d1 AND FECHAING < @d2 GROUP BY 1, 2"))
             {
-                cmd.Parameters.AddWithValue("@d1", d1);
-                cmd.Parameters.AddWithValue("@d2", d2);
+                AddTimestampParam(cmd, "@d1", d1);
+                AddTimestampParam(cmd, "@d2", d2);
                 await using FbDataReader rd = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
                 while (await rd.ReadAsync(ct).ConfigureAwait(false))
                 {
@@ -117,10 +117,10 @@ public sealed partial class FirebirdTicketRepository
                 }
             }
 
-            await using (FbCommand cmdT = new("SELECT COALESCE(TPESAJE, 1), COUNT(*) FROM DBTRANSITO WHERE FECHAING >= @d1 AND FECHAING < @d2 GROUP BY 1", conn, tx))
+            await using (FbCommand cmdT = CreateCommand(conn, tx, "SELECT COALESCE(TPESAJE, 1), COUNT(*) FROM DBTRANSITO WHERE FECHAING >= @d1 AND FECHAING < @d2 GROUP BY 1"))
             {
-                cmdT.Parameters.AddWithValue("@d1", d1);
-                cmdT.Parameters.AddWithValue("@d2", d2);
+                AddTimestampParam(cmdT, "@d1", d1);
+                AddTimestampParam(cmdT, "@d2", d2);
                 await using FbDataReader rdT = await cmdT.ExecuteReaderAsync(ct).ConfigureAwait(false);
                 while (await rdT.ReadAsync(ct).ConfigureAwait(false))
                 {
@@ -598,25 +598,25 @@ public sealed partial class FirebirdTicketRepository
                        COALESCE(TRIM(t.DESTINO), ''), COALESCE(TRIM(d.DESCRIP), ''),
                        COALESCE(TRIM(t.GDESPACHO), ''), COALESCE(t.NETOINF, 0),
                        COALESCE(t.BRUTO, 0), COALESCE(t.TARA, 0), 0,
-                       t.FECHAING, t.HORAING, t.FECHAING, t.HORAING, NULL, '',
+                       t.FECHAING, t.HORAING, t.FECHAING, t.HORAING, CAST(NULL AS TIMESTAMP), '',
                        COALESCE(t.USUAING, 0), COALESCE(TRIM(ui.NOMBRE), ''),
                        COALESCE(t.USUAING, 0), COALESCE(TRIM(ui.NOMBRE), ''),
                        0, 0,
                        COALESCE(TRIM(t.OBSERVA1), ''), '', '0'
                 FROM DBTRANSITO t
                 LEFT JOIN DBTPESAJE tp ON tp.TPESAJE = t.TPESAJE
-                LEFT JOIN DBCLIENTES cl ON TRIM(cl.RUT) = TRIM(t.CLIENTE)
-                LEFT JOIN DBPRODUCTOS pr ON TRIM(pr.PRODUCTO) = TRIM(t.PRODUCTO)
-                LEFT JOIN DBTRANSP tr ON TRIM(tr.TRANSP) = TRIM(t.TRANSP)
-                LEFT JOIN DBCHOFERES ch ON TRIM(ch.CHOFER) = TRIM(t.CHOFER)
-                LEFT JOIN DBORIGEN o ON TRIM(o.ORIGEN) = TRIM(t.ORIGEN)
-                LEFT JOIN DBDESTINOS d ON TRIM(d.DESTINO) = TRIM(t.DESTINO)
+                LEFT JOIN DBCLIENTES cl ON cl.RUT = t.CLIENTE
+                LEFT JOIN DBPRODUCTOS pr ON pr.PRODUCTO = t.PRODUCTO
+                LEFT JOIN DBTRANSP tr ON tr.TRANSP = t.TRANSP
+                LEFT JOIN DBCHOFERES ch ON ch.CHOFER = t.CHOFER
+                LEFT JOIN DBORIGEN o ON o.ORIGEN = t.ORIGEN
+                LEFT JOIN DBDESTINOS d ON d.DESTINO = t.DESTINO
                 LEFT JOIN DBUSUARIOS ui ON ui.USUARIO = t.USUAING
                 {trWhere}
                 ORDER BY t.FLPESAJE DESC
                 """;
 
-            await using FbCommand cmdT = new(sqlTr, conn, tx);
+            await using FbCommand cmdT = CreateCommand(conn, tx, sqlTr);
             AddFilterParams(cmdT, exactFolio, likePattern, filter);
             await using FbDataReader rt = await cmdT.ExecuteReaderAsync(ct).ConfigureAwait(false);
             while (await rt.ReadAsync(ct).ConfigureAwait(false))
@@ -671,19 +671,19 @@ public sealed partial class FirebirdTicketRepository
                        COALESCE(TRIM(p.OBSERVA1), ''), COALESCE(TRIM(p.OBSERVA2), ''), COALESCE(TRIM(p.ANULADO), '0')
                 FROM DBPESAJES p
                 LEFT JOIN DBTPESAJE tp ON tp.TPESAJE = p.TPESAJE
-                LEFT JOIN DBCLIENTES cl ON TRIM(cl.RUT) = TRIM(p.CLIENTE)
-                LEFT JOIN DBPRODUCTOS pr ON TRIM(pr.PRODUCTO) = TRIM(p.PRODUCTO)
-                LEFT JOIN DBTRANSP tr ON TRIM(tr.TRANSP) = TRIM(p.TRANSP)
-                LEFT JOIN DBCHOFERES ch ON TRIM(ch.CHOFER) = TRIM(p.CHOFER)
-                LEFT JOIN DBORIGEN o ON TRIM(o.ORIGEN) = TRIM(p.ORIGEN)
-                LEFT JOIN DBDESTINOS d ON TRIM(d.DESTINO) = TRIM(p.DESTINO)
+                LEFT JOIN DBCLIENTES cl ON cl.RUT = p.CLIENTE
+                LEFT JOIN DBPRODUCTOS pr ON pr.PRODUCTO = p.PRODUCTO
+                LEFT JOIN DBTRANSP tr ON tr.TRANSP = p.TRANSP
+                LEFT JOIN DBCHOFERES ch ON ch.CHOFER = p.CHOFER
+                LEFT JOIN DBORIGEN o ON o.ORIGEN = p.ORIGEN
+                LEFT JOIN DBDESTINOS d ON d.DESTINO = p.DESTINO
                 LEFT JOIN DBUSUARIOS ui ON ui.USUARIO = p.USUAING
                 LEFT JOIN DBUSUARIOS us ON us.USUARIO = p.USUASAL
                 {pWhere}
                 ORDER BY p.FLPESAJE DESC
                 """;
 
-            await using FbCommand cmdP = new(sqlP, conn, tx);
+            await using FbCommand cmdP = CreateCommand(conn, tx, sqlP);
             AddFilterParams(cmdP, exactFolio, likePattern, filter);
             await using FbDataReader rp = await cmdP.ExecuteReaderAsync(ct).ConfigureAwait(false);
             while (await rp.ReadAsync(ct).ConfigureAwait(false))
@@ -722,19 +722,19 @@ public sealed partial class FirebirdTicketRepository
                    COALESCE(TRIM(p.OBSERVA1), ''), COALESCE(TRIM(p.OBSERVA2), ''), COALESCE(TRIM(p.ANULADO), '0')
             FROM DBPESAJES p
             LEFT JOIN DBTPESAJE tp ON tp.TPESAJE = p.TPESAJE
-            LEFT JOIN DBCLIENTES cl ON TRIM(cl.RUT) = TRIM(p.CLIENTE)
-            LEFT JOIN DBPRODUCTOS pr ON TRIM(pr.PRODUCTO) = TRIM(p.PRODUCTO)
-            LEFT JOIN DBTRANSP tr ON TRIM(tr.TRANSP) = TRIM(p.TRANSP)
-            LEFT JOIN DBCHOFERES ch ON TRIM(ch.CHOFER) = TRIM(p.CHOFER)
-            LEFT JOIN DBORIGEN o ON TRIM(o.ORIGEN) = TRIM(p.ORIGEN)
-            LEFT JOIN DBDESTINOS d ON TRIM(d.DESTINO) = TRIM(p.DESTINO)
+            LEFT JOIN DBCLIENTES cl ON cl.RUT = p.CLIENTE
+            LEFT JOIN DBPRODUCTOS pr ON pr.PRODUCTO = p.PRODUCTO
+            LEFT JOIN DBTRANSP tr ON tr.TRANSP = p.TRANSP
+            LEFT JOIN DBCHOFERES ch ON ch.CHOFER = p.CHOFER
+            LEFT JOIN DBORIGEN o ON o.ORIGEN = p.ORIGEN
+            LEFT JOIN DBDESTINOS d ON d.DESTINO = p.DESTINO
             LEFT JOIN DBUSUARIOS ui ON ui.USUARIO = p.USUAING
             LEFT JOIN DBUSUARIOS us ON us.USUARIO = p.USUASAL
             WHERE p.FLPESAJE = @fl
             """;
 
-        await using FbCommand cmd = new(sql, conn, tx);
-        cmd.Parameters.AddWithValue("@fl", checked((int)folio));
+        await using FbCommand cmd = CreateCommand(conn, tx, sql);
+        AddIntParam(cmd, "@fl", checked((int)folio));
         await using FbDataReader rd = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
         return await rd.ReadAsync(ct).ConfigureAwait(false)
             ? ReadWmdbspcRow(rd, plant, bascula, TicketStorageLocation.DbPesajes)
@@ -761,25 +761,25 @@ public sealed partial class FirebirdTicketRepository
                    COALESCE(TRIM(t.DESTINO), ''), COALESCE(TRIM(d.DESCRIP), ''),
                    COALESCE(TRIM(t.GDESPACHO), ''), COALESCE(t.NETOINF, 0),
                    COALESCE(t.BRUTO, 0), COALESCE(t.TARA, 0), 0,
-                   t.FECHAING, t.HORAING, t.FECHAING, t.HORAING, NULL, '',
+                   t.FECHAING, t.HORAING, t.FECHAING, t.HORAING, CAST(NULL AS TIMESTAMP), '',
                    COALESCE(t.USUAING, 0), COALESCE(TRIM(ui.NOMBRE), ''),
                    COALESCE(t.USUAING, 0), COALESCE(TRIM(ui.NOMBRE), ''),
                    0, 0,
                    COALESCE(TRIM(t.OBSERVA1), ''), '', '0'
             FROM DBTRANSITO t
             LEFT JOIN DBTPESAJE tp ON tp.TPESAJE = t.TPESAJE
-            LEFT JOIN DBCLIENTES cl ON TRIM(cl.RUT) = TRIM(t.CLIENTE)
-            LEFT JOIN DBPRODUCTOS pr ON TRIM(pr.PRODUCTO) = TRIM(t.PRODUCTO)
-            LEFT JOIN DBTRANSP tr ON TRIM(tr.TRANSP) = TRIM(t.TRANSP)
-            LEFT JOIN DBCHOFERES ch ON TRIM(ch.CHOFER) = TRIM(t.CHOFER)
-            LEFT JOIN DBORIGEN o ON TRIM(o.ORIGEN) = TRIM(t.ORIGEN)
-            LEFT JOIN DBDESTINOS d ON TRIM(d.DESTINO) = TRIM(t.DESTINO)
+            LEFT JOIN DBCLIENTES cl ON cl.RUT = t.CLIENTE
+            LEFT JOIN DBPRODUCTOS pr ON pr.PRODUCTO = t.PRODUCTO
+            LEFT JOIN DBTRANSP tr ON tr.TRANSP = t.TRANSP
+            LEFT JOIN DBCHOFERES ch ON ch.CHOFER = t.CHOFER
+            LEFT JOIN DBORIGEN o ON o.ORIGEN = t.ORIGEN
+            LEFT JOIN DBDESTINOS d ON d.DESTINO = t.DESTINO
             LEFT JOIN DBUSUARIOS ui ON ui.USUARIO = t.USUAING
             WHERE t.FLPESAJE = @fl
             """;
 
-        await using FbCommand cmd = new(sql, conn, tx);
-        cmd.Parameters.AddWithValue("@fl", checked((int)folio));
+        await using FbCommand cmd = CreateCommand(conn, tx, sql);
+        AddIntParam(cmd, "@fl", checked((int)folio));
         await using FbDataReader rd = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
         return await rd.ReadAsync(ct).ConfigureAwait(false)
             ? ReadWmdbspcRow(rd, plant, bascula, TicketStorageLocation.DbTransito)
@@ -1025,17 +1025,17 @@ public sealed partial class FirebirdTicketRepository
     {
         if (exactFolio > 0)
         {
-            cmd.Parameters.AddWithValue("@exactFolio", checked((int)exactFolio));
+            AddIntParam(cmd, "@exactFolio", checked((int)exactFolio));
         }
         else if (!string.IsNullOrWhiteSpace(filter.SearchText))
         {
-            cmd.Parameters.AddWithValue("@like", likePattern);
+            AddVarCharParam(cmd, "@like", 120, likePattern);
         }
 
         if (filter.UseDateRange)
         {
-            cmd.Parameters.AddWithValue("@desde", filter.FechaDesde.ToDateTime(TimeOnly.MinValue));
-            cmd.Parameters.AddWithValue("@hastaExcl", filter.FechaHasta.AddDays(1).ToDateTime(TimeOnly.MinValue));
+            AddTimestampParam(cmd, "@desde", filter.FechaDesde.ToDateTime(TimeOnly.MinValue));
+            AddTimestampParam(cmd, "@hastaExcl", filter.FechaHasta.AddDays(1).ToDateTime(TimeOnly.MinValue));
         }
     }
 }

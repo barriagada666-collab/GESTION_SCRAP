@@ -156,16 +156,7 @@ public sealed class EndpointsConfigDialog : Form
         WireDirtyCommit();
         int initialIdx = Math.Max(0, _workingList.FindIndex(e => string.Equals(e.Id, _defaultEndpointId, StringComparison.OrdinalIgnoreCase)));
         RefreshList(initialIdx);
-        Load += (_, _) =>
-        {
-            PerformLayout();
-            if (split.Width > 540)
-            {
-                split.Panel1MinSize = 240;
-                split.Panel2MinSize = 380;
-                split.SplitterDistance = 265;
-            }
-        };
+        AppTheme.AttachSafeSplitter(this, split, 240, 380, 0.35, fixedDistance: 265);
     }
 
     public IReadOnlyList<FirebirdEndpointConfig> Endpoints => _workingList;

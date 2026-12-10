@@ -1,8 +1,10 @@
-<Project Sdk="WixToolset.Sdk/5.0.2">
+<Project Sdk="WixToolset.Sdk/7.0.1">
   <PropertyGroup>
     <OutputType>Package</OutputType>
     <InstallerPlatform>x64</InstallerPlatform>
-    <AppVersion Condition="'$(AppVersion)' == ''">1.2.0</AppVersion>
+    <AcceptEula>wix7</AcceptEula>
+    <DefaultCompressionLevel>high</DefaultCompressionLevel>
+    <AppVersion Condition="'$(AppVersion)' == ''">1.5.0</AppVersion>
     <OutputName>FirebirdTicketsDirecto_Setup_v$(AppVersion)_x64_SelfContained</OutputName>
     <Cultures>es-es</Cultures>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
@@ -10,6 +12,6 @@
     <DefineConstants>AppVersion=$(AppVersion);SourcePublishDir=$(SourcePublishDir)</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="WixToolset.UI.wixext" Version="5.0.2" />
+    <PackageReference Include="WixToolset.UI.wixext" Version="7.0.1" />
   </ItemGroup>
 </Project>

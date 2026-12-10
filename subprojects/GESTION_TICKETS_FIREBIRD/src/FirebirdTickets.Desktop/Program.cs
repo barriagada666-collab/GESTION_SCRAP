@@ -1,3 +1,4 @@
+using System.Text;
 using FirebirdTickets.Data.Configuration;
 using FirebirdTickets.Data.Repositories;
 
@@ -8,6 +9,7 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         ApplicationConfiguration.Initialize();
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
 

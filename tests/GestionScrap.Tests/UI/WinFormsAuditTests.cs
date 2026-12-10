@@ -260,7 +260,7 @@ public sealed class WinFormsAuditTests
         Assert.True(emblem.Width >= 48);
         Assert.True(wordmark.Width >= 100);
         Assert.NotNull(icon);
-        Assert.StartsWith("6.8.0", GestionScrap.Domain.AppMetadata.Version, StringComparison.Ordinal);
+        Assert.StartsWith("6.9.0", GestionScrap.Domain.AppMetadata.Version, StringComparison.Ordinal);
     }
 
     [Fact]

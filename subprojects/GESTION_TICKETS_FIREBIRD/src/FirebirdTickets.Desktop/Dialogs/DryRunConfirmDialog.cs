@@ -155,16 +155,7 @@ public sealed class DryRunConfirmDialog : Form
         Controls.Add(footer);
 
         _canvas.SetTicket(_ticketModel);
-        Load += (_, _) =>
-        {
-            PerformLayout();
-            if (split.Width > 740)
-            {
-                split.Panel1MinSize = 360;
-                split.Panel2MinSize = 360;
-                split.SplitterDistance = (int)(split.Width * 0.52);
-            }
-        };
+        AppTheme.AttachSafeSplitter(this, split, 360, 360, 0.52);
 
         Shown += (_, _) =>
         {

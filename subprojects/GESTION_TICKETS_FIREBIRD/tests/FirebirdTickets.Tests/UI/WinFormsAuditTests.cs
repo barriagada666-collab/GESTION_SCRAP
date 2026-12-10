@@ -191,7 +191,61 @@ public sealed class WinFormsAuditTests
         Assert.Contains("FirebirdTickets.Desktop.Assets.app_icon.ico", names);
         Assert.Contains("FirebirdTickets.Desktop.Assets.app_logo.png", names);
         Assert.Contains("FirebirdTickets.Desktop.Assets.cambiaso_wordmark.png", names);
-        Assert.Equal("1.4.0.0", asm.GetName().Version?.ToString());
+        Assert.Equal("1.5.0.0", asm.GetName().Version?.ToString());
+    }
+
+    [Fact]
+    public void MainForm_ShownAndReadDraftFromEditor_NoGdiPlusErrorAndKeepsNetoInformadoZero()
+    {
+        RunInSta(() =>
+        {
+            ApplicationConfiguration.Initialize();
+            FakeFirebirdRepository fakeRepo = new();
+            string cfgPath = Path.Combine(Path.GetTempPath(), $"ftd_ui3_{Guid.NewGuid():N}", "endpoints.json");
+            EndpointConfigStore store = new(cfgPath);
+            store.Save(EndpointConfigStore.CreateDefaultEndpoints());
+
+            try
+            {
+                using MainForm mainForm = new(fakeRepo, store);
+                mainForm.StartPosition = FormStartPosition.Manual;
+                mainForm.Location = new Point(40, 40);
+                mainForm.Opacity = 0;
+                mainForm.ShowInTaskbar = false;
+
+                TicketDraftInput? capturedDraft = null;
+                using System.Windows.Forms.Timer timer = new() { Interval = 250 };
+                timer.Tick += (_, _) =>
+                {
+                    timer.Stop();
+                    NumericUpDown? numFardos = typeof(MainForm)
+                        .GetField("_numFardos", BindingFlags.Instance | BindingFlags.NonPublic)
+                        ?.GetValue(mainForm) as NumericUpDown;
+                    Assert.NotNull(numFardos);
+                    numFardos!.Value = 55;
+
+                    MethodInfo? readDraft = typeof(MainForm).GetMethod("ReadDraftFromEditor", BindingFlags.Instance | BindingFlags.NonPublic);
+                    Assert.NotNull(readDraft);
+                    capturedDraft = readDraft!.Invoke(mainForm, null) as TicketDraftInput;
+                    mainForm.Close();
+                };
+
+                mainForm.Shown += (_, _) => timer.Start();
+                Application.Run(mainForm);
+
+                Assert.NotNull(capturedDraft);
+                Assert.Equal(55, capturedDraft!.CantidadFardos);
+                Assert.Equal(0, capturedDraft.NetoInformadoKg);
+            }
+            finally
+            {
+                string? dir = Path.GetDirectoryName(cfgPath);
+                if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
+                {
+                    Directory.Delete(dir, true);
+                }
+            }
+        }, timeoutSeconds: 8);
     }
 
     private static void RunInSta(Action action, int timeoutSeconds = 20, Func<string>? stepProvider = null)

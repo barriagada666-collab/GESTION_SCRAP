@@ -21,7 +21,9 @@ Thumbs.db
 # Databases & sensitive local configs
 *.gdb
 *.fdb
+*.fbk
 *.db
+backups/
 *.sqlite
 endpoints.json
 *.log

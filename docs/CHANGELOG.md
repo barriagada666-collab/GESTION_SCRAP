@@ -1,5 +1,15 @@
 # Historial de Cambios (Changelog) · Gestión de Scrap
 
+## [6.9.0] — 2026-12-10 — Compatibilidad Total `WMGestion – WeightMaster` en `PLACILLA2`, Optimización Firebird, UI Anti-Bloqueo y WiX Toolset v7.0.1
+
+### Corrección de Causa Raíz `ERROR STRING` y Paridad `PLACILLA2` (`Gestión de Scrap` + `FirebirdTicketsDirecto v1.5.0`)
+- **Causa raíz resuelta (`ESTADOMOP = '0'`):** Reparado `FirebirdTicketRepository.Mutations.cs` y `FirebirdSyncService.DualSync.cs` para grabar `ESTADOMOP = '0'` en altas (evitando `conversion error from string ""` en la subconsulta `DBESTPESAJEMOP.ESTADO = PJ.ESTADOMOP` de `WMGestion.exe`) y preservar/sanear `ESTADOMOP` en modificaciones y anulaciones.
+- **Paridad campo por campo e integridad (`WMDBSPC.GDB`):** `TRASPASO`, `TARAREG` y `SAVEDTOSERVER` en `NULL`; `FECHAMOD`/`HORAMOD` en `NULL` y `USUAMOD = 0` en altas iniciales; preservación de `DBTRANSITO.USUAING` al completar tránsito; `NETO = 0` al anular (`PA_DEL_PESAJES`); `NETOINF = 0` sin contaminar con cantidad de fardos; conexión explícita `Dialect = 1` + `Charset = WIN1252` + `TruncateByWin1252Bytes` + parámetros SQL tipados.
+- **Optimización de consultas y anti-bloqueo:** Eliminado `TRIM(...)` sobre claves indexadas en joins (reduciendo latencia de `SearchTicketsAsync` de `66,00 ms` a `9,28 ms` con los 9 índices opcionales de `optimize_placilla2_indexes.sql`), reparada excepción GDI+ de `SplitterDistance` durante `Load` mediante `AppTheme.AttachSafeSplitter`, y añadido control anti-reentrancia + timeout (`25 s` UI / `15 s` comandos).
+- **Empaquetado WiX Toolset v7.0.1 Ultra Compacto (`Zero Dependencias · Zero Errores · Zero Advertencias`):** Actualizados proyectos `.wixproj` a `WixToolset.Sdk/7.0.1` + `WixToolset.UI.wixext/7.0.1` (`AcceptEula=wix7`, `DefaultCompressionLevel=high`, `.NET 10` sin ReadyToRun ni hooks innecesarios, ZIP `SmallestSize`), pasando **`46/46`** pruebas en `Gestión de Scrap v6.9.0` y **`12/12`** en `FirebirdTicketsDirecto v1.5.0`.
+
+---
+
 ## [6.8.0] — 2026-12-09 — Homogeneización Visual Corporativa Cambiaso, Cuadro de Pesos Ajustado al Contenido, Logos/Iconografía y CRUD Clientes
 
 ### Ticket Corporativo y Cuadro de Pesos Dinámico (`Gestión de Scrap` + `FirebirdTicketsDirecto v1.4.0`)
