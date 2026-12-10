@@ -6,7 +6,7 @@
            UpgradeCode="7B6E3A2F-4F1D-4D3C-9E51-8A4C2B7F9E10"
            Scope="perUserOrMachine"
            Language="3082">
-    <SummaryInformation Description="Instalador corporativo WiX Toolset Zero Dependencias (.NET 10 x64)"
+    <SummaryInformation Description="Instalador corporativo WiX Toolset v7.0.1 Zero Dependencias (.NET 11 x64)"
                         Manufacturer="Cambiaso Hnos. S.A.C." />
 
     <MajorUpgrade DowngradeErrorMessage="Ya existe una versión más reciente de [ProductName] instalada." />
@@ -53,7 +53,7 @@
         <Component Id="StartMenuShortcutComp" Guid="B2C3D4E5-6F70-489A-BCDE-223344556677">
           <Shortcut Id="StartMenuAppShortcut"
                     Name="Gestión de Scrap"
-                    Description="Sistema corporativo de gestión de scrap y pesajes (.NET 10)"
+                    Description="Sistema corporativo de gestión de scrap y pesajes (.NET 11)"
                     Target="[INSTALLFOLDER]GestionScrap.exe"
                     WorkingDirectory="INSTALLFOLDER"
                     Icon="AppIcon.ico" />
@@ -74,7 +74,7 @@
       <Component Id="DesktopShortcutComp" Guid="C3D4E5F6-7081-49AB-CDEF-334455667788">
         <Shortcut Id="DesktopAppShortcut"
                   Name="Gestión de Scrap"
-                  Description="Sistema corporativo de gestión de scrap y pesajes (.NET 10)"
+                  Description="Sistema corporativo de gestión de scrap y pesajes (.NET 11)"
                   Target="[INSTALLFOLDER]GestionScrap.exe"
                   WorkingDirectory="INSTALLFOLDER"
                   Icon="AppIcon.ico" />

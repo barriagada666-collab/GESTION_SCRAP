@@ -1,13 +1,13 @@
-# Guía de Despliegue e Instalación · Gestión de Scrap v6.9.0
+# Guía de Despliegue e Instalación · Gestión de Scrap v7.0.0
 
 ## 1. Modalidades de Distribución (WiX Toolset v7.0.1 MSI + Portable Single-File)
 
 Se generan dos paquetes x64 autocontenidos ultracompactos (sin dependencias externas de runtime) verificados mediante `checksums_sha256.txt`:
 
-1. **Instalador MSI Corporativo (`GestionScrap_Setup_v6.9.0_x64_SelfContained.msi`):**
-   - Paquete nativo de Windows Installer generado con **WiX Toolset v7.0.1** (`AcceptEula=wix7`) y gabinete sólido **`LZX High`** (`39,77 MiB`, `41.697.280` bytes), con runtime `.NET 10 Desktop x64` optimizado y `e_sqlite3.dll` embebidos en un único ejecutable. **Cero requisitos previos (incluye generación y vista previa PDF nativa + sincronización Firebird TCP/IP predeterminada en `placilla2` totalmente compatible con `WMGestion – WeightMaster`).**
-2. **Paquete Portable (`GestionScrap_Portable_v6.9.0_win-x64.zip`):**
-   - Contiene un único ejecutable autocontenido `GestionScrap.exe` (`46,80 MiB` ZIP / `49.071.653` bytes, compresión `SmallestSize`) listo para descomprimir y ejecutar sin instalador.
+1. **Instalador MSI Corporativo (`GestionScrap_Setup_v7.0.0_x64_SelfContained.msi`):**
+   - Paquete nativo de Windows Installer generado con **WiX Toolset v7.0.1** (`AcceptEula=wix7`) y gabinete sólido **`LZX High`** (`42,08 MiB`, `44.126.208` bytes), con runtime `.NET 11 Desktop x64` optimizado y `e_sqlite3.dll` embebidos en un único ejecutable. **Cero requisitos previos (incluye generación y vista previa PDF nativa + sincronización Firebird TCP/IP predeterminada en `placilla2` totalmente compatible con `WMGestion – WeightMaster`).**
+2. **Paquete Portable (`GestionScrap_Portable_v7.0.0_win-x64.zip`):**
+   - Contiene un único ejecutable autocontenido `GestionScrap.exe` (`49,47 MiB` ZIP / `51.869.130` bytes, compresión `SmallestSize`) listo para descomprimir y ejecutar sin instalador.
 
 ## 2. Rutas de Instalación y Migración Automática a Esquema `v7`
 
@@ -17,17 +17,17 @@ Se generan dos paquetes x64 autocontenidos ultracompactos (sin dependencias exte
 - **Configuración cifrada (DPAPI):** `%LocalAppData%\GestionScrap\settings.json`
 - **Bitácora diagnóstica diaria (sanitizada):** `%LocalAppData%\GestionScrap\logs\gestionscrap_YYYY-MM-DD.log`
 
-> **Actualización sin pérdida desde `v4.x` / `v5.x` / `v6.0` .. `v6.8`:** Al ejecutar **v6.9.0** sobre una base existente, conserva el 100 % de pesajes, clientes, productos, árbol de materiales, operaciones ERP, libro mayor de inventario, flota, usuarios y auditoría.
+> **Actualización sin pérdida desde `v4.x` / `v5.x` / `v6.x`:** Al ejecutar **v7.0.0** sobre una base existente, conserva el 100 % de pesajes, clientes, productos, árbol de materiales, operaciones ERP, libro mayor de inventario, flota, usuarios y auditoría.
 
 ## 3. Despliegue Silencioso (Desatendido MSI)
 
 ```cmd
 :: Instalación silenciosa para usuario actual (sin privilegios de administrador)
-msiexec /i GestionScrap_Setup_v6.9.0_x64_SelfContained.msi /qn /norestart
+msiexec /i GestionScrap_Setup_v7.0.0_x64_SelfContained.msi /qn /norestart
 
 :: Instalación silenciosa para toda la máquina (GPO / SCCM)
-msiexec /i GestionScrap_Setup_v6.9.0_x64_SelfContained.msi ALLUSERS=1 /qn /norestart
+msiexec /i GestionScrap_Setup_v7.0.0_x64_SelfContained.msi ALLUSERS=1 /qn /norestart
 
 :: Desinstalación silenciosa (conserva %LocalAppData%\GestionScrap\gestion_scrap.db)
-msiexec /x GestionScrap_Setup_v6.9.0_x64_SelfContained.msi /qn /norestart
+msiexec /x GestionScrap_Setup_v7.0.0_x64_SelfContained.msi /qn /norestart
 ```

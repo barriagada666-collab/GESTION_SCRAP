@@ -134,7 +134,7 @@ public sealed class SplashForm : Form
 
         Label lblVersion = new()
         {
-            Text = $"Versión {AppMetadata.Version} · .NET 10 LTS",
+            Text = $"Versión {AppMetadata.Version} · .NET 11",
             Font = AppTheme.FontSmallBold,
             ForeColor = AppTheme.AccentCyan,
             TextAlign = ContentAlignment.MiddleRight,

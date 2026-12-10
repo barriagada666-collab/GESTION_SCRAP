@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net11.0-windows</TargetFramework>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -23,9 +23,6 @@
     <EmbeddedResource Include="..\..\installer\assets\app_logo.png" LogicalName="FirebirdTickets.Desktop.Assets.app_logo.png" />
     <EmbeddedResource Include="..\..\installer\assets\cambiaso_emblem.png" LogicalName="FirebirdTickets.Desktop.Assets.cambiaso_emblem.png" />
     <EmbeddedResource Include="..\..\installer\assets\cambiaso_wordmark.png" LogicalName="FirebirdTickets.Desktop.Assets.cambiaso_wordmark.png" />
-    <Content Include="..\..\installer\assets\app_icon.ico" Link="app_icon.ico">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
   </ItemGroup>
 
 </Project>

@@ -4,6 +4,14 @@
 )
 
 $ErrorActionPreference = "Stop"
+$userDotnet = Join-Path $env:LOCALAPPDATA "Microsoft\dotnet"
+if (Test-Path (Join-Path $userDotnet "dotnet.exe")) {
+    $hasSdk11Global = (& dotnet --list-sdks 2>$null) -match "^11\."
+    if (-not $hasSdk11Global) {
+        $env:DOTNET_ROOT = $userDotnet
+        $env:PATH = "$userDotnet;$env:PATH"
+    }
+}
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
 
@@ -49,7 +57,6 @@ $commonPublishProps = @(
     "-p:PublishSingleFile=true",
     "-p:PublishReadyToRun=false",
     "-p:IncludeNativeLibrariesForSelfExtract=true",
-    "-p:IncludeAllContentForSelfExtract=true",
     "-p:SatelliteResourceLanguages=es",
     "-p:DebuggerSupport=false",
     "-p:EventSourceSupport=false",
@@ -81,7 +88,7 @@ $outDir = Join-Path $root "Instalador"
 if (Test-Path $outDir) { Remove-Item (Join-Path $outDir "*") -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
-# Empaquetar versión Portable ZIP (SmallestSize .NET 10)
+# Empaquetar versión Portable ZIP (SmallestSize .NET 11)
 $portableName = "GestionScrap_Portable_v${appVersion}_win-x64.zip"
 $portablePath = Join-Path $outDir $portableName
 Write-Host "=== 6. Generando paquete portable ultra compacto $portableName ==="

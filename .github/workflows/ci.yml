@@ -1,4 +1,4 @@
-name: CI — Build, Audit & Test (.NET 10)
+name: CI — Build, Audit & Test (.NET 11)
 
 on:
   push:
@@ -23,10 +23,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Setup .NET 10 SDK
+      - name: Setup .NET 11 SDK
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '11.0.x'
 
       - name: Static Audit (Zero Suppressions, Zero async void, Zero Secrets)
         shell: pwsh
@@ -98,7 +98,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          dotnet publish src/GestionScrap.Desktop/GestionScrap.Desktop.csproj -c Release -r win-x64 --self-contained true --no-restore -p:PublishSingleFile=true -p:PublishReadyToRun=false -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -p:SatelliteResourceLanguages=es -p:DebuggerSupport=false -p:EventSourceSupport=false -p:UseSystemResourceKeys=true -p:EnableUnsafeUTF7Encoding=false -p:EnableUnsafeBinaryFormatterSerialization=false -p:HttpActivityPropagationSupport=false -p:MetadataUpdaterSupport=false -p:MetricsSupport=false -p:StartupHookSupport=false -p:XmlResolverIsNetworkingEnabledByDefault=false -p:DebugType=none -p:DebugSymbols=false -o publish/win-x64
+          dotnet publish src/GestionScrap.Desktop/GestionScrap.Desktop.csproj -c Release -r win-x64 --self-contained true --no-restore -p:PublishSingleFile=true -p:PublishReadyToRun=false -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:SatelliteResourceLanguages=es -p:DebuggerSupport=false -p:EventSourceSupport=false -p:UseSystemResourceKeys=true -p:EnableUnsafeUTF7Encoding=false -p:EnableUnsafeBinaryFormatterSerialization=false -p:HttpActivityPropagationSupport=false -p:MetadataUpdaterSupport=false -p:MetricsSupport=false -p:StartupHookSupport=false -p:XmlResolverIsNetworkingEnabledByDefault=false -p:DebugType=none -p:DebugSymbols=false -o publish/win-x64
           if (-not (Test-Path "publish/win-x64/GestionScrap.exe")) { throw "No se generó GestionScrap.exe" }
 
       - name: Upload CI Diagnostic Logs

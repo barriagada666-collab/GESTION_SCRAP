@@ -1,10 +1,10 @@
-# Tickets de Pesaje Firebird (Directo) — v1.5.0
+# Tickets de Pesaje Firebird (Directo) — v2.0.0
 
-Aplicación de escritorio paralela e independiente (**Zero Dependencias · `.NET 10 win-x64`**) diseñada para operar **CRUD completo directo de Tickets y Clientes sobre bases de datos Firebird remotas** (`WMDBSPC.GDB` y `PWAREHOUSE.FDB`), sin intervenir ni modificar la aplicación principal `Gestión de Scrap` ni depender de SQLite local.
+Aplicación de escritorio paralela e independiente (**Zero Dependencias · `.NET 11 win-x64`**) diseñada para operar **CRUD completo directo de Tickets y Clientes sobre bases de datos Firebird remotas** (`WMDBSPC.GDB` y `PWAREHOUSE.FDB`), sin intervenir ni modificar la aplicación principal `Gestión de Scrap` ni depender de SQLite local.
 
 ---
 
-## Capacidades Principales (v1.5.0)
+## Capacidades Principales (v2.0.0)
 
 1. **Interfaz Corporativa Responsiva HiDPI, Bordes Institucionales e Iconografía Vectorial:**
    - Encabezado reorganizado en dos niveles sin recortes ni colapsos en resolución mínima (`1120x680`), barras auto-adaptables (`BuildAutoWrapToolbar`) en filtros, previsualizador PDF (`Alejar`, `Ajustar`, `Acercar`) y editor (`Entrada`/`Salida`/`Folio`).

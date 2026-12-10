@@ -6,7 +6,7 @@
            UpgradeCode="9D4A18E2-7C3B-45F1-9012-E4A6B8C21044"
            Scope="perUserOrMachine"
            Language="3082">
-    <SummaryInformation Description="Aplicación paralela directa a Firebird para CRUD, clonación por Folio modelo y PDF de Tickets (.NET 10 x64)"
+    <SummaryInformation Description="Aplicación paralela directa a Firebird para CRUD, clonación por Folio modelo y PDF de Tickets (.NET 11 x64)"
                         Manufacturer="Cambiaso Hnos. S.A.C." />
 
     <MajorUpgrade DowngradeErrorMessage="Ya existe una versión más reciente de [ProductName] instalada." />
@@ -51,7 +51,7 @@
         <Component Id="StartMenuShortcutComp" Guid="E2F3A4B5-6C7D-48E9-AF02-334455667788">
           <Shortcut Id="StartMenuAppShortcut"
                     Name="Tickets de Pesaje Firebird Directo"
-                    Description="CRUD directo y clonación de tickets por Folio modelo sobre Firebird remoto (.NET 10)"
+                    Description="CRUD directo y clonación de tickets por Folio modelo sobre Firebird remoto (.NET 11)"
                     Target="[INSTALLFOLDER]FirebirdTicketsDirecto.exe"
                     WorkingDirectory="INSTALLFOLDER"
                     Icon="AppIcon.ico" />
@@ -72,7 +72,7 @@
       <Component Id="DesktopShortcutComp" Guid="F3A4B5C6-7D8E-49FA-B013-445566778899">
         <Shortcut Id="DesktopAppShortcut"
                   Name="Tickets Firebird Directo"
-                  Description="CRUD directo y clonación de tickets por Folio modelo sobre Firebird remoto (.NET 10)"
+                  Description="CRUD directo y clonación de tickets por Folio modelo sobre Firebird remoto (.NET 11)"
                   Target="[INSTALLFOLDER]FirebirdTicketsDirecto.exe"
                   WorkingDirectory="INSTALLFOLDER"
                   Icon="AppIcon.ico" />

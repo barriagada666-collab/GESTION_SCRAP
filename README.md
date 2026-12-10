@@ -1,11 +1,11 @@
 <div align="center">
   <img src="installer/assets/app_logo.png" alt="Cambiaso Gestión de Scrap Logo" width="120" />
   <h1>Cambiaso · Gestión de Scrap y Pesajes Industrial</h1>
-  <p><strong>Suite corporativa autocontenida (.NET 10 WinForms x64 · Zero Dependencias) para gestión de scrap, pesajes industriales, control operacional y operación directa sobre bases de datos SQLite WAL y Firebird</strong></p>
+  <p><strong>Suite corporativa autocontenida (.NET 11 WinForms x64 · Zero Dependencias) para gestión de scrap, pesajes industriales, control operacional y operación directa sobre bases de datos SQLite WAL y Firebird</strong></p>
 
-  ![Version Principal](https://img.shields.io/badge/Principal-v6.9.0-0B3C5D?style=for-the-badge)
-  ![Subproyecto Firebird](https://img.shields.io/badge/Subproyecto%20Firebird-v1.5.0-064E3B?style=for-the-badge)
-  ![.NET 10](https://img.shields.io/badge/.NET-10.0%20WinForms%20x64-0E608A?style=for-the-badge&logo=dotnet)
+  ![Version Principal](https://img.shields.io/badge/Principal-v7.0.0-0B3C5D?style=for-the-badge)
+  ![Subproyecto Firebird](https://img.shields.io/badge/Subproyecto%20Firebird-v2.0.0-064E3B?style=for-the-badge)
+  ![.NET 11](https://img.shields.io/badge/.NET-11.0%20WinForms%20x64-0E608A?style=for-the-badge&logo=dotnet)
   ![Self-Contained](https://img.shields.io/badge/Instalador-WiX%20v7.0.1%20Zero%20Dependencias-C9A46E?style=for-the-badge)
   ![Tests](https://img.shields.io/badge/Tests-46%2F46%20%2B%2012%2F12%20Passing-059669?style=for-the-badge)
   ![Warnings](https://img.shields.io/badge/Build-0%20Errors%20%7C%200%20Warnings-10B981?style=for-the-badge)
@@ -16,18 +16,18 @@
 
 ## Descripción General
 
-Este repositorio consolida la suite de escritorio de **Cambiaso Hnos. S.A.C.** *(RUT `91.438.000-6`)* desarrollada en **.NET 10 (`C# 14` + Windows Forms `x64` `PerMonitorV2`)** y empaquetada sin dependencias externas (**WiX Toolset v7.0.1 MSI** con compresión máxima `LZX High` + paquete **Portable Single-File `SmallestSize`**):
+Este repositorio consolida la suite de escritorio de **Cambiaso Hnos. S.A.C.** *(RUT `91.438.000-6`)* desarrollada en **.NET 11 (`C# 15` + Windows Forms `x64` `PerMonitorV2`)** y empaquetada sin dependencias externas (**WiX Toolset v7.0.1 MSI** con compresión máxima `LZX High` + paquete **Portable Single-File `SmallestSize`**):
 
 | Componente | Ruta en Repositorio | Versión | Propósito |
 | :--- | :--- | :---: | :--- |
-| **Gestión de Scrap** *(Proyecto Principal)* | [src/](src/) · [GestionScrap.sln](GestionScrap.sln) | **`v6.9.0`** | Plataforma integral de analítica de recepción de scrap, centro de informes multi-selección, CRM (`RUT`, `DV`, `Giro`, `Teléfono`, `Fax`, `Casilla` + sync Firebird), órdenes ERP, inventario, pesajes duales SQLite + Firebird (`ESTADOMOP='0'`, CP1252, Dialect 1), KPIs diarios (`Recepción / Mov. Interno / Despacho`), importador, estética corporativa unificada y seguridad RBAC. |
-| **Tickets Firebird Directo** *(Subproyecto Paralelo)* | [subprojects/GESTION_TICKETS_FIREBIRD/](subprojects/GESTION_TICKETS_FIREBIRD/) | **`v1.5.0`** | Aplicación paralela autónoma de CRUD directo sobre bases Firebird remotas (`WMDBSPC.GDB` y `PWAREHOUSE.FDB`), clonación desde Folio modelo, **CRUD completo de Clientes (`DBCLIENTES` / `CLI_PROV`)**, compatibilidad `WMGestion – WeightMaster`, tablero KPI diario, verificación *Dry-Run (`ROLLBACK`)*, interfaz HiDPI y emisión PDF 1:1. |
+| **Gestión de Scrap** *(Proyecto Principal)* | [src/](src/) · [GestionScrap.sln](GestionScrap.sln) | **`v7.0.0`** | Plataforma integral de analítica de recepción de scrap, centro de informes multi-selección, CRM (`RUT`, `DV`, `Giro`, `Teléfono`, `Fax`, `Casilla` + sync Firebird), órdenes ERP, inventario, pesajes duales SQLite + Firebird (`ESTADOMOP='0'`, CP1252, Dialect 1), KPIs diarios (`Recepción / Mov. Interno / Despacho`), importador, estética corporativa unificada y seguridad RBAC. |
+| **Tickets Firebird Directo** *(Subproyecto Paralelo)* | [subprojects/GESTION_TICKETS_FIREBIRD/](subprojects/GESTION_TICKETS_FIREBIRD/) | **`v2.0.0`** | Aplicación paralela autónoma de CRUD directo sobre bases Firebird remotas (`WMDBSPC.GDB` y `PWAREHOUSE.FDB`), clonación desde Folio modelo, **CRUD completo de Clientes (`DBCLIENTES` / `CLI_PROV`)**, compatibilidad `WMGestion – WeightMaster`, tablero KPI diario, verificación *Dry-Run (`ROLLBACK`)*, interfaz HiDPI y emisión PDF 1:1. |
 
 ---
 
 ## Características Principales
 
-### 1. Proyecto Principal — Gestión de Scrap (`v6.9.0`)
+### 1. Proyecto Principal — Gestión de Scrap (`v7.0.0`)
 - **Analítica Ejecutiva, Informes y KPIs Operativos Diarios (`Ctrl+1` .. `Ctrl+5`):**
   - **Resumen y Avance de Recepción de Scrap:** Selector por planta, **5 tarjetas KPI ejecutivas** (`RowStyles` High-DPI corregidos) + **franja operativa del día (`N° Tickets Hoy · Recepción`, `N° Hoy · Mov. Interno`, `N° Hoy · Despacho`, `Total Activos Hoy`)**, gráficos comparativos y exportación Excel nativa con **ClosedXML** (sin requerir Microsoft Office).
   - **Centro de Informes Empresariales y Pareto ABC:** Segmentadores dinámicos combinables, rankings ABC, análisis temporal YoY/MoM, conteos diarios de movimientos y árbol jerárquico CRUD de grupos de material.
@@ -37,7 +37,7 @@ Este repositorio consolida la suite de escritorio de **Cambiaso Hnos. S.A.C.** *
   - **Importador de Datos:** Sincronización e importación desde **Firebird (`WMDBSPC.GDB` / `PWAREHOUSE.FDB`)** y **Access (`.mdb` / `.accdb`)** con comparación de diferencias vs SQLite, carga incremental o limpieza desde cero.
 - **Seguridad y Auditoría (`Ctrl+8`):** Perfiles RBAC configurables, cifrado de credenciales locales con Windows DPAPI (`%LocalAppData%\GestionScrap\settings.json`), bitácora de auditoría e integridad SQLite.
 
-### 2. Subproyecto Paralelo — Tickets Firebird Directo (`v1.5.0`)
+### 2. Subproyecto Paralelo — Tickets Firebird Directo (`v2.0.0`)
 - **Operación Remota Independiente (`subprojects/GESTION_TICKETS_FIREBIRD/`):** Conecta directamente por TCP/IP a servidores Firebird sin depender de SQLite ni intervenir la aplicación principal.
 - **Interfaz Corporativa Responsiva (`4x2` KPIs + Auto-Wrap HiDPI):** Encabezado en 2 niveles sin recortes en resolución mínima, barras autoajustables de filtros/acciones/previsualización (`Alejar`, `Ajustar`, `Acercar`), tarjetas corporativas con bordes institucionales (`#CBD5E1` / `#0E608A`) y **conteo diario vivo (`N° Tickets Hoy · Recepción`, `N° Hoy · Mov. Interno`, `N° Hoy · Despacho`)**.
 - **CRUD Completo de Clientes Directo en Firebird (`ClientesCrudDialog`):** Banner de modo activo (**Crear Nuevo** en esmeralda / **Editando** en azul), buscador responsivo sin recortes, tabla `Teléfono / Fax` adaptable, auditoría ordenada **`Ingr. por:` / `Modif. por:`** (`DBUSUARIOS`), cálculo automático **`Calc. DV`** y eliminación protegida contra `DBCLIENTES` / `CLI_PROV`.
@@ -55,7 +55,7 @@ Este repositorio consolida la suite de escritorio de **Cambiaso Hnos. S.A.C.** *
 
 ```text
 GESTION_SCRAP/
-├── GestionScrap.sln                        # Solución principal (.NET 10)
+├── GestionScrap.sln                        # Solución principal (.NET 11)
 ├── src/                                    # Capas Domain, Application, Infrastructure y Desktop
 ├── tests/                                  # Suite xUnit principal (Unit, Integration, UI STA, Stress)
 ├── installer/                              # AssetBuilder y empaquetador WiX Toolset v7.0.1
@@ -73,7 +73,7 @@ GESTION_SCRAP/
 | Componente | Uso Final (Instalador / Portable) | Compilación desde Código Fuente |
 | :--- | :--- | :--- |
 | **Sistema Operativo** | Windows 10 / Windows 11 (`x64`) | Windows 10 / Windows 11 (`x64`) |
-| **Runtime `.NET`** | **Incluido (Zero Dependencias)** | **.NET 10 SDK (`10.0.100+`)** |
+| **Runtime `.NET`** | **Incluido (Zero Dependencias)** | **.NET 11 SDK (`11.0.101+`)** |
 | **Microsoft Office** | No requerido | No requerido |
 | **Instalador** | — | **WiX Toolset v7 (`7.0.1` vía NuGet)** |
 | **Importación Access** *(opcional)* | Access Database Engine (`ACE.OLEDB`) solo al leer `.mdb`/`.accdb` | Access Database Engine |
@@ -83,14 +83,14 @@ GESTION_SCRAP/
 ## Compilación, Pruebas y Empaquetado
 
 ```powershell
-# --- Proyecto Principal (Gestión de Scrap v6.9.0) ---
+# --- Proyecto Principal (Gestión de Scrap v7.0.0) ---
 dotnet restore GestionScrap.sln
 dotnet build GestionScrap.sln -c Debug --no-restore --no-incremental --disable-build-servers
 dotnet build GestionScrap.sln -c Release --no-restore --no-incremental --disable-build-servers
 dotnet test GestionScrap.sln -c Release --no-build --disable-build-servers --verbosity normal
 pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\Build-Release.ps1
 
-# --- Subproyecto Paralelo (Tickets Firebird Directo v1.5.0) ---
+# --- Subproyecto Paralelo (Tickets Firebird Directo v2.0.0) ---
 Push-Location subprojects\GESTION_TICKETS_FIREBIRD
 dotnet restore FirebirdTicketsDirecto.sln
 dotnet build FirebirdTicketsDirecto.sln -c Debug --no-restore --no-incremental --disable-build-servers
@@ -108,23 +108,23 @@ Descargue los paquetes compilados desde **[GitHub Releases](https://github.com/b
 
 | Aplicación | Instalador WiX v7.0.1 MSI (`x64 Zero Dependencias`) | Paquete Portable (`win-x64`) |
 | :--- | :--- | :--- |
-| **Gestión de Scrap (`v6.9.0`)** | `GestionScrap_Setup_v6.9.0_x64_SelfContained.msi` (`39,77 MiB`) | `GestionScrap_Portable_v6.9.0_win-x64.zip` (`46,80 MiB`) |
-| **Tickets Firebird Directo (`v1.5.0`)** | `FirebirdTicketsDirecto_Setup_v1.5.0_x64_SelfContained.msi` (`36,11 MiB`) | `FirebirdTicketsDirecto_Portable_v1.5.0_win-x64.zip` (`42,50 MiB`) |
+| **Gestión de Scrap (`v7.0.0`)** | `GestionScrap_Setup_v7.0.0_x64_SelfContained.msi` (`42,08 MiB`) | `GestionScrap_Portable_v7.0.0_win-x64.zip` (`49,47 MiB`) |
+| **Tickets Firebird Directo (`v2.0.0`)** | `FirebirdTicketsDirecto_Setup_v2.0.0_x64_SelfContained.msi` (`38,38 MiB`) | `FirebirdTicketsDirecto_Portable_v2.0.0_win-x64.zip` (`45,20 MiB`) |
 
 ```cmd
 :: Instalación silenciosa para usuario actual (conserva datos y configuración locales)
-msiexec /i GestionScrap_Setup_v6.9.0_x64_SelfContained.msi /qn /norestart
+msiexec /i GestionScrap_Setup_v7.0.0_x64_SelfContained.msi /qn /norestart
 
 :: Desinstalación silenciosa
-msiexec /x GestionScrap_Setup_v6.9.0_x64_SelfContained.msi /qn /norestart
+msiexec /x GestionScrap_Setup_v7.0.0_x64_SelfContained.msi /qn /norestart
 ```
 
 ---
 
 ## Documentación Técnica y Versionado
 
-- **Versiones actuales:** Principal **`v6.9.0`** (`6.9.0.0`) · Subproyecto Firebird **`v1.5.0`** (`1.5.0.0`)
-- [Notas de Versión v6.9.0](docs/releases/README-v6.9.0.md) · [Historial de Cambios](docs/CHANGELOG.md)
+- **Versiones actuales:** Principal **`v7.0.0`** (`7.0.0.0`) · Subproyecto Firebird **`v2.0.0`** (`2.0.0.0`)
+- [Notas de Versión v7.0.0](docs/releases/README-v7.0.0.md) · [Historial de Cambios](docs/CHANGELOG.md)
 - [Arquitectura del Sistema](docs/ARQUITECTURA.md) · [Modelo de Datos y Diccionario](docs/MODELO_DATOS_Y_DICCIONARIO.md) · [Manual Funcional](docs/MANUAL_FUNCIONAL.md)
 - [Guía de Compilación](docs/COMPILACION.md) · [Guía de Despliegue](docs/DESPLIEGUE.md) · [Seguridad RBAC](docs/SEGURIDAD.md) · [Pruebas QA](docs/PRUEBAS_QA.md)
 

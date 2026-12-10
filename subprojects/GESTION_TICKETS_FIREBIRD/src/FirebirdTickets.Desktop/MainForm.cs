@@ -126,7 +126,7 @@ public sealed class MainForm : Form
         _workspace.Endpoints = _endpoints;
         _activeEndpoint = ResolveDefaultEndpoint(_workspace, _endpoints);
 
-        string ver = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.5.0";
+        string ver = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "2.0.0";
         Text = $"Tickets de Pesaje Firebird (Directo) · v{ver} — Conexión Remota CRUD";
         Icon = AppTheme.LoadAppIcon();
         Width = 1440;

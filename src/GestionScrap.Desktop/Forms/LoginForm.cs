@@ -60,7 +60,7 @@ public sealed class LoginForm : Form
 
         Label lblBrand = new()
         {
-            Text = "CAMBIASO HNOS. · DESDE 1875 · .NET 10",
+            Text = "CAMBIASO HNOS. · DESDE 1875 · .NET 11",
             Font = AppTheme.FontSmallBold,
             ForeColor = AppTheme.AccentGold,
             Location = new Point(101, 48),

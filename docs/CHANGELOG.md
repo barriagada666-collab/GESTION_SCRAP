@@ -1,5 +1,17 @@
 # Historial de Cambios (Changelog) · Gestión de Scrap
 
+## [7.0.0] — 2026-12-10 — Migración Integral a `.NET 11` (`C# 15`) y Empaquetado `WiX Toolset v7.0.1` (`Gestión de Scrap v7.0.0` + `FirebirdTicketsDirecto v2.0.0`)
+
+### Migración `.NET 11` (`net11.0` / `C# 15`) y Actualización de Paquetes
+- **Target Framework `.NET 11` (`11.0.101`, runtime `11.0.1`) + `LangVersion 15`:** Actualizados todos los ensamblados de [GestionScrap.sln](../GestionScrap.sln) (`Domain`, `Application`, `Infrastructure`, `Desktop`, `Tests`, `AssetBuilder`) y del subproyecto paralelo [FirebirdTicketsDirecto.sln](../subprojects/GESTION_TICKETS_FIREBIRD/FirebirdTicketsDirecto.sln) (`Core`, `Data`, `Desktop`, `Tests`, `AssetBuilder`) a `net11.0` / `net11.0-windows`, junto con paquetes oficiales `11.0.1` (`Microsoft.Data.Sqlite`, `System.Data.OleDb`, `Microsoft.Extensions.DependencyInjection`, `System.Security.Cryptography.ProtectedData`) y `0` vulnerabilidades conocidas.
+- **Publicación Single-File `.NET 11` limpia (`0` advertencias):** Eliminado `IncludeAllContentForSelfExtract` (que emitía `NETSDK1244` bajo `.NET 11`) y el duplicado `<Content app_icon.ico>` en ambos `.Desktop.csproj`, preservando carga en memoria de archivos embebidos, `PublishReadyToRun=false`, `StartupHookSupport=false`, `EnableUnsafeBinaryFormatterSerialization=false`, `XmlResolverIsNetworkingEnabledByDefault=false` y workflows CI/Release en `.github/workflows/`.
+- **Instaladores `WiX Toolset v7.0.1` (`LZX High`) y Portable ZIP (`SmallestSize`) · Zero Dependencias · Zero Advertencias:**
+  - `GestionScrap_Setup_v7.0.0_x64_SelfContained.msi`: `44.126.208` bytes (`42,08 MiB`) · SHA256 `7FE117DD27A40181E10C24F873E61468A51FFC009A22E9A04F26B35E6F6F5AAB`
+  - `GestionScrap_Portable_v7.0.0_win-x64.zip`: `51.869.130` bytes (`49,47 MiB`) · SHA256 `A6B04C30ADB5952EAF389B04CF1B2F3AF2EC04F6C0536BE8B9D0B274B60B0F7F`
+  - `FirebirdTicketsDirecto_Setup_v2.0.0_x64_SelfContained.msi` *(Subproyecto)*: `40.243.200` bytes (`38,38 MiB`) · SHA256 `427A0629B00A7361384EA4D91DBABCAC280B9C7A426B70E45C4059D48EF3FEF6`
+  - `FirebirdTicketsDirecto_Portable_v2.0.0_win-x64.zip` *(Subproyecto)*: `47.400.212` bytes (`45,20 MiB`) · SHA256 `B696284A4CF92DD58614D3C0183418652546DC41E9A7D6BB26AF49CDB1FBC8E2`
+- **Validación en vivo `.NET 11.0.1`:** **`46/46`** pruebas `xUnit` exitosas en `Gestión de Scrap v7.0.0` + **`12/12`** en `FirebirdTicketsDirecto v2.0.0`, `0` errores, `0` advertencias.
+
 ## [6.9.0] — 2026-12-10 — Compatibilidad Total `WMGestion – WeightMaster` en `PLACILLA2`, Optimización Firebird, UI Anti-Bloqueo y WiX Toolset v7.0.1
 
 ### Corrección de Causa Raíz `ERROR STRING` y Paridad `PLACILLA2` (`Gestión de Scrap` + `FirebirdTicketsDirecto v1.5.0`)

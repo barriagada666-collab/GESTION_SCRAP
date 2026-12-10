@@ -4,6 +4,14 @@
 )
 
 $ErrorActionPreference = "Stop"
+$userDotnet = Join-Path $env:LOCALAPPDATA "Microsoft\dotnet"
+if (Test-Path (Join-Path $userDotnet "dotnet.exe")) {
+    $hasSdk11Global = (& dotnet --list-sdks 2>$null) -match "^11\."
+    if (-not $hasSdk11Global) {
+        $env:DOTNET_ROOT = $userDotnet
+        $env:PATH = "$userDotnet;$env:PATH"
+    }
+}
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
 
@@ -49,7 +57,6 @@ $commonPublishProps = @(
     "-p:PublishSingleFile=true",
     "-p:PublishReadyToRun=false",
     "-p:IncludeNativeLibrariesForSelfExtract=true",
-    "-p:IncludeAllContentForSelfExtract=true",
     "-p:SatelliteResourceLanguages=es",
     "-p:DebuggerSupport=false",
     "-p:EventSourceSupport=false",

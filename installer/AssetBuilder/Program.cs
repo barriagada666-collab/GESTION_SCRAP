@@ -3,7 +3,7 @@ using System.Drawing.Imaging;
 using System.Drawing.Text;
 
 string outDir = args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "assets");
-string versionText = args.Length > 1 ? args[1] : "v6.9.0";
+string versionText = args.Length > 1 ? args[1] : "v7.0.0";
 
 Directory.CreateDirectory(outDir);
 
@@ -156,7 +156,7 @@ static Bitmap RenderWixDialog(int width, int height, string ver, Bitmap emblem)
         g.DrawPath(pillBorder, pillPath);
     }
 
-    g.DrawString($"{ver} · .NET 10", badgeFont, whiteBrush, sidebarW / 2f, 260f, center);
+    g.DrawString($"{ver} · .NET 11", badgeFont, whiteBrush, sidebarW / 2f, 260f, center);
     return bmp;
 }
 

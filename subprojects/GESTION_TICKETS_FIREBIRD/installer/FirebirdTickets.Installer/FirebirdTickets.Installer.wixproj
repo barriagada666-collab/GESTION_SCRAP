@@ -4,7 +4,7 @@
     <InstallerPlatform>x64</InstallerPlatform>
     <AcceptEula>wix7</AcceptEula>
     <DefaultCompressionLevel>high</DefaultCompressionLevel>
-    <AppVersion Condition="'$(AppVersion)' == ''">1.5.0</AppVersion>
+    <AppVersion Condition="'$(AppVersion)' == ''">2.0.0</AppVersion>
     <OutputName>FirebirdTicketsDirecto_Setup_v$(AppVersion)_x64_SelfContained</OutputName>
     <Cultures>es-es</Cultures>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>

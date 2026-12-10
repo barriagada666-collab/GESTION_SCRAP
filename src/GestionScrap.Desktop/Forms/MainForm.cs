@@ -121,7 +121,7 @@ public sealed class MainForm : Form
         };
         Label lblBrandVer = new()
         {
-            Text = $"{AppMetadata.ShortVersion} · .NET 10 · SQLite",
+            Text = $"{AppMetadata.ShortVersion} · .NET 11 · SQLite",
             Font = AppTheme.FontSmall,
             ForeColor = Color.FromArgb(186, 210, 228),
             Location = new Point(69, 44),

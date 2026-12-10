@@ -191,7 +191,7 @@ public sealed class WinFormsAuditTests
         Assert.Contains("FirebirdTickets.Desktop.Assets.app_icon.ico", names);
         Assert.Contains("FirebirdTickets.Desktop.Assets.app_logo.png", names);
         Assert.Contains("FirebirdTickets.Desktop.Assets.cambiaso_wordmark.png", names);
-        Assert.Equal("1.5.0.0", asm.GetName().Version?.ToString());
+        Assert.Equal("2.0.0.0", asm.GetName().Version?.ToString());
     }
 
     [Fact]
