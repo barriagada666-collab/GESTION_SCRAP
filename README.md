@@ -12,6 +12,9 @@
   ![License](https://img.shields.io/badge/License-MIT-475569?style=for-the-badge)
 </div>
 
+[![CI](https://img.shields.io/github/actions/workflow/status/barriagada666-collab/GESTION_SCRAP/ci.yml?branch=main&label=CI&logo=github&style=for-the-badge&labelColor=24292f)](https://github.com/barriagada666-collab/GESTION_SCRAP/actions/workflows/ci.yml) [![SQLite](https://img.shields.io/badge/SQLite-003b57?style=for-the-badge&logoColor=white&logo=sqlite)](https://github.com/barriagada666-collab) [![Plataformas](https://img.shields.io/badge/Plataformas-Windows-f97316?style=for-the-badge&logoColor=white&labelColor=9a3412)](https://github.com/barriagada666-collab)
+
+
 ---
 
 ## Descripción General
