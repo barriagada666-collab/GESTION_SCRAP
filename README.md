@@ -3,17 +3,9 @@
   <h1>Cambiaso · Gestión de Scrap y Pesajes Industrial</h1>
   <p><strong>Suite corporativa autocontenida (.NET 11 WinForms x64 · Zero Dependencias) para gestión de scrap, pesajes industriales, control operacional y operación directa sobre bases de datos SQLite WAL y Firebird</strong></p>
 
-  ![Version Principal](https://img.shields.io/badge/Principal-v7.0.0-8b5cf6?style=for-the-badge&labelColor=4c1d95&logoColor=white)
-  ![Subproyecto Firebird](https://img.shields.io/badge/Subproyecto%20Firebird-v2.0.0-0d9488?style=for-the-badge&labelColor=115e59&logoColor=white)
-  ![.NET 11](https://img.shields.io/badge/.NET-11.0%20WinForms%20x64-512bd4?style=for-the-badge&labelColor=2d1b69&logo=dotnet&logoColor=white)
-  ![Self-Contained](https://img.shields.io/badge/Instalador-WiX%20v7.0.1%20Zero%20Dependencias-0891b2?style=for-the-badge&labelColor=164e63&logoColor=white)
-  ![Tests](https://img.shields.io/badge/Tests-46%2F46%20%2B%2012%2F12%20Passing-059669?style=for-the-badge&labelColor=064e3b&logoColor=white)
-  ![Warnings](https://img.shields.io/badge/Build-0%20Errors%20%7C%200%20Warnings-10b981?style=for-the-badge&labelColor=065f46&logoColor=white)
-  ![License](https://img.shields.io/badge/License-MIT-ca8a04?style=for-the-badge&labelColor=713f12&logoColor=white)
+[![CI](https://img.shields.io/github/actions/workflow/status/barriagada666-collab/GESTION_SCRAP/ci.yml?branch=main&label=CI&logo=github&style=for-the-badge&labelColor=24292f)](https://github.com/barriagada666-collab/GESTION_SCRAP/actions/workflows/ci.yml) ![Version Principal](https://img.shields.io/badge/Principal-v7.0.0-8b5cf6?style=for-the-badge&labelColor=4c1d95&logoColor=white) ![Subproyecto Firebird](https://img.shields.io/badge/Subproyecto%20Firebird-v2.0.0-0d9488?style=for-the-badge&labelColor=115e59&logoColor=white) ![.NET 11](https://img.shields.io/badge/.NET-11.0%20WinForms%20x64-512bd4?style=for-the-badge&labelColor=2d1b69&logo=dotnet&logoColor=white) ![Self-Contained](https://img.shields.io/badge/Instalador-WiX%20v7.0.1%20Zero%20Dependencias-0891b2?style=for-the-badge&labelColor=164e63&logoColor=white) [![SQLite](https://img.shields.io/badge/SQLite-0d9488?style=for-the-badge&labelColor=115e59&logo=sqlite&logoColor=white)](https://github.com/barriagada666-collab) [![Plataformas](https://img.shields.io/badge/Plataformas-Windows-f97316?style=for-the-badge&logoColor=white&labelColor=9a3412)](https://github.com/barriagada666-collab) ![License](https://img.shields.io/badge/License-MIT-ca8a04?style=for-the-badge&labelColor=713f12&logoColor=white) ![Tests](https://img.shields.io/badge/Tests-46%2F46%20%2B%2012%2F12%20Passing-059669?style=for-the-badge&labelColor=064e3b&logoColor=white) ![Warnings](https://img.shields.io/badge/Build-0%20Errors%20%7C%200%20Warnings-10b981?style=for-the-badge&labelColor=065f46&logoColor=white)
+
 </div>
-
-[![CI](https://img.shields.io/github/actions/workflow/status/barriagada666-collab/GESTION_SCRAP/ci.yml?branch=main&label=CI&logo=github&style=for-the-badge&labelColor=24292f)](https://github.com/barriagada666-collab/GESTION_SCRAP/actions/workflows/ci.yml) [![SQLite](https://img.shields.io/badge/SQLite-0d9488?style=for-the-badge&labelColor=115e59&logo=sqlite&logoColor=white)](https://github.com/barriagada666-collab) [![Plataformas](https://img.shields.io/badge/Plataformas-Windows-f97316?style=for-the-badge&logoColor=white&labelColor=9a3412)](https://github.com/barriagada666-collab)
-
 
 ---
 
