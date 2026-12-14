@@ -1,8 +1,8 @@
-# Arquitectura Técnica · Gestión de Scrap v7.0.0 (.NET 11)
+# Arquitectura Técnica · Gestión de Scrap v7.0.1 (.NET 11)
 
 ## 1. Visión General
 
-**Gestión de Scrap v7.0.0** implementa una arquitectura limpia de cuatro capas sobre **.NET 11 (`net11.0` / `net11.0-windows`)**, consolidando junto al subproyecto paralelo [FirebirdTicketsDirecto v2.0.0](../subprojects/GESTION_TICKETS_FIREBIRD/README.md) la operación integral de scrap, pesajes, CRM sincronizado y reportes corporativos.
+**Gestión de Scrap v7.0.1** implementa una arquitectura limpia de cuatro capas sobre **.NET 11 (`net11.0` / `net11.0-windows`)**, consolidando junto al subproyecto paralelo [FirebirdTicketsDirecto v2.0.1](../subprojects/GESTION_TICKETS_FIREBIRD/README.md) la operación integral de scrap, pesajes, CRM sincronizado y reportes corporativos.
 
 ```text
 +-----------------------------------------------------------------------------+

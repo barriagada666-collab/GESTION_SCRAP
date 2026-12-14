@@ -165,6 +165,31 @@ public sealed class FirebirdEndpointConfig
     public bool EsPorDefecto { get; set; }
 
     public string EndpointSummary => $"{Nombre} ({ServidorIp}:{Puerto})";
+
+    /// <summary>Nombre del archivo de base de datos Firebird (.GDB/.FDB) asociado al endpoint.</summary>
+    public string DatabaseFileName
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(RutaArchivo))
+            {
+                string trimmed = RutaArchivo.Trim();
+                int idx = trimmed.LastIndexOfAny(['\\', '/']);
+                string tail = idx >= 0 ? trimmed[(idx + 1)..] : trimmed;
+                if (!string.IsNullOrWhiteSpace(tail))
+                {
+                    return tail;
+                }
+            }
+
+            return SchemaKind == FirebirdSchemaKind.Pwarehouse ? "PWAREHOUSE.FDB" : "WMDBSPC.GDB";
+        }
+    }
+
+    /// <summary>Resumen legible de planta, archivo BD y servidor TCP Firebird.</summary>
+    public string DatabaseSummary => string.IsNullOrWhiteSpace(Nombre)
+        ? $"{DatabaseFileName} @ {ServidorIp}:{Puerto}"
+        : $"{Nombre} [{DatabaseFileName} @ {ServidorIp}:{Puerto}]";
 }
 
 /// <summary>Ticket de pesaje leído directamente desde Firebird.</summary>
@@ -486,4 +511,6 @@ public sealed record TicketOperationResult(
     long NuevoCounterFolio,
     string TargetTable,
     TicketPesajeRecord? SavedTicket,
-    string SummaryMessage);
+    string SummaryMessage,
+    long? ModelSourceFolio = null,
+    string DatabaseSummary = "");

@@ -182,16 +182,31 @@ public sealed partial class FirebirdTicketRepository
                     : TicketStorageLocation.DbPesajes;
 
             TicketPesajeRecord? saved = await GetTicketByFolioAsync(endpoint, draft.Folio, preferredLoc, ct).ConfigureAwait(false);
+            string bdResumen = endpoint.DatabaseSummary;
             string actionTxt = draft.WriteMode switch
             {
-                TicketWriteMode.CreateCompleted when draft.ModelSourceFolio.HasValue => $"Ticket Folio {draft.Folio} creado a partir del modelo Folio {draft.ModelSourceFolio.Value}",
-                TicketWriteMode.CreateCompleted => $"Ticket Folio {draft.Folio} creado en {targetTbl}",
-                TicketWriteMode.CreateInTransit => $"1ª Medición Folio {draft.Folio} registrada en {targetTbl}",
-                TicketWriteMode.CompleteTransitToPesajes => $"2ª Medición completada para Folio {draft.Folio} ({targetTbl})",
-                _ => $"Ticket Folio {draft.Folio} actualizado en {targetTbl}"
+                TicketWriteMode.CreateCompleted when draft.ModelSourceFolio.HasValue =>
+                    $"Ticket Folio {draft.Folio} creado a partir del modelo Folio {draft.ModelSourceFolio.Value} en BD {bdResumen} ({targetTbl})",
+                TicketWriteMode.CreateCompleted =>
+                    $"Ticket Folio {draft.Folio} creado en BD {bdResumen} ({targetTbl})",
+                TicketWriteMode.CreateInTransit when draft.ModelSourceFolio.HasValue =>
+                    $"1ª Medición Folio {draft.Folio} creada a partir del modelo Folio {draft.ModelSourceFolio.Value} en BD {bdResumen} ({targetTbl})",
+                TicketWriteMode.CreateInTransit =>
+                    $"1ª Medición Folio {draft.Folio} registrada en BD {bdResumen} ({targetTbl})",
+                TicketWriteMode.CompleteTransitToPesajes =>
+                    $"2ª Medición completada para Folio {draft.Folio} en BD {bdResumen} ({targetTbl})",
+                _ => $"Ticket Folio {draft.Folio} actualizado en BD {bdResumen} ({targetTbl})"
             };
 
-            return new TicketOperationResult(true, draft.Folio, nextCounter, targetTbl, saved, $"{actionTxt} · Siguiente correlativo Firebird: {nextCounter}.");
+            return new TicketOperationResult(
+                true,
+                draft.Folio,
+                nextCounter,
+                targetTbl,
+                saved,
+                $"{actionTxt} · Siguiente correlativo Firebird: {nextCounter}.",
+                draft.ModelSourceFolio,
+                bdResumen);
         }
         catch
         {
@@ -291,7 +306,15 @@ public sealed partial class FirebirdTicketRepository
 
             TicketPesajeRecord? updated = await GetTicketByFolioAsync(endpoint, folio, null, ct).ConfigureAwait(false);
             string verb = annulled ? "anulado" : "reactivado";
-            return new TicketOperationResult(true, folio, counters.NextFolio, targetTbl, updated, $"Ticket Folio {folio} {verb} correctamente en Firebird.");
+            return new TicketOperationResult(
+                true,
+                folio,
+                counters.NextFolio,
+                targetTbl,
+                updated,
+                $"Ticket Folio {folio} {verb} correctamente en {endpoint.DatabaseSummary} ({targetTbl}).",
+                null,
+                endpoint.DatabaseSummary);
         }
         catch
         {
@@ -382,7 +405,15 @@ public sealed partial class FirebirdTicketRepository
             FolioCounters countersAfter = await ReadRemoteFolioCountersAsync(conn, tx, endpoint.SchemaKind, ct).ConfigureAwait(false);
             await tx.CommitAsync(ct).ConfigureAwait(false);
 
-            return new TicketOperationResult(true, folio, countersAfter.NextFolio, targetTbl, null, $"Folio {folio} eliminado permanentemente de Firebird ({targetTbl}). Próximo folio libre: {countersAfter.NextFolio}.");
+            return new TicketOperationResult(
+                true,
+                folio,
+                countersAfter.NextFolio,
+                targetTbl,
+                null,
+                $"Folio {folio} eliminado permanentemente de {endpoint.DatabaseSummary} ({targetTbl}). Próximo folio libre: {countersAfter.NextFolio}.",
+                null,
+                endpoint.DatabaseSummary);
         }
         catch
         {

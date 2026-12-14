@@ -57,6 +57,40 @@ public sealed class WinFormsAuditTests
                 ForceLayoutRecursive(delDlg);
                 AssertValidControlsRecursive(delDlg, "ConfirmDeleteTicketDialog");
 
+                List<FirebirdEndpointConfig> endpoints = EndpointConfigStore.CreateDefaultEndpoints();
+                TicketOperationResult clonedResult = new(
+                    true,
+                    2795,
+                    2796,
+                    "DBPESAJES",
+                    fakeRepo.SeededTicket,
+                    $"Ticket Folio 2795 creado a partir del modelo Folio 2766 en BD {endpoints[0].DatabaseSummary} (DBPESAJES).",
+                    2766,
+                    endpoints[0].DatabaseSummary);
+                using TicketOperationResultDialog resDlgCloned = new(endpoints[0], clonedResult, TicketWriteMode.CreateCompleted, 2766);
+                ForceLayoutRecursive(resDlgCloned);
+                AssertValidControlsRecursive(resDlgCloned, "TicketOperationResultDialog_Cloned");
+                AssertResultDialogHighlights(resDlgCloned, "2795", "2766", endpoints[0].Nombre, "WMDBSPC.GDB", "DBPESAJES");
+                resDlgCloned.Size = resDlgCloned.MinimumSize;
+                ForceLayoutRecursive(resDlgCloned);
+                AssertValidControlsRecursive(resDlgCloned, "TicketOperationResultDialog_Cloned_MinSize");
+                AssertResultDialogHighlights(resDlgCloned, "2795", "2766", endpoints[0].Nombre, "WMDBSPC.GDB", "DBPESAJES");
+
+                FirebirdEndpointConfig thnoEp = endpoints[2];
+                TicketOperationResult newResult = new(
+                    true,
+                    1050,
+                    1051,
+                    "PESAJES + PESAJES_ITEMS",
+                    fakeRepo.SeededTicket,
+                    $"Ticket Folio 1050 creado en BD {thnoEp.DatabaseSummary}.",
+                    null,
+                    thnoEp.DatabaseSummary);
+                using TicketOperationResultDialog resDlgNew = new(thnoEp, newResult, TicketWriteMode.CreateCompleted);
+                ForceLayoutRecursive(resDlgNew);
+                AssertValidControlsRecursive(resDlgNew, "TicketOperationResultDialog_New");
+                AssertResultDialogHighlights(resDlgNew, "1050", "Ticket Nuevo (sin modelo)", thnoEp.Nombre, "PWAREHOUSE.FDB", "PESAJES + PESAJES_ITEMS");
+
                 using EndpointsConfigDialog epDlg = new(fakeRepo, EndpointConfigStore.CreateDefaultEndpoints());
                 ForceLayoutRecursive(epDlg);
                 AssertValidControlsRecursive(epDlg, "EndpointsConfigDialog");
@@ -191,7 +225,7 @@ public sealed class WinFormsAuditTests
         Assert.Contains("FirebirdTickets.Desktop.Assets.app_icon.ico", names);
         Assert.Contains("FirebirdTickets.Desktop.Assets.app_logo.png", names);
         Assert.Contains("FirebirdTickets.Desktop.Assets.cambiaso_wordmark.png", names);
-        Assert.Equal("2.0.0.0", asm.GetName().Version?.ToString());
+        Assert.Equal("2.0.1.0", asm.GetName().Version?.ToString());
     }
 
     [Fact]
@@ -369,6 +403,40 @@ public sealed class WinFormsAuditTests
         }
     }
 
+    private static void AssertResultDialogHighlights(
+        TicketOperationResultDialog dlg,
+        string expectedFolio,
+        string expectedOrigin,
+        string expectedDbName,
+        string expectedDbFile,
+        string expectedTable)
+    {
+        List<Label> labels = GetAllControls<Label>(dlg);
+        Label folioLbl = Assert.Single(labels, l => l.Name == "LblFolioCreado");
+        Label modeloLbl = Assert.Single(labels, l => l.Name == "LblFolioModelo");
+        Label dbNameLbl = Assert.Single(labels, l => l.Name == "LblBaseDatosNombre");
+        Label dbFileLbl = Assert.Single(labels, l => l.Name == "LblBaseDatosArchivo");
+        Label tableLbl = Assert.Single(labels, l => l.Name == "LblTablaDestino");
+
+        Assert.Equal(expectedFolio, folioLbl.Text);
+        Assert.Equal(expectedOrigin, modeloLbl.Text);
+        Assert.Contains(expectedDbName, dbNameLbl.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(expectedDbFile, dbFileLbl.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(expectedTable, tableLbl.Text, StringComparison.OrdinalIgnoreCase);
+
+        Assert.NotEqual(Color.Black, folioLbl.ForeColor);
+        Assert.NotEqual(SystemColors.Control, dbFileLbl.BackColor);
+        Assert.Equal(Color.White, dbFileLbl.ForeColor);
+        Assert.Equal(Color.White, tableLbl.ForeColor);
+
+        FlowLayoutPanel weightsRow = Assert.Single(GetAllControls<FlowLayoutPanel>(dlg), f => f.Name == "WeightsSummaryRow");
+        Assert.True(weightsRow.Height >= 22, $"Fila de pesos colapsada ({weightsRow.Height}px)");
+        foreach (Control child in weightsRow.Controls)
+        {
+            Assert.True(child.Bottom <= weightsRow.ClientSize.Height + 1, $"Etiqueta de peso recortada en {dlg.Text}: {child.Text}");
+        }
+    }
+
     private sealed class FakeFirebirdRepository : IFirebirdTicketRepository
     {
         public TicketPesajeRecord SeededTicket { get; } = new()
@@ -434,7 +502,7 @@ public sealed class WinFormsAuditTests
                 [new DryRunCheckItem("Prueba", "DBPESAJES", true, false, "OK")], "Dry-Run Simulado OK"));
 
         public Task<TicketOperationResult> SaveTicketAsync(FirebirdEndpointConfig endpoint, TicketDraftInput draft, CancellationToken ct = default) =>
-            Task.FromResult(new TicketOperationResult(true, draft.Folio, draft.Folio + 1, "DBPESAJES", SeededTicket, "OK"));
+            Task.FromResult(new TicketOperationResult(true, draft.Folio, draft.Folio + 1, "DBPESAJES", SeededTicket, $"Ticket Folio {draft.Folio} guardado en {endpoint.DatabaseSummary}.", draft.ModelSourceFolio, endpoint.DatabaseSummary));
 
         public Task<TicketOperationResult> SetAnnulledAsync(FirebirdEndpointConfig endpoint, long folio, TicketStorageLocation storage, bool annulled, string reason, short operatorId, CancellationToken ct = default) =>
             Task.FromResult(new TicketOperationResult(true, folio, 2778, "DBPESAJES", SeededTicket, "OK"));

@@ -65,6 +65,10 @@ public sealed class LocalFirebirdFullCrudTests
             Assert.True(createRes.Success);
             Assert.Equal(2741, createRes.FolioAfectado);
             Assert.Equal(2742, createRes.NuevoCounterFolio);
+            Assert.Equal(2740, createRes.ModelSourceFolio);
+            Assert.Contains(ep.DatabaseFileName, createRes.SummaryMessage, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("2740", createRes.SummaryMessage, StringComparison.Ordinal);
+            Assert.False(string.IsNullOrWhiteSpace(createRes.DatabaseSummary));
             Assert.NotNull(createRes.SavedTicket);
             Assert.Equal(17000, createRes.SavedTicket!.PesoNetoKg);
             Assert.Equal(62, createRes.SavedTicket.CantidadFardos);
