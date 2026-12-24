@@ -1,5 +1,18 @@
 # Historial de Cambios (Changelog) · Gestión de Scrap
 
+## [7.0.2] — 2026-12-24 — Auditoría Integral, Priorización de Informes y Entrega Oficial `AVANCE DE RECEPCION DE SCRAP` (`Gestión de Scrap v7.0.2` + `FirebirdTicketsDirecto v2.0.1`)
+
+### Auditoría, Corrección de Lógica Avance, PDF Ejecutivo y Reorganización UI
+- **Corrección Interanual y Reconciliación Excel 4 Hojas ([BusinessRules.cs](../src/GestionScrap.Application/Services/BusinessRules.cs), [ClosedXmlExcelExportService.cs](../src/GestionScrap.Infrastructure/Export/ClosedXmlExcelExportService.cs)):**
+  - Corregido el cálculo `Año Ant.` de `BuildAvanceRecepcionScrap` al **mismo mes calendario del año anterior** (por ejemplo `dic-25` para diciembre 2026, verificando `655.070 Kg` en Santiago).
+  - Restaurados los valores reales de `Mes Anterior (nov-26)` (`735.440 Kg`) en `RESUMEN DE COMPRAS` Col `C`, depuradas columnas auxiliares obsoletas (`Var. %`, `CONCILIACIÓN CRUZADA`, `Tipo Movimiento`/`Viajes` en Giaier y celda huérfana `L23`), aplicado tag `(VICKY)` para Santiago y predimensionada la columna del logotipo Cambiaso para evitar recortes en impresión.
+  - Agregados `ResolveDefaultAvanceCutDate`, `ResolveDefaultAvanceRange` (`Hoy - 1 Día` con saltos de mes/año bisiestos), `ResolveOfficialAvanceFileName` (`AVANCE DE RECEPCION DE SCRAP AL DD-MM-AAAA`) y `AuditPesajesIntegrity` (auditoría de registros post-corte, diferencias históricas de peso neto, pendientes, anulados y duplicados sin mutar el histórico).
+- **Nuevo Exportador Vectorial Multipágina Nativo para Avance PDF ([NativeVectorPdfSupport.cs](../src/GestionScrap.Infrastructure/Export/NativeVectorPdfSupport.cs), [PdfAvanceExportService.cs](../src/GestionScrap.Infrastructure/Export/PdfAvanceExportService.cs)):** Genera `AVANCE DE RECEPCION DE SCRAP AL DD-MM-AAAA.pdf` con cero dependencias externas, logo Cambiaso embebido, tarjetas KPI, los 5 bloques de proveedores, resumen por material, consolidado Giaier y detalle Bodega Vicky con numeración `Página X de Y`.
+- **Priorización Visual del Módulo de Informes ([MainForm.cs](../src/GestionScrap.Desktop/Forms/MainForm.cs), [InformeResumenControl.cs](../src/GestionScrap.Desktop/Controls/InformeResumenControl.cs), [UiHelpers.cs](../src/GestionScrap.Desktop/Controls/UiHelpers.cs)):** Menú reorganizado en `INFORMES Y ESTADÍSTICAS (PRIORITARIO)`, `RECEPCIÓN, TICKETS Y ERP`, `MAESTROS Y SINCRONIZACIÓN` y `ADMINISTRACIÓN Y SISTEMA`; acceso directo superior **`Avance Scrap`**; franja de acceso rápido a informes; rango predeterminado al corte **`Hoy - 1 Día`**; botones **`Exportar Avance PDF (.pdf)`** y **`Auditoría Datos`**.
+- **Calidad y Artefactos `v7.0.2` (`.NET 11.0.1` + `WiX Toolset v7.0.1` `LZX High` · `0` Errores · `0` Advertencias · `49/49` + `12/12` `xUnit`):**
+  - `GestionScrap_Setup_v7.0.2_x64_SelfContained.msi`: `44.101.632` bytes (`42,06 MiB`) · SHA256 `50316937764AC8572E8BB9A7902A213C15CC9F9A4875D5EA4BF1A7E3DCD5DC12`
+  - `GestionScrap_Portable_v7.0.2_win-x64.zip`: `51.882.456` bytes (`49,48 MiB`) · SHA256 `AEBB63A5B2D87A375AA4B6C5E0EDC47530340D34A7775C382CB9F05E1A302BC4`
+
 ## [7.0.1] — 2026-12-14 — Diálogo de Confirmación Visual en Color con Folio Modelo y Base de Datos (`Gestión de Scrap v7.0.1` + `FirebirdTicketsDirecto v2.0.1`)
 
 ### Novedades y Mejoras UX / Trazabilidad (`FirebirdTicketsDirecto v2.0.1`)

@@ -183,6 +183,12 @@ public interface IPdfTicketExportService
     string ExportTicketPdf(string filePath, TicketPesajePdfModel ticket);
 }
 
+public interface IPdfAvanceExportService
+{
+    byte[] GenerateAvancePdfBytes(AvanceRecepcionExportPayload payload);
+    string ExportAvancePdf(string filePath, AvanceRecepcionExportPayload payload);
+}
+
 public interface IMdbMigrationService
 {
     Task<MdbExtractPackage> ExtractMdbPackageAsync(string mdbPath, CancellationToken ct = default);

@@ -260,7 +260,10 @@ public sealed class WinFormsAuditTests
         Assert.True(emblem.Width >= 48);
         Assert.True(wordmark.Width >= 100);
         Assert.NotNull(icon);
-        Assert.StartsWith("7.0.1", GestionScrap.Domain.AppMetadata.Version, StringComparison.Ordinal);
+        Assert.StartsWith("7.0.2", GestionScrap.Domain.AppMetadata.Version, StringComparison.Ordinal);
+        (DateOnly defDesde, DateOnly defHasta) = GestionScrap.Application.Services.BusinessRules.ResolveDefaultAvanceRange(DateOnly.FromDateTime(DateTime.Today));
+        Assert.Equal(DateOnly.FromDateTime(DateTime.Today.AddDays(-1)), defHasta);
+        Assert.Equal(1, defDesde.Day);
     }
 
     [Fact]
@@ -511,6 +514,8 @@ public sealed class WinFormsAuditTests
                 Assert.True(mainAnalista.NavigationButtons[AppModuleIndex.CrmMaestros].Enabled);          // 5: CRM y Maestros (consulta)
                 Assert.False(mainAnalista.NavigationButtons[AppModuleIndex.ImportadorBd].Enabled);        // 6: Importador BD
                 Assert.False(mainAnalista.NavigationButtons[AppModuleIndex.SeguridadPerfiles].Enabled);   // 7: Seguridad y Perfiles
+                Assert.Contains(GetAllControls<Label>(mainAnalista), l => l.Text.Contains("INFORMES Y ESTADÍSTICAS", StringComparison.Ordinal));
+                Assert.Contains(GetAllControls<Button>(mainAnalista), b => b.Text.Contains("Avance Scrap", StringComparison.Ordinal));
             }
             finally
             {

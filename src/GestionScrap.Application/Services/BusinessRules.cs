@@ -969,10 +969,12 @@ public static class BusinessRules
         DateOnly fechaDiaAnterior = hasta > desde ? hasta.AddDays(-1) : desde;
         bool tieneDiaAnterior = hasta > desde;
 
-        DateOnly prevMonthStart = new DateOnly(desde.Year, desde.Month, 1).AddMonths(-1);
+        DateOnly monthStart = new(desde.Year, desde.Month, 1);
+        DateOnly monthEnd = monthStart.AddMonths(1).AddDays(-1);
+        DateOnly prevMonthStart = monthStart.AddMonths(-1);
         DateOnly prevMonthEnd = prevMonthStart.AddMonths(1).AddDays(-1);
-        DateOnly yoyMonthStart = ShiftBackOneYear(prevMonthStart, alignMonthEnd: false);
-        DateOnly yoyMonthEnd = ShiftBackOneYear(prevMonthEnd, alignMonthEnd: true);
+        DateOnly yoyMonthStart = ShiftBackOneYear(monthStart, alignMonthEnd: false);
+        DateOnly yoyMonthEnd = ShiftBackOneYear(monthEnd, alignMonthEnd: true);
 
         string mesAnteriorLabel = $"{prevMonthStart.ToString("MMM", esCl).TrimEnd('.')}-{prevMonthStart.Year % 100:00}";
         string mesAnioAntLabel = $"{yoyMonthStart.ToString("MMM", esCl).TrimEnd('.')}-{yoyMonthStart.Year % 100:00}";
@@ -1505,5 +1507,235 @@ public static class BusinessRules
 
         string scopeLabel = planta.HasValue ? planta.Value.ToShortTitle() : "Todas las Plantas";
         return new MovimientosHoyKpiDto(fecha, recepcion, movInterno, despacho, pendientes, total, scopeLabel);
+    }
+
+    /// <summary>
+    /// Retorna la fecha oficial de corte para el Avance de Recepción de Scrap:
+    /// siempre un día calendario anterior a la fecha local de generación (respetando cambios de mes y año).
+    /// </summary>
+    public static DateOnly ResolveDefaultAvanceCutDate(DateOnly hoyLocal) => hoyLocal.AddDays(-1);
+
+    /// <summary>
+    /// Retorna el rango operativo predeterminado para el Avance oficial:
+    /// desde el 1° del mes de la fecha de corte hasta <c>hoyLocal.AddDays(-1)</c>.
+    /// </summary>
+    public static (DateOnly Desde, DateOnly Hasta) ResolveDefaultAvanceRange(DateOnly hoyLocal)
+    {
+        DateOnly corte = ResolveDefaultAvanceCutDate(hoyLocal);
+        return (new DateOnly(corte.Year, corte.Month, 1), corte);
+    }
+
+    /// <summary>
+    /// Construye el nombre oficial obligatorio sin sufijos adicionales:
+    /// <c>AVANCE DE RECEPCION DE SCRAP AL DD-MM-AAAA</c> + extensión solicitada.
+    /// </summary>
+    public static string ResolveOfficialAvanceFileName(DateOnly fechaCorte, string extension = ".xlsx")
+    {
+        string ext = string.IsNullOrWhiteSpace(extension)
+            ? ".xlsx"
+            : (extension.StartsWith('.') ? extension.ToLowerInvariant() : "." + extension.ToLowerInvariant());
+        return $"AVANCE DE RECEPCION DE SCRAP AL {fechaCorte:dd-MM-yyyy}{ext}";
+    }
+
+    /// <summary>
+    /// Resuelve el nombre oficial de exportación para el Avance o cierre mensual,
+    /// priorizando el estándar obligatorio <c>AVANCE DE RECEPCION DE SCRAP AL DD-MM-AAAA</c>.
+    /// </summary>
+    public static string ResolveOfficialAvanceFileName(
+        DateOnly desde,
+        DateOnly hasta,
+        string extension = ".xlsx",
+        bool preferClosedMonthName = false)
+    {
+        if (preferClosedMonthName &&
+            desde.Day == 1 &&
+            hasta.Day == DateTime.DaysInMonth(hasta.Year, hasta.Month) &&
+            desde.Month == hasta.Month &&
+            desde.Year == hasta.Year)
+        {
+            CultureInfo esCl = CultureInfo.GetCultureInfo("es-CL");
+            string mesMayus = hasta.ToString("MMMM", esCl).ToUpperInvariant();
+            string ext = string.IsNullOrWhiteSpace(extension)
+                ? ".xlsx"
+                : (extension.StartsWith('.') ? extension.ToLowerInvariant() : "." + extension.ToLowerInvariant());
+            return $"INFORME DE RECEPCION DE SCRAP MES DE {mesMayus} DE {hasta:yyyy}{ext}";
+        }
+
+        return ResolveOfficialAvanceFileName(hasta, extension);
+    }
+
+    /// <summary>
+    /// Audita la integridad documental y matemática de los registros de pesaje sin alterar la base histórica:
+    /// detecta registros posteriores al corte excluidos del avance, diferencias <c>PesoNeto != |Bruto - Tara|</c>,
+    /// tickets pendientes, anulados, folios duplicados o registros incompletos.
+    /// </summary>
+    public static PesajeIntegrityAuditDto AuditPesajesIntegrity(
+        IEnumerable<Pesaje> rawPesajes,
+        DateOnly fechaDesde,
+        DateOnly fechaCorte,
+        Planta? plantaFilter = null,
+        TipoPesaje? tipoFilter = TipoPesaje.RecepcionCarga)
+    {
+        ArgumentNullException.ThrowIfNull(rawPesajes);
+
+        int totalEvaluados = 0;
+        int validosConfirmados = 0;
+        int postCorteExcluidos = 0;
+        int pendientes = 0;
+        int anulados = 0;
+        int pesosInconsistentes = 0;
+        int foliosDuplicados = 0;
+        int incompletos = 0;
+
+        HashSet<(Planta, long)> seenFolios = [];
+        List<PesajeAuditObservationDto> observaciones = [];
+
+        foreach (Pesaje p in rawPesajes)
+        {
+            if (plantaFilter.HasValue && p.Planta != plantaFilter.Value)
+            {
+                continue;
+            }
+
+            if (tipoFilter.HasValue && p.TipoPesaje != tipoFilter.Value)
+            {
+                continue;
+            }
+
+            if (p.FechaIngreso < fechaDesde)
+            {
+                continue;
+            }
+
+            totalEvaluados++;
+            string entidad = string.IsNullOrWhiteSpace(p.NomCliente) ? p.RutCliente : p.NomCliente;
+            string producto = string.IsNullOrWhiteSpace(p.NomProducto) ? p.CodProducto : p.NomProducto;
+
+            if (p.FechaIngreso > fechaCorte)
+            {
+                postCorteExcluidos++;
+                observaciones.Add(new PesajeAuditObservationDto(
+                    p.Id,
+                    p.Folio,
+                    p.Planta,
+                    p.FechaIngreso,
+                    entidad,
+                    producto,
+                    p.PesoBruto,
+                    p.PesoTara,
+                    p.PesoNeto,
+                    p.Estado,
+                    $"Excluido por fecha posterior al corte ({fechaCorte:dd-MM-yyyy})"));
+                continue;
+            }
+
+            if (p.Estado == EstadoPesaje.Anulado)
+            {
+                anulados++;
+                observaciones.Add(new PesajeAuditObservationDto(
+                    p.Id,
+                    p.Folio,
+                    p.Planta,
+                    p.FechaIngreso,
+                    entidad,
+                    producto,
+                    p.PesoBruto,
+                    p.PesoTara,
+                    p.PesoNeto,
+                    p.Estado,
+                    "Ticket anulado (excluido de totales)"));
+                continue;
+            }
+
+            if (p.Estado == EstadoPesaje.PendienteSegundaMedicion)
+            {
+                pendientes++;
+                observaciones.Add(new PesajeAuditObservationDto(
+                    p.Id,
+                    p.Folio,
+                    p.Planta,
+                    p.FechaIngreso,
+                    entidad,
+                    producto,
+                    p.PesoBruto,
+                    p.PesoTara,
+                    p.PesoNeto,
+                    p.Estado,
+                    "En tránsito / pendiente 2da medición"));
+                continue;
+            }
+
+            validosConfirmados++;
+            if (!seenFolios.Add((p.Planta, p.Folio)))
+            {
+                foliosDuplicados++;
+                observaciones.Add(new PesajeAuditObservationDto(
+                    p.Id,
+                    p.Folio,
+                    p.Planta,
+                    p.FechaIngreso,
+                    entidad,
+                    producto,
+                    p.PesoBruto,
+                    p.PesoTara,
+                    p.PesoNeto,
+                    p.Estado,
+                    "Folio duplicado en el período"));
+            }
+
+            int expectedNeto = Math.Abs(p.PesoBruto - p.PesoTara);
+            if (p.PesoNeto != expectedNeto)
+            {
+                pesosInconsistentes++;
+                observaciones.Add(new PesajeAuditObservationDto(
+                    p.Id,
+                    p.Folio,
+                    p.Planta,
+                    p.FechaIngreso,
+                    entidad,
+                    producto,
+                    p.PesoBruto,
+                    p.PesoTara,
+                    p.PesoNeto,
+                    p.Estado,
+                    $"Neto ({p.PesoNeto:N0}) difiere de |Bruto-Tara| ({expectedNeto:N0})"));
+            }
+
+            if (p.PesoNeto <= 0 ||
+                string.IsNullOrWhiteSpace(p.CodProducto) ||
+                (string.IsNullOrWhiteSpace(p.RutCliente) && string.IsNullOrWhiteSpace(p.NomCliente)))
+            {
+                incompletos++;
+                observaciones.Add(new PesajeAuditObservationDto(
+                    p.Id,
+                    p.Folio,
+                    p.Planta,
+                    p.FechaIngreso,
+                    entidad,
+                    producto,
+                    p.PesoBruto,
+                    p.PesoTara,
+                    p.PesoNeto,
+                    p.Estado,
+                    "Registro incompleto (cliente, producto o neto <= 0)"));
+            }
+        }
+
+        observaciones = [.. observaciones
+            .OrderByDescending(o => o.FechaIngreso)
+            .ThenByDescending(o => o.Folio)];
+
+        return new PesajeIntegrityAuditDto(
+            fechaDesde,
+            fechaCorte,
+            totalEvaluados,
+            validosConfirmados,
+            postCorteExcluidos,
+            pendientes,
+            anulados,
+            pesosInconsistentes,
+            foliosDuplicados,
+            incompletos,
+            observaciones);
     }
 }

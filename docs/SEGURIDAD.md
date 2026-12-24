@@ -1,4 +1,4 @@
-# Seguridad, Perfiles RBAC y Auditoría · Gestión de Scrap v7.0.1
+# Seguridad, Perfiles RBAC y Auditoría · Gestión de Scrap v7.0.2
 
 ## 1. Modelo de Seguridad Implementado
 

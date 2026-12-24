@@ -137,10 +137,10 @@ public sealed class RealDatabasesIntegrationTests : IDisposable
         Assert.Equal(4, realWb.Worksheets.Count);
         Assert.True(realWb.Worksheet("ANALISIS DE PROVEEDORES").Pictures.Count >= 1);
         Assert.True(realWb.Worksheet("RESUMEN DE COMPRAS").Pictures.Count >= 1);
-        Assert.Equal((double)expectedNov30, realWb.Worksheet("ANALISIS DE PROVEEDORES").Cell("K12").GetDouble());
-        Assert.Equal(0d, realWb.Worksheet("ANALISIS DE PROVEEDORES").Cell("K13").GetDouble());
+        Assert.DoesNotContain(realWb.Worksheet("ANALISIS DE PROVEEDORES").CellsUsed(), c => c.GetString().Contains("Avance Día", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal((double)expectedNov30, realWb.Worksheet("ANALISIS DE PROVEEDORES").Cell("J12").GetDouble());
+        Assert.Equal((double)expectedOct, realWb.Worksheet("RESUMEN DE COMPRAS").Cell("C12").GetDouble());
         Assert.Equal((double)expectedNov30, realWb.Worksheet("RESUMEN DE COMPRAS").Cell("D12").GetDouble());
-        Assert.Equal(0d, realWb.Worksheet("RESUMEN DE COMPRAS").Cell("B18").GetDouble());
         Assert.Contains(realWb.Worksheet("BOD. VICKY").CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("SUBTOTAL(9,", StringComparison.OrdinalIgnoreCase) && Math.Abs(c.GetDouble() - expectedNov30) < 0.01);
         Assert.Contains(realWb.Worksheet("PROCESADORA GIAIER SPA").CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("SUBTOTAL(9,", StringComparison.OrdinalIgnoreCase) && Math.Abs(c.GetDouble() - expectedGiaierNov30) < 0.01);
     }

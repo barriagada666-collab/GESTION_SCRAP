@@ -40,6 +40,7 @@ public sealed class MainForm : Form
     private readonly Label _lblHeaderModule = new();
     private readonly Label _lblHeaderSub = new();
 
+    private readonly Button _btnQuickAvance;
     private readonly Button _btnQuickTicket;
     private readonly TextBox _txtQuickFolio = new() { Width = 88 };
     private readonly Button _btnQuickConfig;
@@ -136,8 +137,8 @@ public sealed class MainForm : Form
             Padding = new Padding(8, 10, 8, 10)
         };
 
-        RegisterNavSectionHeader(navContainer, "ANALÍTICA E INFORMES");
-        RegisterNavItem(navContainer, AppModuleIndex.ResumenAvance, "Resumen y Avance", "Avance e Informe Recepción de Scrap, KPIs, YoY/MoM y segmentación", IconKind.Dashboard,
+        RegisterNavSectionHeader(navContainer, "INFORMES Y ESTADÍSTICAS (PRIORITARIO)");
+        RegisterNavItem(navContainer, AppModuleIndex.ResumenAvance, "Resumen y Avance", "Avance Oficial de Recepción de Scrap, KPIs, YoY/MoM y segmentación", IconKind.Dashboard,
             () => _auth.HasPermission(PermisoSistema.VerInformeResumen), "Atajo Ctrl+1");
         RegisterNavItem(navContainer, AppModuleIndex.InformesPesajes, "Informes Pesajes", "Centro de informes por Patente, Material, Proveedor, Cliente, RUT y Tipo", IconKind.Document,
             () => _auth.HasPermission(PermisoSistema.VerInformeResumen), "Atajo Ctrl+2");
@@ -146,9 +147,11 @@ public sealed class MainForm : Form
         RegisterNavItem(navContainer, AppModuleIndex.GruposMaterial, "Grupos de Material", "Árbol editable (Nodos Padre/Hijo) e informe consolidado", IconKind.Layers,
             () => _auth.HasPermission(PermisoSistema.VerGrupoMaterial), "Atajo Ctrl+4");
 
-        RegisterNavSectionHeader(navContainer, "OPERACIÓN Y MAESTROS", topGap: 10);
+        RegisterNavSectionHeader(navContainer, "RECEPCIÓN, TICKETS Y ERP", topGap: 10);
         RegisterNavItem(navContainer, AppModuleIndex.PesajesErp, "Pesajes y ERP", "Pesajes 1/2 mediciones, órdenes comerciales, inventario y tipos de pesaje", IconKind.ShoppingCart,
             () => _auth.HasPermission(PermisoSistema.GestionarPesajesOperaciones) || _auth.HasPermission(PermisoSistema.VerInformeResumen), "Atajo Ctrl+5");
+
+        RegisterNavSectionHeader(navContainer, "MAESTROS Y SINCRONIZACIÓN", topGap: 10);
         RegisterNavItem(navContainer, AppModuleIndex.CrmMaestros, "CRM y Maestros", "CRM clientes/proveedores por RUT único, catálogo de materiales y flota", IconKind.User,
             () => _auth.HasPermission(PermisoSistema.AdministrarCrmEntidades)
                   || _auth.HasPermission(PermisoSistema.AdministrarMaterialesVehiculos)
@@ -156,7 +159,7 @@ public sealed class MainForm : Form
         RegisterNavItem(navContainer, AppModuleIndex.ImportadorBd, "Importador BD", "Conexión directa Firebird WMDBSPC.GDB y migración Access", IconKind.Database,
             () => _auth.HasPermission(PermisoSistema.ImportarDatos), "Atajo Ctrl+7");
 
-        RegisterNavSectionHeader(navContainer, "ADMINISTRACIÓN", topGap: 10);
+        RegisterNavSectionHeader(navContainer, "ADMINISTRACIÓN Y SISTEMA", topGap: 10);
         RegisterNavItem(navContainer, AppModuleIndex.SeguridadPerfiles, "Seguridad y Perfiles", "Gestión de usuarios, perfiles RBAC, auditoría y respaldo SQLite", IconKind.Shield,
             () => _auth.HasPermission(PermisoSistema.AdministrarSeguridadPerfiles)
                   || _auth.HasPermission(PermisoSistema.VerAuditoria)
@@ -220,6 +223,8 @@ public sealed class MainForm : Form
         };
         _toolTip.SetToolTip(_txtQuickFolio, "Escriba un número o código de Folio y presione Enter (Atajo: Ctrl+B / Ctrl+T)");
 
+        _btnQuickAvance = AppTheme.CreateButton("Avance Scrap", IconKind.Dashboard, ButtonVariant.Primary,
+            (_, _) => _ = OpenOfficialAvanceViewAsync(), "Ir directamente al Informe Oficial Avance de Recepción de Scrap (Ctrl+1)", _toolTip, 0, 34, AppTheme.FontButtonCompact);
         _btnQuickTicket = AppTheme.CreateButton("Ticket PDF", IconKind.TicketPdf, ButtonVariant.Gold,
             (_, _) => OpenGlobalTicketSearch(), "Buscar por Folio y visualizar Ticket de Pesaje en PDF (Ctrl+T)", _toolTip, 0, 34, AppTheme.FontButtonCompact);
         _btnQuickConfig = AppTheme.CreateButton("Config. BD", IconKind.Settings, ButtonVariant.GhostDark,
@@ -250,7 +255,7 @@ public sealed class MainForm : Form
             Padding = new Padding(8, 6, 0, 0),
             Margin = Padding.Empty
         };
-        headerActions.Controls.AddRange([lblQuickFolio, _txtQuickFolio, _btnQuickTicket, _btnQuickConfig, _btnQuickPassword, _btnLogout]);
+        headerActions.Controls.AddRange([lblQuickFolio, _txtQuickFolio, _btnQuickTicket, _btnQuickAvance, _btnQuickConfig, _btnQuickPassword, _btnLogout]);
         _header.Controls.Add(headerTitleBox);
         _header.Controls.Add(headerActions);
 
@@ -349,6 +354,7 @@ public sealed class MainForm : Form
         _lblDbStatus.Text = $"SQLite: {Path.GetFileName(_settings.SqliteDatabasePath)}";
         _lblOpStatus.Text = "Sistema listo.";
 
+        _btnQuickAvance.Enabled = _auth.HasPermission(PermisoSistema.VerInformeResumen);
         _btnQuickConfig.Enabled = _auth.HasPermission(PermisoSistema.ImportarDatos) || _auth.HasPermission(PermisoSistema.MantenimientoBaseDatos);
 
         foreach (NavItem item in _navItems)
@@ -549,6 +555,15 @@ public sealed class MainForm : Form
         }
 
         UiHelpers.OpenTicketPdfPreview(this, _app, null, folioQuery, null);
+    }
+
+    private async Task OpenOfficialAvanceViewAsync()
+    {
+        await NavigateToAsync(AppModuleIndex.ResumenAvance);
+        if (_tabs.TryGetValue(AppModuleIndex.ResumenAvance, out ScrapTabControlBase? tab) && tab is InformeResumenControl resumenCtrl)
+        {
+            resumenCtrl.FocusAvanceTab();
+        }
     }
 
     private void OpenConfigDbDialog()

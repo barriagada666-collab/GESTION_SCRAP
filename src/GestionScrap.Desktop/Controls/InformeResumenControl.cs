@@ -41,6 +41,11 @@ public sealed class InformeResumenControl : ScrapTabControlBase
     private readonly Button _btnAvanceMesAnterior;
     private readonly Button _btnAvanceAyer;
     private readonly Button _btnExportarAvance;
+    private readonly Button _btnExportarAvancePdf;
+    private readonly Button _btnAuditoriaAvance;
+    private readonly Button _btnHubInformes;
+    private readonly Button _btnHubProveedores;
+    private readonly Button _btnHubGrupos;
 
     private readonly Panel _emptyBanner = new();
     private readonly Label _lblKpiKilosVal;
@@ -90,6 +95,7 @@ public sealed class InformeResumenControl : ScrapTabControlBase
     private readonly List<ContextMenuStrip> _menus = [];
     private InformeResumenDto? _lastDto;
     private AvanceRecepcionScrapDto? _lastAvanceDto;
+    private PesajeIntegrityAuditDto? _lastAuditDto;
     private IReadOnlyList<MaterialGroupNode> _nodes = [];
     private Dictionary<string, string> _productGroupMap = new(StringComparer.OrdinalIgnoreCase);
     private bool _suppressFilterEvents;
@@ -151,8 +157,9 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         ]);
         _cmbSegmento.SelectedIndex = 0;
 
-        _dtpDesde.Value = UiHelpers.CurrentMonthStartLocal;
-        _dtpHasta.Value = UiHelpers.CurrentDateLocal;
+        (DateOnly defDesde, DateOnly defHasta) = BusinessRules.ResolveDefaultAvanceRange(DateOnly.FromDateTime(DateTime.Today));
+        _dtpDesde.Value = defDesde.ToDateTime(TimeOnly.MinValue);
+        _dtpHasta.Value = defHasta.ToDateTime(TimeOnly.MinValue);
         AppTheme.ApplyDatePickerStyle(_dtpDesde);
         AppTheme.ApplyDatePickerStyle(_dtpHasta);
         _dtpDesde.Margin = new Padding(0, 3, 6, 3);
@@ -503,27 +510,48 @@ public sealed class InformeResumenControl : ScrapTabControlBase
                 await ActivateAsync();
             }, "Selecciona el mes calendario completo anterior para generar el Informe de Recepción de Scrap cerrado", Tip, 0, 30, AppTheme.FontButtonCompact);
 
-        _btnAvanceAyer = AppTheme.CreateButton("Corte a Ayer", IconKind.Document, ButtonVariant.Secondary,
+        _btnAvanceAyer = AppTheme.CreateButton("Corte Oficial (Al Ayer)", IconKind.Document, ButtonVariant.Secondary,
             async (_, _) =>
             {
-                DateTime ayer = DateTime.Today.AddDays(-1);
-                _dtpDesde.Value = new DateTime(ayer.Year, ayer.Month, 1);
-                _dtpHasta.Value = ayer;
+                (DateOnly defDesde, DateOnly defHasta) = BusinessRules.ResolveDefaultAvanceRange(DateOnly.FromDateTime(DateTime.Today));
+                _dtpDesde.Value = defDesde.ToDateTime(TimeOnly.MinValue);
+                _dtpHasta.Value = defHasta.ToDateTime(TimeOnly.MinValue);
                 _reportTabs.SelectedTab = _tpAvance;
                 await ActivateAsync();
-            }, "Ajusta el rango del 1° del mes hasta ayer para replicar el avance operativo diario", Tip, 0, 30, AppTheme.FontButtonCompact);
+            }, "Ajusta el rango del 1° del mes hasta ayer (día calendario anterior) según regla oficial", Tip, 0, 30, AppTheme.FontButtonCompact);
 
         _btnExportarAvance = AppTheme.CreateButton("Exportar Avance Scrap (.xlsx)", IconKind.Excel, ButtonVariant.Gold,
-            (_, _) => ExportarAvanceReplica(), "Genera el libro Excel de 4 hojas con fórmulas, logo Cambiaso y gráfico de materiales", Tip, 0, 30, AppTheme.FontButtonCompact);
+            (_, _) => ExportarAvanceReplica(), "Genera el libro Excel oficial AVANCE DE RECEPCION DE SCRAP AL DD-MM-AAAA.xlsx con 4 hojas y fórmulas", Tip, 0, 30, AppTheme.FontButtonCompact);
+
+        _btnExportarAvancePdf = AppTheme.CreateButton("Exportar Avance PDF (.pdf)", IconKind.TicketPdf, ButtonVariant.Primary,
+            (_, _) => ExportarAvancePdf(), "Genera el informe ejecutivo PDF AVANCE DE RECEPCION DE SCRAP AL DD-MM-AAAA.pdf", Tip, 0, 30, AppTheme.FontButtonCompact);
+
+        _btnAuditoriaAvance = AppTheme.CreateButton("Auditoría: Sin Datos", IconKind.Shield, ButtonVariant.Secondary,
+            (_, _) => VerAuditoriaDatosAvance(), "Revisa registros observados (post-corte excluidos, Neto != |Bruto-Tara|, pendientes, anulados o duplicados)", Tip, 0, 30, AppTheme.FontButtonCompact);
+
+        _btnHubInformes = AppTheme.CreateButton("Informes Pesajes", IconKind.Document, ButtonVariant.Secondary,
+            (_, _) => _navigateToTab(Forms.AppModuleIndex.InformesPesajes), "Abre el Centro de Informes por Patente, Material, Proveedor y RUT (Ctrl+2)", Tip, 0, 28, AppTheme.FontButtonCompact);
+        _btnHubProveedores = AppTheme.CreateButton("Ranking Proveedores", IconKind.Store, ButtonVariant.Secondary,
+            (_, _) => _navigateToTab(Forms.AppModuleIndex.AnalisisProveedores), "Abre Análisis Pareto ABC de Proveedores (Ctrl+3)", Tip, 0, 28, AppTheme.FontButtonCompact);
+        _btnHubGrupos = AppTheme.CreateButton("Grupos de Material", IconKind.Layers, ButtonVariant.Secondary,
+            (_, _) => _navigateToTab(Forms.AppModuleIndex.GruposMaterial), "Abre Jerarquía de Grupos de Material (Ctrl+4)", Tip, 0, 28, AppTheme.FontButtonCompact);
 
         FlowLayoutPanel avHdrRow = UiHelpers.CreateFilterRow(
             UiHelpers.CreateFilterLabel("Planta Avance:", 0),
             _cmbAvancePlanta,
             _btnAvanceMesAnterior,
             _btnAvanceAyer,
-            _btnExportarAvance);
+            _btnExportarAvance,
+            _btnExportarAvancePdf,
+            _btnAuditoriaAvance);
 
-        Panel pnlAvanceHdr = UiHelpers.BuildAutoFilterCard(avHdrRow);
+        FlowLayoutPanel avHubRow = UiHelpers.CreateFilterRow(
+            UiHelpers.CreateFilterLabel("Acceso Directo Informes:", 0),
+            _btnHubInformes,
+            _btnHubProveedores,
+            _btnHubGrupos);
+
+        Panel pnlAvanceHdr = UiHelpers.BuildAutoFilterCard(avHdrRow, avHubRow);
         Panel pnlAvanceTopWrap = new()
         {
             Dock = DockStyle.Top,
@@ -722,8 +750,15 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         _btnExportar.Enabled = canExport;
         _btnExportarSeleccion.Enabled = canExport;
         _btnExportarAvance.Enabled = canExport;
+        _btnExportarAvancePdf.Enabled = canExport && _app.HasPdfAvanceExporter;
+        _btnAuditoriaAvance.Enabled = canRead;
+        _btnHubInformes.Enabled = canRead;
+        _btnHubProveedores.Enabled = _auth.HasPermission(PermisoSistema.VerAnalisisProveedores);
+        _btnHubGrupos.Enabled = _auth.HasPermission(PermisoSistema.VerGrupoMaterial);
         _btnImportarAhora.Enabled = _auth.HasPermission(PermisoSistema.ImportarDatos);
     }
+
+    public void FocusAvanceTab() => _reportTabs.SelectedTab = _tpAvance;
 
     private async Task SyncPlantaAndReloadAsync(bool fromAvance)
     {
@@ -760,8 +795,9 @@ public sealed class InformeResumenControl : ScrapTabControlBase
             _txtProducto.Clear();
             _chkExcluirCeros.Checked = false;
             _chkSinTraslados.Checked = false;
-            _dtpDesde.Value = UiHelpers.CurrentMonthStartLocal;
-            _dtpHasta.Value = UiHelpers.CurrentDateLocal;
+            (DateOnly defDesde, DateOnly defHasta) = BusinessRules.ResolveDefaultAvanceRange(DateOnly.FromDateTime(DateTime.Today));
+            _dtpDesde.Value = defDesde.ToDateTime(TimeOnly.MinValue);
+            _dtpHasta.Value = defHasta.ToDateTime(TimeOnly.MinValue);
         }
         finally
         {
@@ -794,6 +830,12 @@ public sealed class InformeResumenControl : ScrapTabControlBase
             }
             _lastDto = bundle.Resumen;
             _lastAvanceDto = bundle.Avance;
+            _lastAuditDto = await _app.GetAvanceIntegrityAuditAsync(
+                filter.Planta,
+                filter.TipoPesaje ?? TipoPesaje.RecepcionCarga,
+                _lastAvanceDto.FechaDesde,
+                _lastAvanceDto.FechaHasta,
+                ct);
             _emptyBanner.Visible = _lastDto.TotalViajes == 0 && _lastDto.UltimosFolios.Count == 0;
 
             EstadisticaAvanzadaDto st = _lastDto.Estadisticas;
@@ -996,7 +1038,15 @@ public sealed class InformeResumenControl : ScrapTabControlBase
 
         _lblAvanceSummary.Text = string.Create(
             UiHelpers.EsCl,
-            $"{dto.PlantaLabel} [{dto.FechaDesde:dd/MM} al {dto.FechaHasta:dd/MM/yyyy}]  |  Recepción Corte: {dto.TotalCorteActual:N0} Kg  |  {dto.MesAnteriorLabel}: {dto.TotalMesAnterior:N0} Kg ({sigMesAnt}{dto.VariacionVsMesAntPct:N1}%)  |  Avance Últ. Día: +{dto.DeltaUltimoDia:N0} Kg  |  Giaier (1+2+3): {dto.TotalGiaierKilos:N0} Kg");
+            $"{dto.PlantaLabel} [{dto.FechaDesde:dd/MM} al {dto.FechaHasta:dd/MM/yyyy}]  |  Recepción Corte: {dto.TotalCorteActual:N0} Kg  |  {dto.MesAnteriorLabel}: {dto.TotalMesAnterior:N0} Kg ({sigMesAnt}{dto.VariacionVsMesAntPct:N1}%)  |  Día Ant. ({dto.FechaDiaAnterior:dd-MM}): {dto.TotalDiaAnterior:N0} Kg  |  Giaier (1+2+3): {dto.TotalGiaierKilos:N0} Kg");
+
+        if (_lastAuditDto is not null)
+        {
+            int obsCount = _lastAuditDto.Observaciones.Count;
+            _btnAuditoriaAvance.Text = obsCount == 0
+                ? $"Auditoría: OK ({_lastAuditDto.RegistrosValidosConfirmados:N0})"
+                : $"Auditoría: {obsCount:N0} obs.";
+        }
 
         _chartAvanceMateriales.SetBarData($"Compras por Material ({dto.TotalCorteActual:N0} Kg)", dto.GraficoMateriales);
 
@@ -1021,18 +1071,7 @@ public sealed class InformeResumenControl : ScrapTabControlBase
             return;
         }
 
-        bool esMesCerrado = _lastAvanceDto.FechaDesde.Day == 1 &&
-                            _lastAvanceDto.FechaHasta.Day == DateTime.DaysInMonth(_lastAvanceDto.FechaHasta.Year, _lastAvanceDto.FechaHasta.Month) &&
-                            _lastAvanceDto.FechaDesde.Month == _lastAvanceDto.FechaHasta.Month &&
-                            _lastAvanceDto.FechaDesde.Year == _lastAvanceDto.FechaHasta.Year;
-
-        string mesMayus = _lastAvanceDto.FechaHasta.ToString("MMMM", UiHelpers.EsCl).ToUpperInvariant();
-        string plantSlug = string.Equals(_lastAvanceDto.PlantaLabel, "Todas las Plantas", StringComparison.OrdinalIgnoreCase)
-            ? "TODAS"
-            : _lastAvanceDto.PlantaLabel.ToUpperInvariant().Replace(' ', '_');
-        string defaultName = esMesCerrado
-            ? $"INFORME_RECEPCION_SCRAP_{plantSlug}_{mesMayus}_{_lastAvanceDto.FechaHasta:yyyy}.xlsx"
-            : $"AVANCE_RECEPCION_SCRAP_{plantSlug}_{_lastAvanceDto.FechaHasta:dd-MM-yyyy}.xlsx";
+        string defaultName = BusinessRules.ResolveOfficialAvanceFileName(_lastAvanceDto.FechaHasta, ".xlsx");
 
         string? path = UiHelpers.PromptSaveExcelPath(this, defaultName);
         if (string.IsNullOrWhiteSpace(path))
@@ -1047,7 +1086,7 @@ public sealed class InformeResumenControl : ScrapTabControlBase
             NotifyStatus($"Libro Excel (4 hojas) exportado: {saved}");
             MessageBox.Show(
                 this,
-                $"Informe {(esMesCerrado ? "de Recepción Mensual" : "Avance")} de Scrap (4 hojas con fórmulas, logo y gráfico) exportado en:\n{saved}",
+                $"Informe oficial Avance de Recepción de Scrap (4 hojas con fórmulas, logo y gráfico) exportado en:\n{saved}",
                 "Exportación Exitosa",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
@@ -1056,6 +1095,49 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         {
             MessageBox.Show(this, ex.Message, "Error al Exportar Avance", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+    }
+
+    private void ExportarAvancePdf()
+    {
+        if (_lastAvanceDto is null)
+        {
+            MessageBox.Show(this, "Ejecute una consulta primero antes de exportar el Avance de Recepción en PDF.", "Sin Datos", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        string defaultName = BusinessRules.ResolveOfficialAvanceFileName(_lastAvanceDto.FechaHasta, ".pdf");
+        string? path = UiHelpers.PromptSavePdfPath(this, defaultName);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        try
+        {
+            string saved = _app.ExportAvanceRecepcionScrapPdf(path, _lastAvanceDto);
+            NotifyStatus($"Informe PDF oficial exportado: {saved}");
+            MessageBox.Show(
+                this,
+                $"Informe oficial Avance de Recepción de Scrap (PDF de distribución) generado en:\n{saved}",
+                "Exportación PDF Exitosa",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Error al Exportar Avance PDF", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void VerAuditoriaDatosAvance()
+    {
+        if (_lastAuditDto is null)
+        {
+            MessageBox.Show(this, "Ejecute primero una consulta para revisar la auditoría documental del período.", "Auditoría de Datos", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        UiHelpers.ShowPesajeIntegrityAuditDialog(this, _lastAuditDto, _app);
     }
 
     private static byte[] RenderAvanceMaterialChartPng(AvanceRecepcionScrapDto dto)
@@ -1082,7 +1164,7 @@ public sealed class InformeResumenControl : ScrapTabControlBase
         using StringFormat centerFmt = new() { Alignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter };
 
         g.DrawString(
-            $"RESUMEN COMPRAS POR MATERIAL EN KILOS · {dto.FechaDesde:dd/MM/yyyy} AL {dto.FechaHasta:dd/MM/yyyy}",
+            $"RESUMEN COMPRAS POR MATERIAL EN KILOS - {dto.FechaDesde:dd-MM-yyyy} AL {dto.FechaHasta:dd-MM-yyyy}",
             titleFont,
             navyBrush,
             new RectangleF(16, 12, width - 32, 26));

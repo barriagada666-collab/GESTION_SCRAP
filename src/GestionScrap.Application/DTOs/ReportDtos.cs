@@ -334,3 +334,29 @@ public sealed record ImportExecutionResultDto(
     long KilosProcesados,
     SqliteCleanResult? CleanResult,
     string SummaryMessage);
+
+public sealed record PesajeAuditObservationDto(
+    long Id,
+    long Folio,
+    Planta Planta,
+    DateOnly FechaIngreso,
+    string Entidad,
+    string Producto,
+    int PesoBruto,
+    int PesoTara,
+    int PesoNeto,
+    EstadoPesaje Estado,
+    string MotivoObservacion);
+
+public sealed record PesajeIntegrityAuditDto(
+    DateOnly FechaDesde,
+    DateOnly FechaCorte,
+    int TotalEvaluados,
+    int RegistrosValidosConfirmados,
+    int RegistrosPostCorteExcluidos,
+    int RegistrosPendientes,
+    int RegistrosAnulados,
+    int RegistrosPesosInconsistentes,
+    int FoliosDuplicados,
+    int RegistrosIncompletos,
+    IReadOnlyList<PesajeAuditObservationDto> Observaciones);

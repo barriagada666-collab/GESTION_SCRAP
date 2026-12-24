@@ -175,8 +175,8 @@ public sealed class BusinessRulesAndSecurityTests
             new() { Folio = 1, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.RecepcionCarga, PesoNeto = 580_130, CodProducto = "5300000009", NomProducto = "MIX SUPERMERCADO", RutCliente = "89201400", NomCliente = "ENV. IMPRESOS CORDILLERA SPA", FechaIngreso = new DateOnly(2026, 10, 15) },
             new() { Folio = 2, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.RecepcionCarga, PesoNeto = 309_200, CodProducto = "5301001000", NomProducto = "SUPER BASULIP", RutCliente = "96550110", NomCliente = "RESITER S.A.", FechaIngreso = new DateOnly(2026, 10, 20) },
 
-            // Oct-25 (mismo mes año anterior = 100,000 Kg)
-            new() { Folio = 3, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.RecepcionCarga, PesoNeto = 100_000, CodProducto = "5300000009", NomProducto = "MIX SUPERMERCADO", RutCliente = "89201400", NomCliente = "ENV. IMPRESOS CORDILLERA SPA", FechaIngreso = new DateOnly(2025, 10, 12) },
+            // Nov-25 (mismo mes año anterior = 100,000 Kg)
+            new() { Folio = 3, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.RecepcionCarga, PesoNeto = 100_000, CodProducto = "5300000009", NomProducto = "MIX SUPERMERCADO", RutCliente = "89201400", NomCliente = "ENV. IMPRESOS CORDILLERA SPA", FechaIngreso = new DateOnly(2025, 11, 12) },
 
             // Nov-26 Recepciones hasta 29/11/2026 (Total = 704,330 Kg exacto)
             new() { Folio = 10, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.RecepcionCarga, PesoNeto = 359_970, CodProducto = "5300000009", NomProducto = "MIX SUPERMERCADO", RutCliente = "89201400", NomCliente = "ENV. IMPRESOS CORDILLERA SPA", FechaIngreso = new DateOnly(2026, 11, 20) },
@@ -194,7 +194,7 @@ public sealed class BusinessRulesAndSecurityTests
         AvanceRecepcionScrapDto dto = BusinessRules.BuildAvanceRecepcionScrap(desde, hasta, Planta.Santiago, pesajes, clientes);
 
         Assert.Equal("oct-26", dto.MesAnteriorLabel);
-        Assert.Equal("oct-25", dto.MesAnioAntLabel);
+        Assert.Equal("nov-25", dto.MesAnioAntLabel);
         Assert.Equal(704_330, dto.TotalCorteActual);
         Assert.Equal(889_330, dto.TotalMesAnterior);
         Assert.Equal(100_000, dto.TotalMismoMesAnioAnt);
@@ -289,7 +289,7 @@ public sealed class BusinessRulesAndSecurityTests
             OperadorSalida: "CARLOS VALDIVIA",
             Observaciones: "GUIA 1333023 / P. ALTO / 51 FARDOS",
             EmitidoFechaHora: "09-12-2026 10:30",
-            FooterSistemaTexto: "Gestión de Scrap v7.0.1 - N° Folio: 002740");
+            FooterSistemaTexto: "Gestión de Scrap v7.0.2 - N° Folio: 002740");
 
         byte[] bytes = pdfSvc.GenerateTicketPdfBytes(model);
         string ascii = Encoding.ASCII.GetString(bytes);
@@ -316,7 +316,7 @@ public sealed class BusinessRulesAndSecurityTests
         }
 
         // Descomprimir stream del objeto 6 (contenido de página) y verificar vectores/textos reales
-        int obj6Pos = ascii.IndexOf("6 0 obj\n", StringComparison.Ordinal);
+        int obj6Pos = ascii.IndexOf("\n6 0 obj\n", StringComparison.Ordinal);
         int streamStart = ascii.IndexOf("stream\n", obj6Pos, StringComparison.Ordinal) + 7;
         int streamEnd = ascii.IndexOf("\nendstream", streamStart, StringComparison.Ordinal);
         byte[] compressed = bytes[streamStart..streamEnd];
@@ -360,6 +360,118 @@ public sealed class BusinessRulesAndSecurityTests
         string filteredStream = srF.ReadToEnd();
         Assert.DoesNotContain("CANTIDAD DE FARDOS:", filteredStream, StringComparison.Ordinal);
         Assert.DoesNotContain("PESO BRUTO", filteredStream, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AvanceCutoffAndOfficialFileName_HandlesMonthAndYearRollovers()
+    {
+        Assert.Equal(new DateOnly(2026, 12, 23), BusinessRules.ResolveDefaultAvanceCutDate(new DateOnly(2026, 12, 24)));
+        Assert.Equal((new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 23)), BusinessRules.ResolveDefaultAvanceRange(new DateOnly(2026, 12, 24)));
+
+        // Cambio de mes estándar y año bisiesto
+        Assert.Equal((new DateOnly(2026, 2, 1), new DateOnly(2026, 2, 28)), BusinessRules.ResolveDefaultAvanceRange(new DateOnly(2026, 3, 1)));
+        Assert.Equal((new DateOnly(2024, 2, 1), new DateOnly(2024, 2, 29)), BusinessRules.ResolveDefaultAvanceRange(new DateOnly(2024, 3, 1)));
+
+        // Cambio de año (1 de enero -> 31 de diciembre del año anterior)
+        Assert.Equal(new DateOnly(2026, 12, 31), BusinessRules.ResolveDefaultAvanceCutDate(new DateOnly(2027, 1, 1)));
+        Assert.Equal((new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31)), BusinessRules.ResolveDefaultAvanceRange(new DateOnly(2027, 1, 1)));
+
+        // Regla obligatoria de nombre sin sufijos
+        Assert.Equal("AVANCE DE RECEPCION DE SCRAP AL 23-12-2026.xlsx", BusinessRules.ResolveOfficialAvanceFileName(new DateOnly(2026, 12, 23), ".xlsx"));
+        Assert.Equal("AVANCE DE RECEPCION DE SCRAP AL 23-12-2026.pdf", BusinessRules.ResolveOfficialAvanceFileName(new DateOnly(2026, 12, 23), "pdf"));
+    }
+
+    [Fact]
+    public void AuditPesajesIntegrity_DetectsPostCutoffWeightsPendingAnnulledAndDuplicatesWithoutMutating()
+    {
+        DateOnly desde = new(2026, 12, 1);
+        DateOnly corte = new(2026, 12, 23);
+
+        Pesaje[] pesajes =
+        [
+            new() { Id = 1, Folio = 100, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.RecepcionCarga, Estado = EstadoPesaje.Confirmado, PesoBruto = 20_000, PesoTara = 8_000, PesoNeto = 12_000, CodProducto = "5300000009", RutCliente = "89201400", NomCliente = "ENV. IMPRESOS CORDILLERA SPA", FechaIngreso = new DateOnly(2026, 12, 10) },
+            // Diferencia histórica de peso (no debe alterar la base)
+            new() { Id = 2, Folio = 101, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.RecepcionCarga, Estado = EstadoPesaje.Confirmado, PesoBruto = 20_000, PesoTara = 8_000, PesoNeto = 11_500, CodProducto = "5300000009", RutCliente = "89201400", NomCliente = "ENV. IMPRESOS CORDILLERA SPA", FechaIngreso = new DateOnly(2026, 12, 12) },
+            // Folio duplicado
+            new() { Id = 3, Folio = 100, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.RecepcionCarga, Estado = EstadoPesaje.Confirmado, PesoBruto = 15_000, PesoTara = 7_000, PesoNeto = 8_000, CodProducto = "5300000009", RutCliente = "89201400", NomCliente = "ENV. IMPRESOS CORDILLERA SPA", FechaIngreso = new DateOnly(2026, 12, 15) },
+            // En tránsito
+            new() { Id = 4, Folio = 102, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.RecepcionCarga, Estado = EstadoPesaje.PendienteSegundaMedicion, PesoBruto = 18_000, PesoTara = 0, PesoNeto = 0, CodProducto = "5300000009", RutCliente = "89201400", NomCliente = "ENV. IMPRESOS CORDILLERA SPA", FechaIngreso = new DateOnly(2026, 12, 23) },
+            // Anulado
+            new() { Id = 5, Folio = 103, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.RecepcionCarga, Estado = EstadoPesaje.Anulado, PesoBruto = 14_000, PesoTara = 6_000, PesoNeto = 8_000, CodProducto = "5300000009", RutCliente = "89201400", NomCliente = "ENV. IMPRESOS CORDILLERA SPA", FechaIngreso = new DateOnly(2026, 12, 22) },
+            // Post-corte (> 23-12-2026): debe excluirse y quedar auditado
+            new() { Id = 6, Folio = 104, Planta = Planta.Santiago, TipoPesaje = TipoPesaje.RecepcionCarga, Estado = EstadoPesaje.Confirmado, PesoBruto = 16_000, PesoTara = 7_000, PesoNeto = 9_000, CodProducto = "5300000009", RutCliente = "89201400", NomCliente = "ENV. IMPRESOS CORDILLERA SPA", FechaIngreso = new DateOnly(2026, 12, 24) }
+        ];
+
+        PesajeIntegrityAuditDto audit = BusinessRules.AuditPesajesIntegrity(pesajes, desde, corte, Planta.Santiago);
+        Assert.Equal(6, audit.TotalEvaluados);
+        Assert.Equal(3, audit.RegistrosValidosConfirmados);
+        Assert.Equal(1, audit.RegistrosPostCorteExcluidos);
+        Assert.Equal(1, audit.RegistrosPendientes);
+        Assert.Equal(1, audit.RegistrosAnulados);
+        Assert.Equal(1, audit.RegistrosPesosInconsistentes);
+        Assert.Equal(1, audit.FoliosDuplicados);
+        Assert.Equal(5, audit.Observaciones.Count);
+        Assert.Equal(11_500, pesajes[1].PesoNeto);
+    }
+
+    [Fact]
+    public void PdfAvanceExportService_GeneratesValidMultiPagePdfWithTotalsAndXref()
+    {
+        AvanceRecepcionExportPayload payload = new(
+            FechaDesde: new DateOnly(2026, 12, 1),
+            FechaHasta: new DateOnly(2026, 12, 23),
+            PlantaLabel: "Santiago",
+            MesAnioAntLabel: "dic-25",
+            MesAnteriorLabel: "nov-26",
+            FechaDiaAnterior: new DateOnly(2026, 12, 23),
+            FilasProveedores:
+            [
+                new AvanceProveedorFilaPayload("PROVEEDORES MIX", "PLACILLA", "ENV. IMPRESOS CORDILLERA SPA", 310_000, 359_970, 22_000, 386_860),
+                new AvanceProveedorFilaPayload("PROVEEDORES AGRÍCOLA", "LIMACHE", "PROCESADORA GIAIER SPA", 180_000, 160_930, 10_970, 193_440)
+            ],
+            ResumenMateriales:
+            [
+                new AvanceMaterialResumenPayload("MIX ENV. CORDILLERA", 386_860, 386_860, 359_970),
+                new AvanceMaterialResumenPayload("SUPER BASULIP", 96_320, 96_320, 160_930),
+                new AvanceMaterialResumenPayload("RECAM", 87_360, 87_360, 91_710)
+            ],
+            DetalleBodegaVicky:
+            [
+                new AvanceDetalleProductoPayload("5300000009", "SCRAP MIX SUPERMERCADO", "ENV. IMPRESOS CORDILLERA SPA", "Recepcion de carga", 20, 386_860)
+            ],
+            DetalleGiaier:
+            [
+                new AvanceDetalleProductoPayload("5300000009", "SCRAP MIX SUPERMERCADO", "PROCESADORA GIAIER SPA", "Despacho de Carga", 5, 139_060)
+            ],
+            TotalMesAnteriorGlobal: 735_440,
+            TotalDiaAnteriorGlobal: 32_970,
+            TotalCorteGlobal: 580_300,
+            TotalGiaierKilos: 263_530);
+
+        PdfAvanceExportService svc = new();
+        byte[] bytes = svc.GenerateAvancePdfBytes(payload);
+        string ascii = Encoding.ASCII.GetString(bytes);
+
+        Assert.StartsWith("%PDF-1.4\n", ascii, StringComparison.Ordinal);
+        Assert.Contains("/Count 2", ascii, StringComparison.Ordinal);
+        int startXrefIdx = ascii.LastIndexOf("startxref\n", StringComparison.Ordinal);
+        Assert.True(startXrefIdx > 0);
+        string offsetLine = ascii[(startXrefIdx + 10)..];
+        int xrefPos = int.Parse(offsetLine[..offsetLine.IndexOf('\n')].Trim(), CultureInfo.InvariantCulture);
+        Assert.Equal("xref", ascii.Substring(xrefPos, 4));
+
+        // Verificar texto descomprimido del stream de página 1 (objeto 6)
+        int obj6Pos = ascii.IndexOf("\n6 0 obj\n", StringComparison.Ordinal);
+        int stStart = ascii.IndexOf("stream\n", obj6Pos, StringComparison.Ordinal) + 7;
+        int stEnd = ascii.IndexOf("\nendstream", stStart, StringComparison.Ordinal);
+        using MemoryStream compMs = new(bytes[stStart..stEnd]);
+        using ZLibStream zlib = new(compMs, CompressionMode.Decompress);
+        using StreamReader sr = new(zlib, Encoding.ASCII);
+        string p1 = sr.ReadToEnd();
+        Assert.Contains("AVANCE DE RECEPCION DE SCRAP AL 23-12-2026 \\(VICKY\\)", p1, StringComparison.Ordinal);
+        Assert.DoesNotContain("23-12-20...", p1, StringComparison.Ordinal);
+        Assert.Contains("580.300 Kg", p1, StringComparison.Ordinal);
+        Assert.Contains("dic-25", p1, StringComparison.Ordinal);
     }
 
     private sealed class PersistenceMockRepoStub : IScrapRepository

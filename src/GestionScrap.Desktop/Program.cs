@@ -65,6 +65,7 @@ internal static class Program
             services.AddSingleton<IFirebirdSyncService, FirebirdSyncService>();
             services.AddSingleton<IExcelExportService, ClosedXmlExcelExportService>();
             services.AddSingleton<IPdfTicketExportService, PdfTicketExportService>();
+            services.AddSingleton<IPdfAvanceExportService, PdfAvanceExportService>();
             services.AddSingleton<IMdbMigrationService, MdbMigrationService>();
             services.AddSingleton<ScrapApplicationService>();
             services.AddSingleton<EnterpriseApplicationService>();

@@ -810,4 +810,107 @@ public static class UiHelpers
             FormatProvider = EsCl
         }
     };
+
+    /// <summary>
+    /// Solicita al usuario la ruta de guardado para un informe ejecutivo o documento PDF (.pdf).
+    /// </summary>
+    public static string? PromptSavePdfPath(IWin32Window owner, string defaultFileName)
+    {
+        using SaveFileDialog sfd = new()
+        {
+            Title = "Guardar Documento PDF",
+            Filter = "Documento PDF (*.pdf)|*.pdf",
+            FileName = defaultFileName,
+            OverwritePrompt = true
+        };
+
+        return sfd.ShowDialog(owner) == DialogResult.OK ? sfd.FileName : null;
+    }
+
+    /// <summary>
+    /// Presenta en una ventana modal corporativa el detalle auditable de registros observados
+    /// (post-corte, pesos inconsistentes, en tránsito, anulados o duplicados) sin alterar la base histórica.
+    /// </summary>
+    public static void ShowPesajeIntegrityAuditDialog(
+        IWin32Window owner,
+        GestionScrap.Application.DTOs.PesajeIntegrityAuditDto audit,
+        GestionScrap.Application.Services.ScrapApplicationService app)
+    {
+        ArgumentNullException.ThrowIfNull(audit);
+
+        using Form dlg = new()
+        {
+            Text = $"Auditoría de Integridad Documental · Corte {audit.FechaCorte:dd-MM-yyyy}",
+            StartPosition = FormStartPosition.CenterParent,
+            ClientSize = new Size(980, 560),
+            MinimumSize = new Size(820, 440),
+            BackColor = AppTheme.CanvasLight,
+            Icon = AppTheme.LoadAppIcon()
+        };
+
+        Label lblSummary = new()
+        {
+            Dock = DockStyle.Top,
+            Height = 46,
+            Padding = new Padding(12, 8, 12, 6),
+            BackColor = AppTheme.CardSurface,
+            Font = AppTheme.FontBodyBold,
+            ForeColor = AppTheme.SidebarDark,
+            Text = $"Período {audit.FechaDesde:dd-MM-yyyy} al {audit.FechaCorte:dd-MM-yyyy} · Válidos: {audit.RegistrosValidosConfirmados:N0} · " +
+                   $"Dif. Peso Neto!=|Bruto-Tara|: {audit.RegistrosPesosInconsistentes:N0} · Pendientes: {audit.RegistrosPendientes:N0} · " +
+                   $"Anulados: {audit.RegistrosAnulados:N0} · Post-Corte Excluidos: {audit.RegistrosPostCorteExcluidos:N0} · Duplicados: {audit.FoliosDuplicados:N0}"
+        };
+
+        DoubleBufferedDataGridView grid = new() { Dock = DockStyle.Fill, AutoGenerateColumns = false, MultiSelect = false };
+        AppTheme.StyleDataGridView(grid);
+        grid.Columns.AddRange(
+        [
+            AddNumberCol("Folio", nameof(GestionScrap.Application.DTOs.PesajeAuditObservationDto.Folio), "N0", 48f),
+            AddDateCol("Fecha", nameof(GestionScrap.Application.DTOs.PesajeAuditObservationDto.FechaIngreso), 60f),
+            AddTextCol("Proveedor / Entidad", nameof(GestionScrap.Application.DTOs.PesajeAuditObservationDto.Entidad), 140f),
+            AddTextCol("Producto", nameof(GestionScrap.Application.DTOs.PesajeAuditObservationDto.Producto), 120f),
+            AddNumberCol("Bruto Kg", nameof(GestionScrap.Application.DTOs.PesajeAuditObservationDto.PesoBruto), "N0", 60f),
+            AddNumberCol("Tara Kg", nameof(GestionScrap.Application.DTOs.PesajeAuditObservationDto.PesoTara), "N0", 60f),
+            AddNumberCol("Neto Kg", nameof(GestionScrap.Application.DTOs.PesajeAuditObservationDto.PesoNeto), "N0", 60f),
+            AddTextCol("Observación Auditada", nameof(GestionScrap.Application.DTOs.PesajeAuditObservationDto.MotivoObservacion), 175f)
+        ]);
+        grid.DataSource = audit.Observaciones.ToList();
+        using ContextMenuStrip auditMenu = new();
+        AttachTicketPdfHandlers(
+            dlg,
+            grid,
+            auditMenu,
+            app,
+            folioResolver: row => row.DataBoundItem is GestionScrap.Application.DTOs.PesajeAuditObservationDto obs
+                ? (obs.Folio.ToString(EsCl), obs.Planta)
+                : (string.Empty, null));
+
+        FlowLayoutPanel footer = new()
+        {
+            Dock = DockStyle.Bottom,
+            Height = 46,
+            FlowDirection = FlowDirection.RightToLeft,
+            Padding = new Padding(12, 7, 12, 7),
+            BackColor = AppTheme.CardSurface
+        };
+        using ToolTip tip = new();
+        Button btnCerrar = AppTheme.CreateButton("Cerrar", IconKind.Close, ButtonVariant.Secondary, (_, _) => dlg.Close(), "Cierra la auditoría", tip, 110, 32);
+        Button btnVerTicket = AppTheme.CreateButton("Ver Ticket PDF", IconKind.TicketPdf, ButtonVariant.Gold, (_, _) =>
+        {
+            if (grid.CurrentRow?.DataBoundItem is GestionScrap.Application.DTOs.PesajeAuditObservationDto obs)
+            {
+                OpenTicketPdfPreview(dlg, app, null, obs.Folio.ToString(EsCl), obs.Planta);
+            }
+            else
+            {
+                OpenTicketPdfPreview(dlg, app);
+            }
+        }, "Abre el ticket PDF del folio seleccionado", tip, 145, 32);
+        footer.Controls.AddRange([btnCerrar, btnVerTicket]);
+
+        dlg.Controls.Add(grid);
+        dlg.Controls.Add(footer);
+        dlg.Controls.Add(lblSummary);
+        dlg.ShowDialog(owner);
+    }
 }

@@ -22,7 +22,8 @@ public sealed partial class ScrapApplicationService(
     IAppLogger? logger = null,
     IPdfTicketExportService? pdfTicketExporter = null,
     AppSettings? settings = null,
-    IAppSettingsStore? settingsStore = null)
+    IAppSettingsStore? settingsStore = null,
+    IPdfAvanceExportService? pdfAvanceExporter = null)
 {
     private readonly IScrapRepository _repository = repository;
     private readonly IAuthService _auth = authService;
@@ -31,6 +32,7 @@ public sealed partial class ScrapApplicationService(
     private readonly IMdbMigrationService _mdbMigration = mdbMigration;
     private readonly IAppLogger _logger = logger ?? NullAppLogger.Instance;
     private readonly IPdfTicketExportService? _pdfTicketExporter = pdfTicketExporter;
+    private readonly IPdfAvanceExportService? _pdfAvanceExporter = pdfAvanceExporter;
     private readonly AppSettings? _settings = settings;
     private readonly IAppSettingsStore? _settingsStore = settingsStore;
 
@@ -1450,6 +1452,39 @@ public sealed partial class ScrapApplicationService(
     }
 
     public bool HasPdfTicketExporter => _pdfTicketExporter is not null;
+
+    public bool HasPdfAvanceExporter => _pdfAvanceExporter is not null;
+
+    public string ExportAvanceRecepcionScrapPdf(string filePath, AvanceRecepcionScrapDto dto)
+    {
+        ArgumentNullException.ThrowIfNull(dto);
+        _auth.EnsurePermission(PermisoSistema.ExportarExcel);
+        if (_pdfAvanceExporter is null)
+        {
+            throw new InvalidOperationException("El servicio de exportación PDF del Avance no fue inicializado en este entorno.");
+        }
+
+        AvanceRecepcionExportPayload payload = BuildAvanceExportPayload(dto);
+        string exported = _pdfAvanceExporter.ExportAvancePdf(filePath, payload);
+        _logger.Log(
+            DiagnosticLogLevel.Info,
+            "ExportAvancePdf",
+            $"Avance de Recepción PDF exportado en '{exported}' ({dto.FechaDesde:dd-MM-yyyy} al {dto.FechaHasta:dd-MM-yyyy}).",
+            context: dto.PlantaLabel);
+        return exported;
+    }
+
+    public async Task<PesajeIntegrityAuditDto> GetAvanceIntegrityAuditAsync(
+        Planta? planta,
+        TipoPesaje? tipoPesaje,
+        DateOnly desde,
+        DateOnly hasta,
+        CancellationToken ct = default)
+    {
+        _auth.EnsurePermission(PermisoSistema.VerInformeResumen);
+        IReadOnlyList<Pesaje> allPesajes = await _repository.GetPesajesAsync(planta, ct: ct).ConfigureAwait(false);
+        return BusinessRules.AuditPesajesIntegrity(allPesajes, desde, hasta, planta, tipoPesaje ?? TipoPesaje.RecepcionCarga);
+    }
 
     public async Task<IReadOnlyList<Pesaje>> SearchPesajesByFolioAsync(
         string? folioQuery,

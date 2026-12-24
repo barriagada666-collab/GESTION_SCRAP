@@ -1,3 +1,4 @@
+using System.Text;
 using ClosedXML.Excel;
 using GestionScrap.Application.DTOs;
 using GestionScrap.Application.Services;
@@ -32,7 +33,8 @@ public sealed class SqliteAndTreeWorkflowIntegrationTests : IDisposable
             new FirebirdSyncService(),
             new ClosedXmlExcelExportService(),
             new MdbMigrationService(_repo),
-            pdfTicketExporter: new PdfTicketExportService());
+            pdfTicketExporter: new PdfTicketExportService(),
+            pdfAvanceExporter: new PdfAvanceExportService());
     }
 
     public void Dispose()
@@ -366,7 +368,7 @@ public sealed class SqliteAndTreeWorkflowIntegrationTests : IDisposable
         AvanceRecepcionScrapDto avancePlacilla = await _app.GetAvanceRecepcionScrapAsync(desde, hasta, Planta.Placilla);
         Assert.Equal(0, avancePlacilla.TotalCorteActual);
 
-        string xlsxAvance = Path.Combine(_tempDir, "avance_replica.xlsx");
+        string xlsxAvance = Path.Combine(_tempDir, BusinessRules.ResolveOfficialAvanceFileName(hasta, ".xlsx"));
         _app.ExportAvanceRecepcionScrap(xlsxAvance, avanceDto);
         using (XLWorkbook wb = new(xlsxAvance))
         {
@@ -380,16 +382,28 @@ public sealed class SqliteAndTreeWorkflowIntegrationTests : IDisposable
             IXLWorksheet wsRes = wb.Worksheet("RESUMEN DE COMPRAS");
             Assert.True(wsProv.Pictures.Count >= 1);
             Assert.True(wsRes.Pictures.Count >= 1);
+            Assert.Contains("(VICKY)", wsProv.Cell(1, 1).GetString(), StringComparison.Ordinal);
             Assert.DoesNotContain(wsProv.CellsUsed(), c => c.GetString().Contains("Avance Día", StringComparison.OrdinalIgnoreCase));
-            Assert.Equal("Var. % vs Mes Ant.", wsProv.Cell(5, 7).GetString());
-            Assert.True(wsProv.Column(8).Width < 5.0);
-            Assert.False(wsRes.Cell(1, 6).IsMerged(), "El logo de RESUMEN DE COMPRAS no debe traslaparse con el título.");
+            Assert.DoesNotContain(wsProv.CellsUsed(), c => c.GetString().Contains("Var. %", StringComparison.OrdinalIgnoreCase));
+            Assert.StartsWith("Acum. ", wsProv.Cell(5, 6).GetString(), StringComparison.Ordinal);
+            Assert.True(wsProv.Column(7).Width < 5.0);
+            Assert.False(wsRes.Cell(1, 5).IsMerged(), "El logo de RESUMEN DE COMPRAS (E1) no debe traslaparse con el título A1:D1.");
+            Assert.True(wsRes.Cell("L23").IsEmpty(), "No deben quedar celdas huérfanas en L23.");
 
             wb.RecalculateAllFormulas();
+            Assert.Equal((double)avanceDto.TotalCorteActual, wsProv.Cell("J12").GetDouble());
+            Assert.Equal((double)avanceDto.TotalMesAnterior, wsRes.Cell("C12").GetDouble());
+            Assert.Equal((double)avanceDto.TotalCorteActual, wsRes.Cell("D12").GetDouble());
             Assert.Contains(wsRes.CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("SUM(", StringComparison.OrdinalIgnoreCase));
             Assert.Contains(wsRes.CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("ANALISIS DE PROVEEDORES", StringComparison.OrdinalIgnoreCase));
             Assert.Contains(wb.Worksheet("BOD. VICKY").CellsUsed(), c => c.HasFormula && c.FormulaA1.Contains("SUBTOTAL(9,", StringComparison.OrdinalIgnoreCase));
         }
+
+        string pdfAvance = Path.Combine(_tempDir, BusinessRules.ResolveOfficialAvanceFileName(hasta, ".pdf"));
+        _app.ExportAvanceRecepcionScrapPdf(pdfAvance, avanceDto);
+        Assert.True(File.Exists(pdfAvance));
+        byte[] pdfAvanceBytes = File.ReadAllBytes(pdfAvance);
+        Assert.StartsWith("%PDF-1.4", Encoding.ASCII.GetString(pdfAvanceBytes, 0, Math.Min(16, pdfAvanceBytes.Length)), StringComparison.Ordinal);
 
         // Verificar búsqueda global por Folio (exacto, ceros a la izquierda, filtro planta) y generación real PDF 1.4
         IReadOnlyList<Pesaje> exactFolioHits = await _app.SearchPesajesByFolioAsync("101");
